@@ -156,7 +156,7 @@ function setupTrips(fake) {
 
 // Прошло больше 6 часов: кэш пуст (подделка срок жизни не считает)
 const later = fake => Object.keys(fake.cache).forEach(k => delete fake.cache[k]);
-// Очередь, как её делает Api.js: первый write() встаёт в очередь и сразу перечитывает таблицу (reread_), следующие ничего не делают.
+// Очередь, как её делает queue_ (Sheets.js): первый write() встаёт в очередь и сразу перечитывает таблицу (reread_), следующие ничего не делают.
 // taken — сколько раз звали; during — что успел записать соседний запрос, пока этот ждал
 const queue = (s, during) => { const w = () => { if (w.taken++) return; if (during) during(); s.reread_(); }; w.taken = 0; return w; };
 
@@ -414,7 +414,7 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
     trip: { id: '1', name: 'Тестовая поездка', curs: ['VND', 'USD', 'RUB'], start: L.trip.start, end: L.trip.end },
     people: [{ name: 'Аня', nick: '' }, { name: 'Борис', nick: 'boris' }, { name: 'Вера', nick: '' }],
     rates: { VND: 1, USD: 25000, RUB: 320 }, expenses: [], returns: [],
-    plan: [{ date: '2026-12-13', time: '09:00', what: 'Выезд', where: 'Отель', link: '', tag: '' }, { date: '2026-12-14', time: '08:00', what: 'Завтрак', where: '', link: '', tag: '' }],
+    plan: [{ date: '2026-12-13', time: '9:00', what: 'Выезд', where: 'Отель', link: '', tag: '' }, { date: '2026-12-14', time: '8:00', what: 'Завтрак', where: '', link: '', tag: '' }],
     problems: [] });
   const s0 = run(fake);
   assert.equal(today, s0.today_(s0.tripById_(1)));
@@ -539,8 +539,8 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
     assert.deepEqual([b.ok, b.busy, b.error], [false, true, 'Сервер занят, попробуй ещё раз'], req.action);
   }
   assert.equal(books(), frozen);
-  // Тестовый режим страницы зовёт apiRun_ сам, с выдуманным человеком; busy там — исключение с message 'busy'
-  assert.throws(() => run(fake).apiRun_(Object.assign({ action: 'save', v: V, trip: 1 }, exp()), vera), { message: 'busy' });
+  // Тестовый режим страницы зовёт apiRun_ сам, с выдуманным человеком; busy там — исключение BUSY
+  assert.throws(() => run(fake).apiRun_(Object.assign({ action: 'save', v: V, trip: 1 }, exp()), vera), { message: 'очередь на запись занята' });
   fake.lock.busy = false;
   assert.equal(run(fake).apiRun_({ action: 'load', v: V, trip: '1' }, vera).me, 'Вера');
 

@@ -3,8 +3,6 @@
 // Ответ: {ok: true, result} или {ok: false, error, busy?}. Ответ ContentService уходит редиректом 302 — браузер проходит его сам.
 
 const API_VERSION = 1; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
-// Не дождались очереди: отвечаем busy, страница повторит сама
-const BUSY = new Error('busy');
 
 // Действие: (req, user, write) → result. Всё, что пишет в таблицу, сначала зовёт write()
 const API = {
@@ -41,12 +39,10 @@ const API = {
     access_(trip, user, write);
     const rates = rates_(trip, write), cur = trip.curs.includes(req.cur) ? req.cur : bad_('Валюта');
     if (!trip.chat) throw new Error('У поездки нет чата: впиши его ID в «Поездки»');
-    const people = readRows_('people', 'name');
-    const debts = transfers_(balances_(readRows_('expenses', 'id'), readRows_('returns', 'id'), people.map(p => p.name)).balances, rates, trip.curs);
-    const msg = { chat_id: trip.chat, text: debtText_(debts, people, cur, rates, true) }, bot = prop_('BOT_USERNAME');
+    const text = html => tripDebts_(trip, rates, cur, html), msg = { chat_id: trip.chat, text: text(true) }, bot = prop_('BOT_USERNAME');
     // В группе кнопку приложения Telegram не разрешает — кнопка-ссылка открывает его сразу на балансе этой поездки
     if (bot) msg.reply_markup = { inline_keyboard: [[{ text: 'Открыть баланс', url: 'https://t.me/' + bot + '?startapp=' + trip.id + '-balance' }]] };
-    if (!sendSafe_(msg, debtText_(debts, people, cur, rates, false))) throw new Error('Telegram не принял сообщение, попробуй ещё раз');
+    if (!sendSafe_(msg, text(false))) throw new Error('Telegram не принял сообщение, попробуй ещё раз');
     return {};
   },
 };
@@ -63,25 +59,13 @@ function apiPost_(e) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
-// Тестовый режим страницы зовёт его сам, с выдуманным user; busy там — исключение BUSY (message 'busy').
+// Тестовый режим страницы зовёт его сам, с выдуманным user; busy там — исключение BUSY (Sheets.js).
 // Очередь — только у записи (как в padel): компания, открывшая приложение разом, читает параллельно, а не по одному
 function apiRun_(req, user) {
   if (Number(req.v) !== API_VERSION) throw new Error('Приложение обновилось: закрой и открой заново');
   const action = own_(API, req.action) ? API[req.action] : null;
   if (!action) throw new Error('Неизвестное действие: ' + req.action);
-  const lock = LockService.getScriptLock();
-  let locked = false;
-  const write = () => {
-    if (locked) return;
-    if (!lock.tryLock(25000)) throw BUSY;
-    locked = true;
-    reread_(); // пока ждали, в таблицу мог записать соседний запрос
-  };
-  try {
-    return action(req, user, write);
-  } finally {
-    try { flushWrites_(); } finally { if (locked) lock.releaseLock(); }
-  }
+  return queue_(25000, write => action(req, user, write));
 }
 
 // Подпись Telegram Mini App: HMAC-SHA256 всех полей initData, кроме hash, ключом HMAC('WebAppData', токен бота).
@@ -127,9 +111,6 @@ function apiLoad_(trip, user, write) {
   };
 }
 
-// Время из «Плана» (доля суток или «8:00») → «08:00»; непонятное — как вписано
-function hhmm_(v) { const m = minutes_(v); return m === null ? String(v) : pad2_(Math.floor(m / 60)) + ':' + pad2_(m % 60); }
-
 // ---------- Проверка того, что пришло со страницы ----------
 // Таблицу пишет только этот код, поэтому всё из формы проверяем здесь, а не верим странице
 
@@ -149,8 +130,6 @@ function record_(key, id) {
   if (!r) throw new Error('Этой записи уже нет');
   return r;
 }
-
-function stamp_(trip) { return Utilities.formatDate(new Date(), trip.tz, 'yyyy-MM-dd HH:mm'); }
 
 // Форма → поля строки. Имена — из «Участников», валюта — из валют поездки. Доли пишем всегда списком имён:
 // «пусто = все» добавило бы к старым расходам тех, кто пришёл в поездку позже

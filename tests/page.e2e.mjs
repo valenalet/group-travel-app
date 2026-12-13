@@ -235,7 +235,7 @@ await tab('plan');
 if (OUT) await shot('8-plan');
 assert.match(await page.locator('h3.day').first().innerText(), /^Сегодня, \d\d\.\d\d$/);
 assert.match(await page.locator('h3.day').nth(1).innerText(), /^Завтра, /);
-assert.deepEqual(flat(await page.locator('.item').allInnerTexts()).slice(0, 2), ['09:00 Завтрак Отель', '14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис']);
+assert.deepEqual(flat(await page.locator('.item').allInnerTexts()).slice(0, 2), ['9:00 Завтрак Отель', '14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис']);
 assert.ok(!(await main()).includes('Прогулка по старому городу'), 'вчерашнего нет');
 assert.equal(await page.locator('a', { hasText: 'Ссылка' }).first().getAttribute('href'), 'https://example.com/beach');
 

@@ -1,4 +1,4 @@
-// Тестовый режим: страница без ?api= гоняет настоящий apps-script/*.js на подделках из tests/fakes.js.
+// Тестовый режим: страница без ?api= гоняет настоящий apps-script/*.js на подделках из tests/fakes.js (его app.js грузит раньше).
 // Таблицы живут в памяти вкладки браузера и пропадают при перезагрузке.
 // ?as=<id> — глазами участника с этим Telegram ID: 1–5 (по умолчанию 1, Аня), другой — чужой, у него нет поездок.
 // ?empty — поездки и участники без расходов, возвратов и плана
@@ -13,13 +13,6 @@
   const WHO = as(Number(q.get('as')) || 1);
 
   const ready = (async () => {
-    await new Promise((ok, fail) => {
-      const s = document.createElement('script');
-      s.src = '../tests/fakes.js';
-      s.onload = ok;
-      s.onerror = () => fail(new Error('Нет tests/fakes.js'));
-      document.head.append(s);
-    });
     const sources = await Promise.all(FILES.map(f => fetch('../apps-script/' + f + '.js', { cache: 'no-store' }).then(r => r.text())));
     // журнал сервера («Курсы: ЦБ», «Telegram не подключён») в консоль не пускаем, ошибки — пускаем
     const fake = window.Fakes.create({ console: { log() {}, warn() {}, error: (...a) => console.error(...a) } });
@@ -81,7 +74,7 @@
       if (req.action === 'sendDebts') console.info('[тест] в чат поездки ушло:\n' + fake.sent.filter(m => m.method === 'sendMessage').pop().text);
       return JSON.parse(JSON.stringify({ ok: true, result }));
     } catch (e) {
-      return e.message === 'busy' ? { ok: false, error: 'Сервер занят, попробуй ещё раз', busy: true } : { ok: false, error: e.message || String(e) };
+      return e.message === 'очередь на запись занята' ? { ok: false, error: 'Сервер занят, попробуй ещё раз', busy: true } : { ok: false, error: e.message || String(e) };
     }
   };
 })();

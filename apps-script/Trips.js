@@ -1,4 +1,4 @@
-// «Поездки» (кэш), доступ человека к поездке, «Участники» сами, переименование
+// «Поездки» (кэш), время поездки, доступ человека к поездке, «Участники» сами, переименование, долги
 
 // «Поездки» разобранными. Меняются редко — кэш на 5 минут: правка руками подхватится за это время
 function trips_() {
@@ -15,24 +15,17 @@ function trips_() {
 function tripById_(id) { return trips_().find(t => t.id === String(id).trim()) || null; }
 // Завершённая поездка чат отпускает: в нём может идти следующая
 function tripByChat_(chat) { return trips_().find(t => !t.done && t.chat === String(chat)) || null; }
-function today_(trip) { return Utilities.formatDate(new Date(), trip.tz, 'yyyy-MM-dd'); }
+// Время в поясе поездки: «Изменено» в строках, «Сейчас» ассистенту; now — время запуска триггера, его задают тесты
+function stamp_(trip, now = new Date()) { return Utilities.formatDate(now, trip.tz, 'yyyy-MM-dd HH:mm'); }
+function today_(trip, now) { return stamp_(trip, now).slice(0, 10); }
 
 // Таблица поездки — текущая (useTrip_); уже текущую не перечитываем
 function at_(trip) { if (sheetId_ !== sheetIdOf_(trip.sheet)) useTrip_(trip); }
-// Встали в очередь — читаем таблицу заново: пока ждали, другой запрос мог в неё записать (как props_ = null в Финансах).
-// Зовёт write() из Api.js один раз, сразу после очереди
-function reread_() { flushWrites_(); tabs_ = null; cols_ = {}; }
 
 // Строка человека в people: по Telegram ID или по @нику, вписанному заранее без ID
 function person_(people, user) {
   const nick = cleanNick_(user.username);
   return people.find(p => String(p.id) === String(user.id)) || nick && people.find(p => p.id === '' && cleanNick_(p.nick) === nick) || null;
-}
-// «Участники» отдельным запросом, не трогая таблицу текущей поездки
-function peopleOf_(trip) {
-  const rows = Sheets.Spreadsheets.Values.get(sheetIdOf_(trip.sheet), "'" + SHEETS.people.name + "'", RAW_).values || [];
-  const head = (rows[0] || []).map(h => String(h).trim()), cols = SHEETS.people.cols;
-  return objects_(rows, cols, Object.values(cols).map(h => head.indexOf(h))).filter(p => p.name !== '');
 }
 
 // Пускают ли, ничего не записывая: есть в «Участниках» или в чате поездки (про чужих Telegram отвечает, только если бот — админ чата).
@@ -41,7 +34,7 @@ function peopleOf_(trip) {
 function allowed_(trip, user) {
   const cache = CacheService.getScriptCache(), key = 'in' + trip.id + ':' + user.id;
   if (cache.get(key)) return true;
-  let ok = !!person_(peopleOf_(trip), user);
+  let ok = !!person_(readTab_(trip.sheet, SHEETS.people, 'name'), user);
   if (!ok && trip.chat) {
     const m = tg_('getChatMember', { chat_id: trip.chat, user_id: user.id });
     ok = !!m && (['creator', 'administrator', 'member'].includes(m.status) || m.status === 'restricted' && m.is_member === true);
@@ -51,7 +44,7 @@ function allowed_(trip, user) {
 }
 
 // Пускает в поездку → имя в «Участниках», иначе «Нет доступа к поездке». Делает её таблицу текущей.
-// Кого нет в «Участниках» — вписывает (register_). write() — встать в очередь (Api.js): знакомый человек в неё не встаёт
+// Кого нет в «Участниках» — вписывает (register_). write() — встать в очередь (queue_): знакомый человек в неё не встаёт
 function access_(trip, user, write) {
   if (!trip || trip.done || !allowed_(trip, user)) throw new Error('Нет доступа к поездке');
   at_(trip);
@@ -99,6 +92,13 @@ function rename_(old, name) {
       if (Object.keys(o).length > 1) writeRow_(key, o);
     }));
   return name;
+}
+
+// «Кто кому переводит» в текущей поездке, в валюте cur (debtText_): для чата и для ассистента. rates — из rates_(trip)
+function tripDebts_(trip, rates, cur, html) {
+  const people = readRows_('people', 'name');
+  const b = balances_(readRows_('expenses', 'id'), readRows_('returns', 'id'), people.map(p => p.name));
+  return debtText_(transfers_(b.balances, rates, trip.curs), people, cur, rates, html);
 }
 
 // Поездки, куда человека пускают, — для лички и переключателя: незавершённые, сначала идущая, потом ближайшая по датам

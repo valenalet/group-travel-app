@@ -14,8 +14,6 @@
   const $app = document.getElementById('app');
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  // «1 234,5» → 1234.5; пусто → 0; не число → NaN
-  const num = v => Number(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.'));
   const money = (v, cur) => fmt_(v) + ' ' + cur;
   const exact = (v, digits) => round_(v, digits) === v; // как в form_ (Api.js): точнее валюты сервер не примет
   const names = () => S.d.people.map(p => p.name);
@@ -102,7 +100,7 @@
 
   // Форма → {data} для save, иначе {error} (пустой — просто не дозаполнено). Те же правила, что в form_ (Api.js)
   function check() {
-    const f = S.f, d = S.d, cur = f.cur, all = names(), amount = num(f.amount), digits = decimals_(cur);
+    const f = S.f, d = S.d, cur = f.cur, all = names(), amount = num_(f.amount), digits = decimals_(cur);
     const whole = what => what + (digits ? ' — не больше двух знаков после запятой' : ' в ' + cur + ' — без дробной части');
     if (!f.date || !d.trip.curs.includes(cur) || !(amount > 0)) return { error: '' };
     if (!exact(amount, digits)) return { error: whole('Сумма') };
@@ -113,7 +111,7 @@
     if (!all.includes(f.payer)) return { error: '' };
     const shares = all.filter(n => !f.off[n]).map(name => {
       const v = f.parts ? String(f.share[name] || '').trim() : '';
-      return !v ? { name } : f.pct[name] ? { name, pct: num(v) } : { name, amount: num(v) };
+      return !v ? { name } : f.pct[name] ? { name, pct: num_(v) } : { name, amount: num_(v) };
     });
     const bad = shares.find(s => s.pct != null ? !exact(s.pct, 2) : s.amount != null && !exact(s.amount, digits));
     if (bad) return { error: bad.pct != null ? bad.name + ': процент — не больше двух знаков после запятой' : whole(bad.name + ': сумма') };
@@ -197,7 +195,7 @@
   function open(id, kind) {
     const o = S.d[kind === 'return' ? 'returns' : 'expenses'].find(x => String(x.id) === id), all = names();
     const known = n => all.find(x => norm_(x) === norm_(n == null ? '' : n)) || '';
-    const f = { date: o.date, amount: fmt_(num(o.amount)), cur: String(o.cur).trim().toUpperCase(), from: known(o.from), to: known(o.to) };
+    const f = { date: o.date, amount: fmt_(num_(o.amount)), cur: String(o.cur).trim().toUpperCase(), from: known(o.from), to: known(o.to) };
     if (kind === 'expense') {
       const share = {}, pct = {}, off = Object.fromEntries(all.map(n => [n, true]));
       (parseShares_(o.shares) || []).forEach(s => {
@@ -230,7 +228,7 @@
         on ? '' : 'отменена'].filter(Boolean).join(' · ');
       h += `<div class="item${on ? ' tap' : ' off'}"${on ? ` data-act="open" data-v="${esc(o.id)}" data-k="${o.kind}"` : ''}>` +
         `<div class="grow"><div class="t">${esc(exp ? o.what || 'Без названия' : o.from + ' → ' + o.to)}</div><div class="hint">${esc(sub)}</div></div>` +
-        `<div class="sum">${esc(money(num(o.amount), o.cur))}</div></div>`;
+        `<div class="sum">${esc(money(num_(o.amount), o.cur))}</div></div>`;
     });
     return h + '</div>';
   }
@@ -276,8 +274,9 @@
   /* ---------- план ---------- */
 
   function planHtml() {
+    // без времени — в начале дня, как в утреннем плане
     const t = S.d.today, rows = S.d.plan.filter(p => /^\d{4}-\d\d-\d\d$/.test(p.date) && p.date >= t)
-      .sort((a, b) => (a.date + String(a.time)).localeCompare(b.date + String(b.time)));
+      .sort((a, b) => a.date.localeCompare(b.date) || (minutes_(a.time) ?? -1) - (minutes_(b.time) ?? -1));
     if (!rows.length) return '<div class="card hint">С сегодняшнего дня в плане пусто. План вписывают во вкладку «План» таблицы поездки</div>';
     const title = iso => (iso === t ? 'Сегодня' : iso === shiftIso_(t, 1) ? 'Завтра' : ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][new Date(iso + 'T00:00:00Z').getUTCDay()]) + ', ' + day(iso);
     let h = '', last = null;
@@ -440,7 +439,7 @@
       scheme();
       tg.onEvent('themeChanged', scheme);
     }
-    if (!API) await loadScript('mock.js');
+    if (!API) { await loadScript('../tests/fakes.js'); await loadScript('mock.js'); }
     // ссылка из чата t.me/<бот>?startapp=<ID поездки> или <ID>-<экран>: в trip уходит только ID
     const m = /^(.+?)(?:-(expense|balance|plan|history))?$/.exec((tg && tg.initDataUnsafe.start_param) || Q.get('tgWebAppStartParam') || '');
     if (m && m[2]) S.tab = m[2];

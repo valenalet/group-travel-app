@@ -21,10 +21,8 @@ const RAW_ = { valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SE
 // Кэши одного запуска относятся к таблице текущей поездки; в одном запуске бывает несколько поездок (setup, триггер)
 let sheetId_, tabs_, cols_ = {}, sheets_ = {};
 function useTrip_(trip) {
-  flushWrites_(); // записи прежней поездки — в её таблицу
+  reread_(); // записи прежней поездки — в её таблицу
   sheetId_ = sheetIdOf_(trip.sheet);
-  tabs_ = null;
-  cols_ = {};
   sheets_ = {};
 }
 // «Таблица» в «Поездках» — ссылка или ID
@@ -68,12 +66,38 @@ function objects_(rows, cols, idx) {
 // Строки, где заполнено поле required
 function readRows_(key, required) { return objects_(tab_(key), SHEETS[key].cols, colsOf_(key)).filter(o => o[required] !== ''); }
 
-// «Поездки» как есть, без разбора значений
-function readTrips_() {
-  const rows = Sheets.Spreadsheets.Values.get(prop_('MAIN_SHEET_ID'), "'" + TRIPS.name + "'", RAW_).values || [];
+// Одна вкладка отдельным запросом, мимо кэша текущей поездки: «Поездки», «Участники» для доступа, «План» для триггера.
+// sheet — ссылка или ID таблицы, def — {name, cols}; строки, где заполнено поле required
+function readTab_(sheet, def, required) {
+  const rows = Sheets.Spreadsheets.Values.get(sheetIdOf_(sheet), "'" + def.name + "'", RAW_).values || [];
   const head = (rows[0] || []).map(h => String(h).trim());
-  return objects_(rows, TRIPS.cols, Object.values(TRIPS.cols).map(h => head.indexOf(h))).filter(t => t.id !== '');
+  return objects_(rows, def.cols, Object.values(def.cols).map(h => head.indexOf(h))).filter(o => o[required] !== '');
 }
+// «Поездки» как есть, без разбора значений
+function readTrips_() { return readTab_(prop_('MAIN_SHEET_ID'), TRIPS, 'id'); }
+
+// Не дождались очереди: страница получит busy и повторит сама, бот попробует со следующим сообщением
+const BUSY = new Error('очередь на запись занята');
+
+// Очередь на запись (LockService) — только у записи: читают все параллельно. fn(write): write() встаёт в очередь перед первой
+// записью, ждёт до wait мс, не дождался — BUSY; повторный write() ничего не делает. В конце — записи в таблицу и выход из очереди
+function queue_(wait, fn) {
+  const lock = LockService.getScriptLock();
+  let locked = false;
+  const write = () => {
+    if (locked) return;
+    if (!lock.tryLock(wait)) throw BUSY;
+    locked = true;
+    reread_(); // пока ждали, в таблицу мог записать соседний запрос
+  };
+  try {
+    return fn(write);
+  } finally {
+    try { flushWrites_(); } finally { if (locked) lock.releaseLock(); }
+  }
+}
+// Встали в очередь или сменили поездку — читаем таблицу заново, как props_ = null в Финансах. Новый кэш таблицы — сбрасывать здесь
+function reread_() { flushWrites_(); tabs_ = null; cols_ = {}; }
 
 // Записи за запуск копятся в pending_ и уходят в таблицу в flushWrites_ — перед любым ответом в Telegram (tg_),
 // при смене поездки и в конце запроса. Пишутся только поля, которые есть в o (null и undefined — нет):

@@ -130,6 +130,7 @@ assert.deepEqual(J(L.mainRates_({ USD: 80 }, ['RUB', 'USD', 'THB'])), { RUB: 1, 
 // время из таблицы
 for (const [v, m] of [[0.333, 480], ['8:00', 480], ['08:30', 510], [' 14.05 ', 845], [0.75, 1080], [46003.5, 720]]) assert.equal(L.minutes_(v), m, String(v));
 for (const v of ['25:00', '8:60', '', null, 'утром']) assert.equal(L.minutes_(v), null, String(v));
+for (const [v, s] of [[0.375, '9:00'], ['08:05', '8:05'], [0.75, '18:00'], [0, '0:00'], ['', ''], ['утром', 'утром']]) assert.equal(L.hhmm_(v), s, String(v));
 
 // упоминания и текст долгов
 assert.equal(L.mention_({ name: 'Аня <&>', id: 1 }), '<a href="tg://user?id=1">Аня &lt;&amp;&gt;</a>');

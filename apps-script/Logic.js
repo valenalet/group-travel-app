@@ -22,6 +22,8 @@ function shiftIso_(iso, days) {
 }
 
 function dmy_(iso) { return iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4); }
+// Число, как его пишут люди: «25 400,5» → 25400.5; пусто → 0; не число → NaN
+function num_(v) { return Number(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); }
 
 // Доли из таблицы: «Аня: 500 000; Борис: 20%; Вера» → [{name, amount}, {name, pct}, {name}]; непонятный текст → null
 function parseShares_(text) {
@@ -31,7 +33,7 @@ function parseShares_(text) {
     if (!name && !value) continue;
     if (!name || extra !== undefined) return null;
     if (!value) { out.push({ name }); continue; }
-    const n = Number(value.replace('%', '').replace(/\s/g, '').replace(',', '.'));
+    const n = num_(value.replace('%', ''));
     if (!isFinite(n)) return null;
     out.push(value.endsWith('%') ? { name, pct: n } : { name, amount: n });
   }
@@ -161,6 +163,8 @@ function minutes_(v) {
   const m = /^(\d{1,2})[:.](\d{2})$/.exec(String(v == null ? '' : v).trim());
   return m && m[1] < 24 && m[2] < 60 ? m[1] * 60 + Number(m[2]) : null;
 }
+// Время из таблицы → «9:00»: странице, ассистенту и в чат; непонятное — как вписано
+function hhmm_(v) { const m = minutes_(v); return m === null ? String(v) : Math.floor(m / 60) + ':' + pad2_(m % 60); }
 
 function html_(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 // «@Anya», «t.me/anya» → «anya»
