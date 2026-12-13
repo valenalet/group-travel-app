@@ -1,0 +1,6 @@
+.env
+.clasp.json
+goal.md
+PLAN.md
+node_modules/
+.DS_Store
