@@ -8,12 +8,12 @@
   const Q = new URLSearchParams(location.search), API = Q.get('api') || '';
   const V = 4; // API_VERSION в Api.js
   const NO_TRIP = 'Нет доступа к поездке';
-  // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки; kind — форма расхода ('expense') или возврата ('return');
+  // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки ('' — обзор с плитками разделов); kind — форма расхода ('expense') или возврата ('return');
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса; ren — переименование {old, name};
   // preview — текст «кто кому» перед отправкой; ev — форма события; card — ID события в карточке; past — видны прошедшие дни плана; tf — форма поездки;
   // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — форма «Моя сумма» {id, amount};
   // pair — раскрытая строка «Кто кому переводит» («от→кому»)
-  const S = { view: '', h: null, tab: 'plan', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', ren: null, preview: false,
+  const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', ren: null, preview: false,
     ev: null, card: null, past: false, tf: null, busy: false, stale: false, fill: null, pair: '' };
   const $app = document.getElementById('app'), BOOT = $app.innerHTML;
   let nav = 0; // номер перехода: ответ сервера, пришедший после следующего перехода, экран не трогает
@@ -560,12 +560,14 @@
 
   const evOf = id => S.d.plan.find(x => String(x.id) === String(id));
 
+  // по дате и времени; без времени — в начале дня, как в утреннем плане
+  const planRows = () => S.d.plan.filter(p => /^\d{4}-\d\d-\d\d$/.test(p.date))
+    .sort((a, b) => a.date.localeCompare(b.date) || (minutes_(a.time) ?? -1) - (minutes_(b.time) ?? -1));
+
   function planHtml() {
     if (S.ev) return evHtml();
     if (S.card && evOf(S.card)) return cardHtml(evOf(S.card)); // событие отменили в таблице — снова список
-    // без времени — в начале дня, как в утреннем плане
-    const t = S.d.today, rows = S.d.plan.filter(p => /^\d{4}-\d\d-\d\d$/.test(p.date))
-      .sort((a, b) => a.date.localeCompare(b.date) || (minutes_(a.time) ?? -1) - (minutes_(b.time) ?? -1));
+    const t = S.d.today, rows = planRows();
     const next = rows.filter(p => p.date >= t), past = rows.filter(p => p.date < t);
     let h = bindHtml() + '<button class="btn ghost mb" data-act="newEv">+ Событие</button>' +
       (next.length ? daysHtml(next) : '<div class="card hint">С сегодняшнего дня в плане пусто</div>');
@@ -597,17 +599,43 @@
     return h + (e.id ? '<button class="btn danger" data-act="cancelEv">Отменить событие</button>' : '');
   }
 
+  /* ---------- обзор поездки ---------- */
+
+  const plural = (n, one, few, many) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
+  const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5); // дней от a до b (ISO)
+
+  // Первый экран поездки: плитки разделов (под названием — что ждёт меня), под ними дни поездки, потрачено, мой баланс
+  // в валюте «Баланса» и план на сегодня
+  function overHtml() {
+    const d = S.d, t = d.trip, c = S.cur, iso = s => /^\d{4}-\d\d-\d\d$/.test(s || '');
+    const tile = (v, icon, name, note) => `<button class="tile" data-act="tab" data-v="${v}"><span>${icon}</span>${name}<small>${note || ''}</small></button>`; // строка подписи — у всех: названия на одной высоте
+    let h = '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход', mine().length && 'впиши свою сумму') +
+      tile('balance', '⚖️', 'Баланс', pending().some(r => known(r.to) === d.me) && 'подтверди возврат') + tile('history', '🧾', 'История') + '</div><div class="card">';
+    if (iso(t.start) && iso(t.end)) {
+      const all = gap(t.start, t.end) + 1, k = gap(t.start, d.today) + 1, days = n => plural(n, 'день', 'дня', 'дней');
+      h += '<b>' + (k === 0 ? 'Поездка завтра' : k < 0 ? 'До поездки ' + days(1 - k) : k > all ? 'Поездка закончилась'
+        : `День ${k} из ${all}` + (k === all ? ' — последний' : ', до конца ' + days(all - k))) + '</b>' +
+        `<div class="bar"><i style="width:${Math.round(100 * Math.min(Math.max(k / all, 0), 1))}%"></i></div>`;
+    }
+    const b = balances_(d.expenses, d.returns, names()), cv = v => convert_(v, c, d.rates), my = known(d.me) ? cv(b.balances[d.me]) : null;
+    const row = (label, v, cls) => `<div class="item"><div class="grow">${label}</div><div class="sum${cls || ''}">${esc(v)}</div></div>`;
+    h += row('Потрачено', money(cv(Object.values(b.spent).reduce((a, x) => a + x, 0)), c)) +
+      (my === null ? '' : row('Мой баланс', (my > 0 ? '+' : '') + money(my, c), my > 0 ? ' plus' : my < 0 ? ' minus' : '')) + '</div>';
+    const today = planRows().filter(p => p.date === d.today);
+    return h + (today.length ? daysHtml(today) : '');
+  }
+
   /* ---------- действия и запуск ---------- */
 
-  // Что закроет «назад»: форма поездки, «Моя сумма», события, карточка события, открытая запись или возврат; иначе — на стартовый экран
+  // Что закроет «назад»: форма поездки, «Моя сумма», события, карточка события, открытая запись или возврат; иначе — раздел (ACT.back)
   const sub = () => (S.tf ? 'tf' : S.fill ? 'fill' : S.tab === 'plan' && S.ev ? 'ev' : S.tab === 'plan' && S.card && evOf(S.card) ? 'card'
     : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : '');
 
   const ACT = {
     tab: t => { Object.assign(S, { tab: t, ren: null, preview: false, fill: null, card: null, pair: '' }); render(); scrollTo(0, 0); },
-    trip: id => { S.tab = 'plan'; enter(id).catch(e => { toast(e.message || String(e), true); goHome().catch(fail); }); },
+    trip: id => { S.tab = ''; enter(id).catch(e => { toast(e.message || String(e), true); goHome().catch(fail); }); },
     home: () => goHome().catch(fail),
-    back: () => (sub() ? ACT.close() : ACT.home()),
+    back: () => (sub() ? ACT.close() : S.tab ? ACT.tab('') : ACT.home()), // из раздела — в обзор, из обзора — на стартовый экран
     // в возврате из «Отдал» другая валюта — сразу долг в ней по текущему курсу
     set: (v, k) => { S.f[k] = v; if (k === 'cur' && S.f.debt) S.f.amount = fmt_(convert_(S.f.debt, v, S.d.rates)); render(); },
     on: n => { S.f.off[n] = !S.f.off[n]; render(); },
@@ -669,7 +697,7 @@
     }),
     // план
     newEv: () => { S.ev = { id: 0, date: S.d.today, time: '', what: '', where: '', link: '', tag: {}, poll: false, polled: false, note: '' }; render(); scrollTo(0, 0); },
-    ev: id => { S.card = id; render(); scrollTo(0, 0); },
+    ev: id => { Object.assign(S, { tab: 'plan', card: id }); render(); scrollTo(0, 0); }, // и из «Сегодня» обзора
     editEv: () => {
       const p = evOf(S.card);
       S.ev = { id: p.id, date: p.date, time: hm(p.time), what: String(p.what), where: String(p.where), link: String(p.link),
@@ -735,10 +763,10 @@
   function render() {
     const inTrip = S.view === 'trip' && !S.tf;
     if (inTrip && S.fill && !mine().some(o => String(o.id) === String(S.fill.id))) S.fill = null; // уже вписали (правкой расхода)
-    document.querySelector('nav').hidden = !inTrip;
+    document.querySelector('nav').hidden = !inTrip || !S.tab; // в обзоре разделы — плитками
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === S.tab));
     $app.innerHTML = S.tf ? tripFormHtml() : !inTrip ? homeHtml() : headHtml() + (S.fill ? fillHtml()
-      : (sub() ? '' : waitHtml()) + { plan: planHtml, expense: formHtml, balance: balanceHtml, history: histHtml }[S.tab]());
+      : (sub() ? '' : waitHtml()) + { '': overHtml, plan: planHtml, expense: formHtml, balance: balanceHtml, history: histHtml }[S.tab]());
     if (S.busy) $app.querySelectorAll('button').forEach(b => (b.disabled = true));
     else if (S.stale) $app.querySelectorAll(STALE).forEach(b => (b.disabled = true));
     if (BB) BB[S.view === 'trip' || S.tf ? 'show' : 'hide']();
@@ -892,10 +920,10 @@
       if (BB) BB.onClick(() => { if (!S.busy) ACT.back(); });
     }
     if (!API) { await loadScript('../tests/fakes.js'); await loadScript('mock.js'); }
-    // ссылка из чата t.me/<бот>?startapp=<ID поездки> или <ID>-<экран> — сразу в поездку (в trip уходит только ID); без неё — стартовый экран
+    // ссылка из чата t.me/<бот>?startapp=<ID поездки> (обзор) или <ID>-<экран> — сразу в поездку (в trip уходит только ID); без неё — стартовый экран
     const m = /^(.+?)(?:-(expense|balance|plan|history))?$/.exec((tg && tg.initDataUnsafe.start_param) || Q.get('tgWebAppStartParam') || '');
     if (!m) return goHome();
-    if (m[2]) S.tab = m[2];
+    S.tab = m[2] || '';
     await enter(m[1]);
   }
 

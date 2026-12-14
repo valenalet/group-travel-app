@@ -66,13 +66,14 @@ const toast = async (re, p = page) => {
   await p.locator('#toast').evaluate(t => (t.hidden = true));
 };
 const btn = (text, scope = page) => scope.locator('button', { hasText: text }).first();
-const tab = (v, p = page) => p.click(`nav button[data-v="${v}"]`);
+const tab = (v, p = page) => p.click(`nav:not([hidden]) button[data-v="${v}"], .tiles [data-v="${v}"]`); // из раздела — меню, из обзора — плитка
 const pick = (k, v) => page.click(`[data-act=set][data-k="${k}"][data-v="${v}"]`);
 const toggle = v => page.click(`[data-act=on][data-v="${v}"]`);
 const on = (p = page) => p.locator('.chip.on').allInnerTexts();
 const amount = page.locator('input[data-k="amount"]'), what = page.locator('input[data-k="what"]'), save = page.locator('#save');
 const calc = () => page.locator('#calc').innerText();
 const main = (p = page) => p.locator('main').innerText();
+const flat = list => list.map(s => s.replace(/\s+/g, ' ').trim());
 const num = s => Number(s.replace(/[^\d,-]/g, '').replace(',', '.')); // «+500 000 VND» → 500000
 // ошибка формы: «Сохранить» неактивна, под формой — почему
 const wrong = async (re, why) => { assert.match(await calc(), re, why); assert.equal(await save.isDisabled(), true, why); };
@@ -82,8 +83,13 @@ const shares = id => page.evaluate(id => MockApi({ action: 'load', v: 4, trip: '
 /* ---------- тестовый режим: стартовый экран ---------- */
 
 const trips = (p = page) => p.locator('[data-act=trip] .title').allInnerTexts();
-const back = async () => { await page.click('[data-act=back]'); await page.locator('body:not(.stale) [data-act=trip]').first().waitFor(); }; // сначала прошлый список, потом свежий
-const enter = async id => { await page.click(`[data-act=trip][data-v="${id}"]`); await page.locator('nav:not([hidden])').waitFor(); };
+// из раздела «назад» — в обзор поездки, из обзора — стартовый экран: сначала прошлый список, потом свежий
+const back = async () => {
+  if (await page.locator('nav:not([hidden])').count()) { await page.click('[data-act=back]'); await page.locator('.tiles').waitFor(); }
+  await page.click('[data-act=back]');
+  await page.locator('body:not(.stale) [data-act=trip]').first().waitFor();
+};
+const enter = async id => { await page.click(`[data-act=trip][data-v="${id}"]`); await page.locator('.tiles').waitFor(); };
 await page.goto(SITE + '/app/');
 await page.locator('[data-act=trip]').first().waitFor();
 assert.deepEqual(await trips(), ['Тестовая поездка', 'Вторая поездка'], 'незавершённые, идущая первой');
@@ -95,17 +101,33 @@ assert.equal(await page.locator('nav').isHidden(), true, 'на стартово�
 assert.equal(await btn('Создать поездку').isVisible(), true);
 if (OUT) await shot('01-home');
 
-/* ---------- вход в поездку: открывается «План» ---------- */
+/* ---------- вход в поездку: обзор с плитками разделов, затем «План» ---------- */
 
 await enter(1);
-assert.deepEqual(await page.locator('nav button').evaluateAll(b => b.map(x => x.dataset.v)), ['plan', 'expense', 'balance', 'history'], '«План» — первая вкладка');
-assert.equal(await page.locator('nav .on').getAttribute('data-v'), 'plan');
+assert.equal(await page.locator('nav').isHidden(), true, 'в обзоре меню нет — разделы плитками');
+assert.deepEqual(flat(await page.locator('.tile').allInnerTexts()), ['🗓️ План', '✏️ Расход впиши свою сумму', '⚖️ Баланс подтверди возврат', '🧾 История'],
+  'Аня не вписала сумму «Рыбного ресторана» и не подтвердила возврат Дины');
 assert.equal(await page.locator('.head .title').innerText(), 'Тестовая поездка');
 assert.match(await page.locator('.head .hint').innerText(), YEARS);
 assert.equal(await page.locator('.head [data-act=editTrip]').count(), 0, 'поездку правят со стартового экрана, не из шапки');
+assert.match(await main(), /День 4 из 14, до конца 10 дней/);
+assert.match(await main(), /Потрачено\s+[\d ]+ VND/);
+assert.equal(await page.locator('.item', { hasText: 'Мой баланс' }).locator('.sum.minus').innerText(), '-1 860 000 VND', 'как у Ани в «Балансе»');
+assert.match(await page.locator('h3.day').first().innerText(), /^Сегодня, \d\d\.\d\d$/, 'план на сегодня');
+assert.deepEqual(flat(await page.locator('[data-act=ev]').allInnerTexts()).map(s => s.split(' ')[0]), ['9:00', '14:00'], 'только сегодняшнее');
+if (OUT) await shot('02-overview');
+// событие из обзора — его карточка в «Плане»; «назад» — список плана, ещё раз — обзор
+await page.click('[data-act=ev]');
+assert.equal(await page.locator('nav .on').getAttribute('data-v'), 'plan');
+await page.locator('text=Изменить').waitFor();
+await page.click('[data-act=back]');
+await page.click('[data-act=back]');
+await page.locator('.tiles').waitFor();
+await tab('plan');
+assert.deepEqual(await page.locator('nav button').evaluateAll(b => b.map(x => x.dataset.v)), ['plan', 'expense', 'balance', 'history'], '«План» — первая вкладка');
+assert.equal(await page.locator('nav .on').getAttribute('data-v'), 'plan');
 assert.match(await page.locator('h3.day').first().innerText(), /^Сегодня, \d\d\.\d\d$/);
 assert.match(await page.locator('h3.day').nth(1).innerText(), /^Завтра, /);
-const flat = list => list.map(s => s.replace(/\s+/g, ' ').trim());
 const evs = () => page.locator('[data-act=ev]').allInnerTexts().then(flat);
 assert.deepEqual((await evs()).slice(0, 3), ['9:00 Завтрак Отель 🗺️', '14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис 🗺️',
   '10:30 Экскурсия на острова Пристань · Ссылка · 👥 Все 🗺️'], 'тегнуты все участники — «Все»');
@@ -585,6 +607,9 @@ assert.equal(await page.locator('nav').isHidden(), true, '«Закрыть» —
 /* ---------- вторая поездка: «Привязать чат», правка поездки ---------- */
 
 await enter(2);
+assert.match(await main(), /До поездки \d+ (день|дня|дней)/);
+assert.deepEqual(flat(await page.locator('.tile small').allInnerTexts()).filter(Boolean), [], 'ничего не ждёт');
+await tab('plan');
 assert.match(await main(), /Вылет/);
 assert.match(await main(), /Привязать чат\s+Выбери группу поездки/);
 assert.equal(await page.locator('a', { hasText: 'Выбрать группу' }).getAttribute('href'), 'https://t.me/example_trip_bot?startgroup=trip2');
@@ -628,6 +653,7 @@ if (OUT) {
   await btn('Закрыть').click();
   await fresh();
   await enter(2);
+  await shot('12-dark-overview');
   for (const t of ['plan', 'expense', 'balance', 'history']) { await tab(t); await shot('12-dark-' + t); }
   await tab('expense');
   await amount.fill('1000000');
@@ -758,6 +784,8 @@ assert.equal(await page.locator('nav').isHidden(), true);
 await btn('Мои поездки').click();
 await page.locator('text=Поездок пока нет').waitFor();
 await open('?empty&tgWebAppStartParam=1');
+assert.match(await main(), /Потрачено\s+0 VND\s+Мой баланс\s+0 VND/, 'ссылка без экрана — обзор');
+await tab('plan');
 assert.match(await main(), /в плане пусто/);
 await tab('history');
 assert.match(await main(), /Записей пока нет/);
@@ -870,7 +898,7 @@ wait = 0;
 // вход в поездку из памяти телефона и «назад» — снова список
 reply = { ok: true, result: LOAD };
 await p2.click('[data-act=trip][data-v="1"]');
-await p2.locator('nav:not([hidden])').waitFor();
+await p2.locator('.tiles').waitFor();
 reply = { ok: true, result: HOME };
 await p2.click('[data-act=back]');
 await p2.locator('[data-act=trip]').first().waitFor();
