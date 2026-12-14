@@ -464,8 +464,8 @@
   // Возвраты мне, которые ждут моего подтверждения: в обзоре и над «Балансом»
   function confirmHtml() {
     const list = pending().filter(r => known(r.to) === S.d.me);
-    return !list.length ? '' : '<div class="card"><h3>Подтверди, что получил</h3>' + list.map(r => `<div class="item"><div class="grow">${esc(r.from)} отдал ` +
-      `${esc(money(num_(r.amount), r.cur))}</div><button class="btn small" data-act="confirm" data-v="${esc(r.id)}">Получил</button></div>`).join('') + '</div>';
+    return !list.length ? '' : '<div class="card"><h3>Тебе вернули?</h3>' + list.map(r => `<div class="item"><div class="grow">${esc(r.from)} отдал ` +
+      `${esc(money(num_(r.amount), r.cur))}</div><button class="btn small" data-act="confirm" data-v="${esc(r.id)}">Да, получил</button></div>`).join('') + '</div>';
   }
 
   function balanceHtml() {

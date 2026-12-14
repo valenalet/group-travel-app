@@ -112,7 +112,7 @@ assert.equal(await page.locator('.head [data-act=editTrip]').count(), 0, 'пое
 // что ждёт Аню в разделах: вписать сумму «Рыбного ресторана», подтвердить возврат Дины — сразу под плитками
 assert.equal(await page.locator('.head + .days').innerText(), 'День 4 из 14, до конца 10 дней', 'сразу под названием, над плитками');
 assert.deepEqual(flat(await page.locator('main > .card').allInnerTexts()), ['Укажи свою часть Рыбный ресторан платил: Борис 2 400 000 VND',
-  'Подтверди, что получил Дина отдал 320 000 VND Получил', '9:00 Завтрак Отель 🗺️ 14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис 🗺️']);
+  'Тебе вернули? Дина отдал 320 000 VND Да, получил', '9:00 Завтрак Отель 🗺️ 14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис 🗺️']);
 assert.doesNotMatch(await main(), /Потрачено|Мой баланс/, 'итоги в обзоре ничего не дают сделать');
 // «Моя часть» из обзора: «назад» — снова обзор
 await page.click('main > .card [data-act=fill]');
@@ -369,8 +369,8 @@ assert.deepEqual([await under('Аня→Глеб').count(), await page.locator('
 await pair('Дина→Борис').locator('.grow').click();
 assert.equal(await page.locator('.why', { hasText: 'Итого' }).count(), 0, 'второе нажатие сворачивает');
 // возврат Дины записала Вера: под строкой — ждём Аню, в сумме его нет. Аня подтверждает в карточке сверху
-const got = page.locator('.card', { hasText: 'Подтверди, что получил' });
-assert.equal(flat([await got.innerText()])[0], 'Подтверди, что получил Дина отдал 320 000 VND Получил');
+const got = page.locator('.card', { hasText: 'Тебе вернули?' });
+assert.equal(flat([await got.innerText()])[0], 'Тебе вернули? Дина отдал 320 000 VND Да, получил');
 assert.equal(await under('Дина→Аня').innerText(), 'ждём, что Аня подтвердит: 320 000 VND');
 await got.locator('[data-act=confirm]').click();
 await toast(/^Возврат #2 подтверждён$/);
