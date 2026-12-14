@@ -87,7 +87,7 @@ function askContext_(trip, user) {
     'Поездка: ' + trip.name,
     'Сейчас: ' + stamp_(trip) + ' (' + trip.tz + ')',
     'Спрашивает: ' + (me ? me.name : user.first_name),
-    'Участники: ' + people.map(p => p.name + (p.nick ? ' @' + cleanNick_(p.nick) : '')).join(', '),
+    'Участники: ' + going_(people).map(p => p.name + (p.nick ? ' @' + cleanNick_(p.nick) : '')).join(', '),
     'План (' + ['date', 'time', 'what', 'where', 'link', 'tag', 'going', 'notGoing', 'note'].map(k => SHEETS.plan.cols[k]).join(' | ') + '):\n' + (plan.join('\n') || 'пусто'),
     // shortcut: даты в «Инфо» уходят числом дней, как их отдаёт Sheets API; станет мешать — читать «Инфо» с FORMATTED_VALUE
     'Инфо:\n' + (tab_('info').map(r => r.join(' | ')).join('\n') || 'пусто'),

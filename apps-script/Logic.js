@@ -1,4 +1,4 @@
-// Чистые функции без сервисов Google: доли, баланс, переводы, курсы, время, тексты.
+// Чистые функции без сервисов Google: доли, баланс, долги по парам, курсы, время, тексты.
 // Грузят и сервер, и страница. Проверка: node tests/logic.test.mjs
 
 function own_(obj, key) { return Object.prototype.hasOwnProperty.call(obj, key); }
@@ -85,17 +85,16 @@ function splitExpense_(amount, shares, cur, what = 'Доли') {
   return { parts: out };
 }
 
-// Итог каждого в основной валюте (Сумма × Курс строки): заплатил − потратил + вернул − получил. Плюс — ему должны.
-// «Платил» — как «Доли»: «Аня; Борис» платили поровну. paid и spent — для экрана «Баланс».
-// Строку, которую не поняли после правки руками, не считаем, а пишем в problems
-function balances_(expenses, returns, names) {
-  const zero = () => Object.fromEntries(names.map(n => [n, 0]));
-  const balances = zero(), paid = zero(), spent = zero(), problems = [];
+// Строки, которые входят в долги: у расхода pay и use — части «Платил» и «Долей» по людям в валюте строки, у возврата — from, to
+// и main (Сумма × Курс строки, в основной валюте). Отменённые и возвраты, ждущие подтверждения получателя, не считаем;
+// строку, которую не поняли после правки руками, тоже, а пишем в problems
+function counted_(expenses, returns, names) {
+  const rows = [], problems = [];
   const known = s => names.find(n => norm_(n) === norm_(s == null ? '' : s));
   const unknown = s => '«' + s + '» нет в «Участниках»';
-  const each = (rows, tab, fn) => rows.forEach(r => {
+  const each = (list, tab, fn) => list.forEach(r => {
     const st = norm_(r.status == null ? '' : r.status);
-    if (st === 'отменена') return;
+    if (st === 'отменена' || tab === 'Возвраты' && st === norm_('Ждёт подтверждения')) return;
     const err = st !== 'активна' ? 'статус не «Активна» и не «Отменена»'
       : !(Number(r.amount) > 0) ? 'нет суммы'
       : !(Number(r.rate) > 0) ? 'нет курса'
@@ -112,34 +111,64 @@ function balances_(expenses, returns, names) {
     };
     const pay = split(e.payer, '«Платил»', 'Суммы плательщиков'), use = split(e.shares, 'доли');
     if (pay.error || use.error) return pay.error || use.error;
-    const add = (parts, sign, sum) => Object.keys(parts).forEach(n => { const v = parts[n] * Number(e.rate); sum[n] += v; balances[n] += sign * v; });
-    add(pay.parts, 1, paid);
-    add(use.parts, -1, spent);
+    rows.push({ e, pay: pay.parts, use: use.parts });
   });
   each(returns, 'Возвраты', (r, main) => {
     const from = known(r.from), to = known(r.to);
     if (!from || !to) return unknown(from ? r.to : r.from);
-    balances[from] += main;
-    balances[to] -= main;
+    rows.push({ r, main, from, to });
+  });
+  return { rows, problems };
+}
+
+// Итог каждого в основной валюте (Сумма × Курс строки): заплатил − потратил + вернул − получил. Плюс — ему должны.
+// «Платил» — как «Доли»: «Аня; Борис» платили поровну. paid и spent — для экрана «Баланс». Какие строки считаются — counted_
+function balances_(expenses, returns, names) {
+  const zero = () => Object.fromEntries(names.map(n => [n, 0]));
+  const balances = zero(), paid = zero(), spent = zero(), { rows, problems } = counted_(expenses, returns, names);
+  rows.forEach(x => {
+    if (x.r) { balances[x.from] += x.main; balances[x.to] -= x.main; return; }
+    const add = (parts, sign, sum) => Object.keys(parts).forEach(n => { const v = parts[n] * Number(x.e.rate); sum[n] += v; balances[n] += sign * v; });
+    add(x.pay, 1, paid);
+    add(x.use, -1, spent);
   });
   return { balances, paid, spent, problems };
 }
 
-// Кто кому переводит, в основной валюте: самый большой должник — самому большому кредитору.
-// Каждый перевод обнуляет хотя бы одного, поэтому переводов не больше n − 1.
-// Долг меньше 0,005 самой дорогой валюты поездки — шум округления, его не показываем
-function transfers_(balances, rates, curs) {
-  const eps = 0.005 * Math.max(...curs.map(c => Number(rates[c]) || 0));
-  const b = Object.assign({}, balances), out = [];
-  for (;;) {
-    const order = Object.keys(b).sort((x, y) => b[x] - b[y]);
-    const from = order[0], to = order[order.length - 1];
-    if (!(b[to] >= eps && -b[from] >= eps)) return out;
-    const amount = Math.min(b[to], -b[from]);
-    b[to] -= amount;
-    b[from] += amount;
-    out.push({ from, to, amount });
-  }
+// Кто кому должен за один расход: p должен плательщику q часть_p × заплатил_q / сумма, своя часть — не долг, встречные долги двоих —
+// разностью. pay, use — {имя: сумма} в валюте расхода → [{from, to, amount}] в ней же, по порядку участников
+function owes_(pay, use) {
+  const total = Object.values(pay).reduce((a, x) => a + x, 0), owe = (p, q) => (use[p] || 0) * (pay[q] || 0);
+  return Object.keys(use).flatMap(p => Object.keys(pay).map(q => ({ from: p, to: q, amount: (owe(p, q) - owe(q, p)) / total })))
+    .filter(o => o.amount > total * 1e-9); // меньше — шум умножения дробей
+}
+
+// Долги по парам в основной валюте: каждый объясняется расходами (owes_), подтверждённый возврат from → to уменьшает долг from → to.
+// Пункты пары — по дате, затем по ID (в один день сначала возвраты: они закрывают долг прошлых дней, расход того же дня — новый),
+// с текущим итогом: всё до последнего нуля итога закрыто (open 0); итог сменил знак — закрыто всё до этого пункта, у него открыт остаток.
+// Открытое даёт итог пары. Итог меньше 0,005 самой дорогой валюты поездки — шум округления: пара в расчёте, amount 0.
+// → [{from, to, amount, items: [{kind, row, from, to, amount, open, part}]}], сначала большие долги; у пункта from должен to,
+// row — строка расхода или возврата, part — доля должника в валюте расхода
+function pairDebts_(expenses, returns, names, rates, curs) {
+  const eps = 0.005 * Math.max(...curs.map(c => Number(rates[c]) || 0)), pairs = [];
+  const add = (kind, row, from, to, amount, part) => {
+    const [a, b] = names.indexOf(from) < names.indexOf(to) ? [from, to] : [to, from];
+    let p = pairs.find(x => x.a === a && x.b === b);
+    if (!p) pairs.push(p = { a, b, items: [] });
+    p.items.push({ kind, row, from, to, amount, open: amount, part });
+  };
+  counted_(expenses, returns, names).rows.forEach(x => (x.r ? add('return', x.r, x.to, x.from, x.main) // получивший теперь должен отдавшему
+    : owes_(x.pay, x.use).forEach(o => add('expense', x.e, o.from, o.to, o.amount * Number(x.e.rate), x.use[o.from]))));
+  return pairs.map(({ a, b, items }) => {
+    items.sort((x, y) => String(x.row.date).localeCompare(String(y.row.date)) || (y.kind === 'return') - (x.kind === 'return') || x.row.id - y.row.id);
+    let run = 0;
+    items.forEach((it, i) => {
+      const was = run, zero = Math.abs(run += it.from === a ? it.amount : -it.amount) < eps, flip = !zero && Math.abs(was) >= eps && was * run < 0;
+      if (zero || flip) items.slice(0, zero ? i + 1 : i).forEach(x => (x.open = 0));
+      if (flip) it.open = Math.abs(run);
+    });
+    return Math.abs(run) < eps ? { from: a, to: b, amount: 0, items } : run > 0 ? { from: a, to: b, amount: run, items } : { from: b, to: a, amount: -run, items };
+  }).sort((x, y) => y.amount - x.amount);
 }
 
 function convert_(amountMain, cur, rates) { return roundCur_(amountMain / rates[cur], cur); }
@@ -188,7 +217,7 @@ function mention_(p) {
     : html_(p.name);
 }
 
-// «Кто кому переводит» в валюте cur. html — разметка Telegram с упоминанием должника, иначе просто имена
+// «Кто кому переводит» в валюте cur: пары с долгом из pairDebts_. html — разметка Telegram с упоминанием должника, иначе просто имена
 function debtText_(transfers, people, cur, rates, html) {
   if (!transfers.length) return 'Все в расчёте';
   const debtor = name => { const p = people.find(x => x.name === name) || { name }; return html ? mention_(p) : name; };

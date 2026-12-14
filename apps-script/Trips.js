@@ -43,6 +43,9 @@ function allowed_(trip, user) {
   return ok;
 }
 
+// Кто едет: «Участники» без «Не едет». Только они платят, делят, тегаются и видны в балансе; доступ и имя — у всех строк
+function going_(people) { return people.filter(p => !p.away); }
+
 // Пускает в поездку → имя в «Участниках», иначе «Нет доступа к поездке». Делает её таблицу текущей.
 // Кого нет в «Участниках» — вписывает (register_). write() — встать в очередь (queue_): знакомый человек в неё не встаёт
 function access_(trip, user, write) {
@@ -55,8 +58,9 @@ function access_(trip, user, write) {
 }
 
 // Человек в «Участниках» текущей поездки → его имя. Уже есть — как есть; заранее вписанный @ник получает Telegram ID;
-// новый — с именем из Telegram, а занятое (без учёта регистра) — с первой буквой фамилии, потом с номером. Только под очередью
-function register_(user) {
+// новый — с именем из Telegram, а занятое (без учёта регистра) — с первой буквой фамилии, потом с номером. Только под очередью.
+// more — ещё поля новой строки, той же записью: правку строки, ещё не дописанной в таблицу, flushWrites_ отправил бы раньше неё
+function register_(user, more) {
   const people = readRows_('people', 'name'), p = person_(people, user);
   if (p) {
     if (p.id === '') writeRow_('people', { row: p.row, id: user.id });
@@ -68,7 +72,7 @@ function register_(user) {
   let name = first;
   if (!free(name) && last) name = first.slice(0, 27).trim() + ' ' + [...last][0] + '.';
   for (let i = 2; !free(name); i++) name = first.slice(0, 29 - String(i).length).trim() + ' ' + i;
-  writeRow_('people', { name, id: user.id, nick: user.username || '' });
+  writeRow_('people', Object.assign({ name, id: user.id, nick: user.username || '' }, more));
   return name;
 }
 
@@ -84,7 +88,7 @@ function freeName_(name, people) {
 // Новое имя во всех записях текущей поездки, как переименование категории в Финансах. Имена сравниваются без учёта регистра,
 // как в balances_: «аня», поправленная руками, тоже переименуется. Только под очередью → новое имя
 function rename_(old, name) {
-  const people = readRows_('people', 'name'), me = people.find(p => norm_(p.name) === norm_(old));
+  const people = readRows_('people', 'name'), me = going_(people).find(p => norm_(p.name) === norm_(old));
   if (!me) throw new Error('«' + old + '» нет в «Участниках»');
   name = freeName_(name, people.filter(p => p !== me));
   const is = v => norm_(v) === norm_(old);
@@ -102,11 +106,12 @@ function rename_(old, name) {
   return name;
 }
 
-// «Кто кому переводит» в текущей поездке, в валюте cur (debtText_): для чата и для ассистента. rates — из rates_(trip)
+// «Кто кому переводит» в текущей поездке, в валюте cur: долги по парам (pairDebts_, как на странице), текстом debtText_.
+// Для чата и для ассистента. rates — из rates_(trip)
 function tripDebts_(trip, rates, cur, html) {
-  const people = readRows_('people', 'name');
-  const b = balances_(readRows_('expenses', 'id'), readRows_('returns', 'id'), people.map(p => p.name));
-  return debtText_(transfers_(b.balances, rates, trip.curs), people, cur, rates, html);
+  const people = going_(readRows_('people', 'name'));
+  const pairs = pairDebts_(readRows_('expenses', 'id'), readRows_('returns', 'id'), people.map(p => p.name), rates, trip.curs);
+  return debtText_(pairs.filter(p => p.amount), people, cur, rates, html);
 }
 
 // Поездки, куда человека пускают, — для лички и переключателя: незавершённые, сначала идущая, потом ближайшая по датам

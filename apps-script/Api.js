@@ -2,7 +2,7 @@
 // Страница шлёт POST без ?s= телом-строкой {action, v, initData, trip, ...}; doPost (Main.js) передаёт его в apiPost_.
 // Ответ: {ok: true, result} или {ok: false, error, busy?}. Ответ ContentService уходит редиректом 302 — браузер проходит его сам.
 
-const API_VERSION = 3; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
+const API_VERSION = 4; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
 
 // Действие: (req, user, write) → result. Всё, что пишет в таблицу, сначала зовёт write()
 const API = {
@@ -15,7 +15,9 @@ const API = {
     if (old && norm_(old.status) === 'отменена') throw new Error('Запись отменена: её уже не исправить');
     o.rate = old && String(old.cur).trim().toUpperCase() === o.cur && Number(old.rate) > 0 ? old.rate : rates_(trip, write)[o.cur];
     const id = old ? old.id : Math.max(0, ...readRows_(key, 'id').map(r => Number(r.id) || 0)) + 1;
-    writeRow_(key, Object.assign(o, old ? { row: old.row } : { id, status: 'Активна', by: me }, { editedBy: me, edited: stamp_(trip) }));
+    // Возврат входит в долги, когда получатель подтвердит, что получил (confirmReturn): записал или исправил не он — снова ждёт
+    if (req.kind === 'return') o.status = o.to === me ? 'Активна' : 'Ждёт подтверждения';
+    writeRow_(key, Object.assign(old ? { row: old.row } : { id, status: 'Активна', by: me }, o, { editedBy: me, edited: stamp_(trip) }));
     return Object.assign({ id }, apiLoad_(trip, user, write));
   },
   // Строки не удаляются: статус «Отменена» (у события — «Отменено»), чтобы номера не повторялись и было видно, кто отменил
@@ -34,7 +36,8 @@ const API = {
     const old = record_('expenses', req.id), cur = String(old.cur).trim().toUpperCase(), total = Number(old.amount);
     if (norm_(old.status) === 'отменена') throw new Error('Расход отменён: сумму уже не вписать');
     const list = parseShares_(old.shares) || [], mine = list.find(s => norm_(s.name) === norm_(me));
-    if (!mine) throw new Error('Тебя нет в этом расходе');
+    // и не едущий: его нет в расчётах, даже если «Не едет» поставили руками, когда имя уже было в строке
+    if (!mine || !going_(readRows_('people', 'name')).some(p => p.name === me)) throw new Error('Тебя нет в этом расходе');
     if (!mine.wait) throw new Error('Твоя сумма уже вписана');
     const v = Number(req.amount), parts = splitExpense_(total, list, cur).parts || {};
     if (!(v > 0) || round_(v, decimals_(cur)) !== v) bad_('Моя сумма');
@@ -45,18 +48,30 @@ const API = {
     writeRow_('expenses', { row: old.row, shares: sharesText_(next), editedBy: me, edited: stamp_(trip) });
     return apiLoad_(trip, user, write);
   },
-  // Стартовый экран: свои поездки с людьми, компания без Telegram ID, можно ли создать поездку. В таблицы не пишет
+  // Получатель подтверждает возврат, записанный другим: до этого он не входит в долги. Пишет только статус, как fillShare — только «Доли»
+  confirmReturn: (req, user, write) => {
+    const trip = reqTrip_(req, user), me = access_(trip, user, write);
+    write();
+    const old = record_('returns', req.id), st = norm_(old.status);
+    if (st === 'отменена') throw new Error('Возврат отменён: его уже не подтвердить');
+    if (norm_(old.to) !== norm_(me)) throw new Error('Подтвердить может только ' + old.to);
+    if (st !== norm_('Ждёт подтверждения')) throw new Error('Возврат уже подтверждён');
+    writeRow_('returns', { row: old.row, status: 'Активна', editedBy: me, edited: stamp_(trip) });
+    return apiLoad_(trip, user, write);
+  },
+  // Стартовый экран: свои поездки с теми, кто едет, компания без Telegram ID, можно ли создать поездку, имя из Telegram —
+  // с ним создатель войдёт в новую поездку (register_). В таблицы не пишет
   home: (req, user) => {
     const { trips, all, canCreate } = companyOf_(user);
     return {
       trips: trips.map(t => ({ id: t.id, name: t.name, start: t.start, end: t.end, curs: t.curs, chat: !!t.chat,
-        people: t.people.map(p => ({ name: p.name, nick: p.nick })) })),
+        people: going_(t.people).map(p => ({ name: p.name, nick: p.nick })) })),
       company: all.map(p => ({ key: p.key, name: p.name, nick: p.nick })),
-      canCreate,
+      canCreate, me: user.first_name,
     };
   },
   // Новая поездка (trip нет) или правка своей. Новая: таблица на Диске владельца, вкладки, строка «Поездок», «Участники» —
-  // выбранные и создатель. Всё, что может не пройти, проверяем до создания таблицы: иначе на Диске остались бы пустые таблицы
+  // выбранные и создатель (self: false — сам не едет). Всё, что может не пройти, проверяем до создания таблицы: иначе на Диске остались бы пустые таблицы
   saveTrip: (req, user, write) => {
     const d = req.data || {}, { all, canCreate } = companyOf_(user), old = req.trip ? tripById_(req.trip) : null;
     if (old) access_(old, user, write);
@@ -100,7 +115,8 @@ const API = {
       readRows_('rates', 'cur').forEach(r => writeRow_('rates', { row: r.row, own: '', updated: '' }));
     }
     adds.forEach(x => (x.id ? register_({ id: x.id, first_name: x.name, username: x.nick }) : writeRow_('people', { name: x.name, nick: x.nick })));
-    if (!old) register_(user);
+    // Создатель в «Участниках» и когда не едет: по строке его пускают в поездку, узнают в чате и не вписывают заново
+    if (!old) register_(user, d.self === false ? { away: 'да' } : null);
     flushWrites_(); // доступ к новой поездке читает «Участников» отдельным запросом
     saveTripRow_(Object.assign(o, { id, curs: o.curs.join(', ') }));
     return Object.assign({ id }, apiLoad_(tripById_(id), user, write));
@@ -110,7 +126,7 @@ const API = {
   savePlan: (req, user, write) => {
     const trip = reqTrip_(req, user), me = access_(trip, user, write), d = req.data || {};
     write();
-    const names = readRows_('people', 'name').map(p => p.name), text = v => String(v == null ? '' : v).trim().slice(0, 200);
+    const names = going_(readRows_('people', 'name')).map(p => p.name), text = v => String(v == null ? '' : v).trim().slice(0, 200);
     const link = String(d.link == null ? '' : d.link).trim();
     const o = { date: isoDate_(d.date), time: timeIn_(d.time, 'Время'), what: text(d.what) || bad_('Что'), where: text(d.where),
       link: !link || /^https?:\/\/\S+$/i.test(link) ? link : bad_('Ссылка'),
@@ -204,9 +220,10 @@ function checkInit_(initData) {
 // Поездка запроса; trip нет — первая из доступных: идущая, иначе ближайшая. Пускать ли — решает access_
 function reqTrip_(req, user) { return req.trip ? tripById_(req.trip) : myTrips_(user)[0] || null; }
 
-// Баланс страница считает сама из expenses, returns и rates тем же Logic.js — сервер отдаёт только строки
+// Баланс страница считает сама из expenses, returns и rates тем же Logic.js — сервер отдаёт только строки.
+// people — кто едет: me не едущего в нём нет
 function apiLoad_(trip, user, write) {
-  const me = access_(trip, user, write), rates = rates_(trip, write), people = readRows_('people', 'name');
+  const me = access_(trip, user, write), rates = rates_(trip, write), people = going_(readRows_('people', 'name'));
   // Событию, вписанному руками, — ID: по нему его правят, отменяют и находят опрос. Очередь — только если такие есть, как у курсов
   const noId = () => readRows_('plan', 'what').filter(p => p.id === '');
   if (noId().length) {
@@ -215,7 +232,7 @@ function apiLoad_(trip, user, write) {
     noId().forEach(p => writeRow_('plan', { row: p.row, id: ++max }));
   }
   const rows = key => readRows_(key, 'id').map(r =>
-    Object.assign(r, { date: isoOf_(r.date), status: canon_(r.status, ['Активна', 'Отменена']), edited: isoOf_(r.edited, true) }));
+    Object.assign(r, { date: isoOf_(r.date), status: canon_(r.status, ['Активна', 'Отменена', 'Ждёт подтверждения']), edited: isoOf_(r.edited, true) }));
   const expenses = rows('expenses'), returns = rows('returns'), list = v => String(v).split(',').map(s => s.trim()).filter(Boolean);
   return {
     today: today_(trip), me, bot: prop_('BOT_USERNAME') || '',
@@ -254,7 +271,7 @@ function tripForm_(d) {
   try { Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch (err) { bad_('Часовой пояс'); }
   const curs = Array.isArray(d.curs) ? d.curs.map(c => String(c).trim().toUpperCase()) : [];
   if (!curs.length || curs.some((c, i) => !/^[A-Z]{3}$/.test(c) || curs.indexOf(c) !== i)) bad_('Валюты');
-  return { name, start, end: end < start ? bad_('Конец') : end, tz, curs, morning: timeIn_(d.morning, 'Утренний план') };
+  return { name, start, end: end < start ? bad_('Конец') : end, tz, curs, morning: timeIn_(d.morning, 'План на день') };
 }
 
 function amount_(d, key, field) { const v = Number(d[key]); return isFinite(v) && v > 0 ? v : bad_(field); }
@@ -267,10 +284,10 @@ function record_(key, id) {
   return r;
 }
 
-// Форма → поля строки. Имена — из «Участников», валюта — из валют поездки. Доли и плательщиков пишем всегда списком имён:
+// Форма → поля строки. Имена — тех, кто едет (going_), валюта — из валют поездки. Доли и плательщиков пишем всегда списком имён:
 // «пусто = все» добавило бы к старым расходам тех, кто пришёл в поездку позже
 function form_(kind, d, trip) {
-  const names = readRows_('people', 'name').map(p => p.name);
+  const names = going_(readRows_('people', 'name')).map(p => p.name);
   const person = (v, field) => (names.includes(v) ? v : bad_(field));
   const cur = trip.curs.includes(d.cur) ? d.cur : bad_('Валюта');
   // Точнее валюты (у процентов — сотых) нельзя: в таблице и в тексте долей число округлилось бы не так, как его проверили

@@ -6,14 +6,15 @@
   const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData ? Telegram.WebApp : null;
   const BB = tg && tg.isVersionAtLeast('6.1') ? tg.BackButton : null; // нет её — «назад» стрелкой в шапке поездки
   const Q = new URLSearchParams(location.search), API = Q.get('api') || '';
-  const V = 3; // API_VERSION в Api.js
+  const V = 4; // API_VERSION в Api.js
   const NO_TRIP = 'Нет доступа к поездке';
   // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки; kind — форма расхода ('expense') или возврата ('return');
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса; ren — переименование {old, name};
   // preview — текст «кто кому» перед отправкой; ev — форма события; card — ID события в карточке; past — видны прошедшие дни плана; tf — форма поездки;
-  // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — форма «Моя сумма» {id, amount}
+  // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — форма «Моя сумма» {id, amount};
+  // pair — раскрытая строка «Кто кому переводит» («от→кому»)
   const S = { view: '', h: null, tab: 'plan', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', ren: null, preview: false,
-    ev: null, card: null, past: false, tf: null, busy: false, stale: false, fill: null };
+    ev: null, card: null, past: false, tf: null, busy: false, stale: false, fill: null, pair: '' };
   const $app = document.getElementById('app'), BOOT = $app.innerHTML;
   let nav = 0; // номер перехода: ответ сервера, пришедший после следующего перехода, экран не трогает
 
@@ -45,7 +46,8 @@
   const cached = k => { try { return JSON.parse(stored(k)); } catch (e) { return null; } };
   const keep = d => store('trip-' + d.trip.id, JSON.stringify(d));
   // Пока данные прошлого запуска: дата и всё, что пишет в таблицу, неактивны — их «Сегодня» могло быть вчерашним
-  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave]';
+  // ✏️ поездки — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера
+  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave], [data-act=confirm], [data-act=editTrip]';
 
   const pause = i => new Promise(ok => setTimeout(ok, 1000 * 2 ** i));
   // Ответ сервера {ok, result} или {ok: false, error, busy?}; тестовый режим отвечает так же
@@ -116,8 +118,10 @@
 
   function homeHtml() {
     const h = S.h;
-    let out = '<h3 class="day">Поездки</h3>' + (h.trips.length ? h.trips.map(t => `<button class="card trip" data-act="trip" data-v="${esc(t.id)}">` +
-      `<b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div>${faces(t.people)}</button>`).join('')
+    // ✏️ — рядом с кнопкой карточки, а не в ней: кнопку в кнопку не вложить
+    let out = '<h3 class="day">Поездки</h3>' + (h.trips.length ? h.trips.map(t => `<div class="trip"><button class="card" data-act="trip" data-v="${esc(t.id)}">` +
+      `<b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div>${faces(t.people)}</button>` +
+      `<button class="btn small ghost edit" data-act="editTrip" data-v="${esc(t.id)}" aria-label="Изменить поездку «${esc(t.name)}»">✏️</button></div>`).join('')
       : '<div class="card hint">Поездок пока нет. ' + (h.canCreate ? 'Создай первую' : 'Попроси, чтобы тебя добавили в поездку, — она появится здесь') + '</div>');
     if (h.canCreate) out += '<button class="btn" data-act="newTrip">Создать поездку</button>';
     if (h.company.length) out += '<h3 class="day">Компания</h3><div class="card crowd">' + h.company.map(p => who(p.name)).join('') + '</div>';
@@ -128,7 +132,7 @@
   function tripForm(t) {
     S.tf = t ? { id: t.id, name: t.name, start: t.start, end: t.end, tz: t.tz, curs: t.curs.slice(), old: t.curs.slice(), am: !!t.morning, morning: hm(t.morning) || '08:00' }
       : { id: '', name: '', start: '', end: '', tz: Intl.DateTimeFormat().resolvedOptions().timeZone, curs: [], old: [], am: true, morning: '08:00' };
-    Object.assign(S.tf, { cur: '', pick: {}, add: [], nn: '', nk: '' });
+    Object.assign(S.tf, { cur: '', pick: {}, add: [], nn: '', nk: '', self: true });
     render();
     scrollTo(0, 0);
   }
@@ -144,10 +148,10 @@
     if (!t.name.trim() || !iso(t.start) || !iso(t.end)) return { error: '' };
     if (t.end < t.start) return { error: 'Конец — не раньше начала' };
     try { new Intl.DateTimeFormat('en-US', { timeZone: t.tz.trim() }); } catch (e) { return { error: 'Нет такого часового пояса: выбери из списка' }; }
-    if (t.am && !t.morning) return { error: 'Укажи время утреннего плана' };
+    if (t.am && !t.morning) return { error: 'Укажи время плана на день' };
     if (!t.curs.length) return { error: 'Добавь хотя бы одну валюту' };
     if (t.cur.trim() || t.nn.trim()) return { error: 'Нажми «Добавить» у ' + (t.cur.trim() ? 'валюты' : 'нового участника') };
-    return { data: { name: t.name.trim(), start: t.start, end: t.end, tz: t.tz.trim(), curs: t.curs, morning: t.am ? t.morning : '',
+    return { data: { name: t.name.trim(), start: t.start, end: t.end, tz: t.tz.trim(), curs: t.curs, morning: t.am ? t.morning : '', self: t.self,
       people: Object.keys(t.pick).filter(k => t.pick[k]).map(key => ({ key })).concat(t.add) } };
   }
 
@@ -160,13 +164,15 @@
       `<div><label>Конец</label><input type="date" data-t="end" value="${esc(t.end)}"></div></div>` +
       '<label>Часовой пояс</label>' + text('tz', 'Asia/Ho_Chi_Minh', ' list="zones" autocapitalize="off" spellcheck="false"') +
       '<datalist id="zones">' + zones.map(z => `<option value="${esc(z)}">`).join('') + '</datalist>' +
-      '<div class="hint" style="margin-top:6px">По нему приложение знает, какое сегодня число, а бот присылает утренний план и напоминания — только в дни поездки</div>' +
+      '<div class="hint" style="margin-top:6px">По нему приложение знает, какое сегодня число, а бот присылает сообщения</div>' +
       '<label>Валюты — первая основная</label>' + (t.curs.length ? '<div class="chips">' + t.curs.map(c => (t.old.includes(c)
         ? `<span class="chip">${esc(c)}</span>` : chip('curDel', c, esc(c) + ' ✕', false))).join('') + '</div>' : '') +
       '<div class="row add">' + text('cur', 'Код: VND, USD', ' maxlength="3" autocapitalize="characters"') + '<button class="btn small ghost" data-act="curAdd">Добавить</button></div>' +
-      '<label>Утренний план в чат</label><div class="chips wide">' + chip('am', '1', 'Присылать', t.am) + chip('am', '', 'Не присылать', !t.am) + '</div>' +
-      (t.am ? `<input type="time" data-t="morning" value="${esc(t.morning)}" aria-label="Время утреннего плана" style="margin-top:8px">` : '') + '</div>';
-    h += '<div class="card"><h3>Участники</h3>' + (t.id ? '<div class="crowd">' + S.d.people.map(p => who(p.name)).join('') + '</div>' : '<div class="hint">Ты будешь в поездке сам</div>');
+      `<label class="check"><input type="checkbox" data-t="am"${t.am ? ' checked' : ''}>Присылать план на день</label>` +
+      (t.am ? '<div style="margin-top:8px">' + done(`<input type="time" data-t="morning" value="${esc(t.morning)}" aria-label="Время плана на день">`) + '</div>' : '') + '</div>';
+    if (t.id) h += S.d.trip.chat ? '<div class="card hint">Чат привязан</div>' : bindHtml(); // о чате спрашивают в настройках поездки
+    // создатель — кружок-переключатель: может создать поездку и не ехать сам
+    h += '<div class="card"><h3>Участники</h3><div class="crowd">' + (t.id ? S.d.people.map(p => who(p.name)).join('') : who(S.h.me, 'self', '', t.self)) + '</div>';
     if (list.length) h += '<label>Из компании</label><div class="crowd">' + list.map(p => who(p.name, 'pick', p.key, t.pick[p.key])).join('') + '</div>';
     h += '<label>Новый участник</label>' + (t.add.length ? '<div class="chips" style="margin-bottom:8px">' + t.add.map((p, i) => chip('addDel', i, esc(p.name + (p.nick ? ' @' + p.nick : '')) + ' ✕', false)).join('') + '</div>' : '') +
       '<div class="two">' + text('nn', 'Имя', ' maxlength="30"') + text('nk', '@ник', ' autocapitalize="off" spellcheck="false"') + '</div>' +
@@ -223,22 +229,26 @@
     return empty.length === 1 && left > 0 ? { [empty[0]]: fmt_(left) } : {};
   }
 
-  // Под формой — кто кому должен за этот расход: заплатил − своя часть. Плательщик, чья часть покрыта, тут не появляется
+  // Под формой — по участникам, кто кому должен за этот расход (owes_: так его делит и баланс, строки сходятся с ним); покрывший свою часть
+  // сам зачёркнут: видно, что он учтён. У записи из «Истории» зачёркнут и долг, который пара уже закрыла (pairDebts_)
   function owesHtml(c) {
-    const cur = c.data.cur, net = {}, v = Object.values(c.parts), wait = c.data.shares.filter(s => s.wait).map(s => s.name);
-    Object.keys(c.parts).forEach(n => (net[n] = -c.parts[n]));
-    Object.keys(c.paid).forEach(n => (net[n] = (net[n] || 0) + c.paid[n]));
-    const moves = transfers_(net, { [cur]: 1 }, [cur]);
-    return (moves.length ? moves.map(t => `<div class="row"><span>${esc(t.from + ' → ' + t.to)}</span><span class="sum">${esc(money(t.amount, cur))}</span></div>`).join('')
-      : '<div>Никто никому не должен</div>') + (!S.f.parts && v.length > 1 && v.every(x => x === v[0]) ? `<div>По ${esc(money(v[0], cur))} на человека</div>` : '') +
-      (wait.length ? `<div>Пока поровну — ждём сумму: ${esc(wait.join(', '))}</div>` : '');
+    const cur = c.data.cur, d = S.d, wait = c.data.shares.filter(s => s.wait).map(s => s.name), moves = owes_(c.paid, c.parts);
+    const done = !S.edit ? [] : pairDebts_(d.expenses, d.returns, names(), d.rates, d.trip.curs).flatMap(p => p.items)
+      .filter(it => it.kind === 'expense' && it.row.id === S.edit && !it.open);
+    const line = (text, v, off) => `<div class="row${off ? ' off' : ''}"><span class="t">${esc(text)}</span><span class="sum">${esc(money(v, cur))}</span></div>`;
+    return (!moves.length ? '<div>Никто никому не должен</div>' : Object.keys(c.parts).filter(n => c.parts[n] > 0).map(n => {
+      const own = moves.filter(t => t.from === n);
+      return own.length ? own.map(t => line(n + ' → ' + t.to, t.amount, done.some(it => it.from === n && it.to === t.to))).join('') : line(n, c.parts[n], true);
+    }).join('')) + (wait.length ? `<div>Пока поровну — ждём сумму: ${esc(wait.join(', '))}</div>` : '');
   }
 
   const chip = (act, v, label, on, k) => `<button class="chip${on ? ' on' : ''}" data-act="${act}" data-v="${esc(v)}"${k ? ` data-k="${k}"` : ''}>${label}</button>`;
   // ✓ справа в поле: прячет клавиатуру, у цифровой клавиатуры iPhone своей «Готово» нет. В неактивном поле ничего не делает
   const done = input => `<span class="inp">${input}<button class="done" data-act="done" tabindex="-1" aria-label="Готово">✓</button></span>`;
   const numInput = (attr, v, ph) => done(`<input ${attr} inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${esc(v)}" placeholder="${ph}">`);
-  const people = (act, on, k) => '<div class="chips">' + names().map(n => chip(act, n, esc(n), on(n), k)).join('') + '</div>';
+  // all — действие первого чипа «Все», чтобы не нажимать каждого: горит, когда отмечены все (ACT.onAll, ACT.tagAll)
+  const people = (act, on, k, all) => '<div class="chips">' + (all ? chip(all, '', 'Все', names().every(on)) : '') +
+    names().map(n => chip(act, n, esc(n), on(n), k)).join('') + '</div>';
   const curs = () => '<div class="chips wide" style="margin-top:8px">' + S.d.trip.curs.map(c => chip('set', c, esc(c), S.f.cur === c, 'cur')).join('') + '</div>';
 
   // «Сегодня», «Вчера», позавчера и 📅 — прозрачное поле даты поверх кнопки. В поле день перед позавчера: нажатие выбирает его
@@ -267,13 +277,12 @@
         h += '<div class="chips wide mode">' + chip('payParts', '', 'Поровну', !f.payParts) + chip('payParts', '1', 'Суммы', f.payParts) + '</div>';
         if (f.payParts) h += pay.map(n => `<div class="row share"><span class="grow">${esc(n)}</span>` + numInput(`data-p="${esc(n)}"`, f.paid[n] || '', 'остаток') + '</div>').join('');
       }
-      h += '<label>Кто участвовал</label>' + people('on', n => !f.off[n]) +
+      h += '<label>Кто участвовал</label>' + people('on', n => !f.off[n], '', 'onAll') +
         '<div class="chips wide mode">' + chip('parts', '', 'Поровну', !f.parts) + chip('parts', '1', 'Суммой', f.parts) + '</div>';
       // у каждого своя сумма; пустое поле — человек впишет сам (fillShare), одно пустое — остаток (rest)
       if (f.parts) {
         h += names().filter(n => !f.off[n]).map(n => `<div class="row share"><span class="grow">${esc(n)}</span>` +
-          numInput(`data-s="${esc(n)}"`, f.share[n] || '', 'впишет сам') + '</div>').join('') +
-          '<div class="hint" style="margin-top:6px">Пусто — человек впишет сумму сам. Пока не вписал, остаток делится поровну между такими</div>';
+          numInput(`data-s="${esc(n)}"`, f.share[n] || '', '') + '</div>').join('');
       }
       h += '<label>Комментарий</label>' + done(`<textarea data-k="note" rows="2" maxlength="500" placeholder="Необязательно">${esc(f.note)}</textarea>`);
     }
@@ -318,12 +327,13 @@
   }
 
   async function save() {
-    const was = S.edit, kind = S.kind, back = S.back, r = await api('save', { kind, id: was || undefined, data: check().data });
+    const was = S.edit, kind = S.kind, back = S.back, to = S.f.to, r = await api('save', { kind, id: was || undefined, data: check().data });
     setData(r);
     blank();
     if (back) S.tab = back;
     scrollTo(0, 0);
-    return (kind === 'return' ? 'Возврат #' : 'Расход #') + r.id + (was ? ' сохранён' : ' записан');
+    // возврат, записанный не получателем, войдёт в долги, когда получатель подтвердит (Api.js save)
+    return (kind === 'return' ? 'Возврат #' : 'Расход #') + r.id + (was ? ' сохранён' : ' записан') + (kind === 'return' && to !== r.me ? '. Ждём, что ' + to + ' подтвердит' : '');
   }
 
   // Запись из «Истории» → поля формы
@@ -379,7 +389,7 @@
       if (o.date !== last) h += (last === null ? '' : '</div>') + `<h3 class="day">${esc(day(o.date))}</h3><div class="card">`;
       last = o.date;
       const exp = o.kind === 'expense', on = o.status !== 'Отменена';
-      const sub = ['#' + o.id, exp ? paidBy(o) : 'возврат', exp && on && waits(o).length && 'ждём: ' + waits(o).join(', '), o.by && 'записал: ' + o.by,
+      const sub = ['#' + o.id, exp ? paidBy(o) : 'возврат', o.status === 'Ждёт подтверждения' && 'ждёт подтверждения', exp && on && waits(o).length && 'ждём: ' + waits(o).join(', '), o.by && 'записал: ' + o.by,
         o.editedBy && o.editedBy !== o.by && 'изменил: ' + o.editedBy + (o.edited ? ', ' + day(o.edited.slice(0, 10)) + ' ' + o.edited.slice(11) : ''),
         on ? '' : 'отменена'].filter(Boolean).join(' · ');
       h += `<div class="item${on ? ' tap' : ' off'}"${on ? ` data-act="open" data-v="${esc(o.id)}" data-k="${o.kind}"` : ''}>` +
@@ -392,12 +402,12 @@
 
   /* ---------- «впиши свою сумму» ---------- */
 
-  // Расходы, где ждут мою сумму
-  const mine = () => S.d.expenses.filter(o => o.status !== 'Отменена' && waits(o).some(n => norm_(n) === norm_(S.d.me)));
+  // Расходы, где ждут мою сумму. Кто не едет, того нет в people: вписывать ему нечего, fillShare не примет
+  const mine = () => (known(S.d.me) ? S.d.expenses.filter(o => o.status !== 'Отменена' && waits(o).some(n => norm_(n) === norm_(S.d.me))) : []);
 
-  // Карточка сверху экранов поездки, кроме открытых форм
+  // Карточка только во вкладке «Расход», где записывают суммы: над планом и балансом она мешала. Над открытой формой её нет (render)
   function waitHtml() {
-    const list = mine();
+    const list = S.tab === 'expense' ? mine() : [];
     return !list.length ? '' : '<div class="card"><h3>Впиши свою сумму</h3>' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
       `<div class="grow"><div class="t">${esc(o.what || 'Без названия')}</div><div class="hint">${esc(paidBy(o))}</div></div>` +
       `<div class="sum">${esc(money(num_(o.amount), o.cur))}</div></div>`).join('') + '</div>';
@@ -431,17 +441,41 @@
 
   /* ---------- баланс ---------- */
 
+  // moves — пары с долгом: каждый объясняется расходами (pairDebts_, как в чате и у ассистента)
   function debts() {
     const d = S.d, b = balances_(d.expenses, d.returns, names());
-    return Object.assign(b, { moves: transfers_(b.balances, d.rates, d.trip.curs) });
+    return Object.assign(b, { moves: pairDebts_(d.expenses, d.returns, names(), d.rates, d.trip.curs).filter(t => t.amount) });
+  }
+
+  // Возвраты, записанные не получателем (Api.js save): в долги войдут, когда получатель подтвердит
+  const pending = () => S.d.returns.filter(r => r.status === 'Ждёт подтверждения');
+
+  // Из чего сложился долг пары: открытые пункты по дате (pairDebts_); знак — к долгу в строке, минус — в обратную сторону
+  function whyHtml(t, cv, c) {
+    const row = (text, v, sign) => `<div class="row"><span class="grow">${esc(text)}</span><span class="sum">${sign && v > 0 ? '+' : ''}${esc(money(v, c))}</span></div>`;
+    return t.items.filter(it => it.open).map(it => {
+      const o = it.row, text = it.kind === 'return' ? 'Возврат: ' + o.from + ' → ' + o.to
+        : (o.what || 'Без названия') + ': ' + it.from + ' ' + fmt_(it.part) + ' из ' + money(num_(o.amount), o.cur) + ', ' + paidBy(o);
+      // итог пары здесь сменил знак: открыт только остаток пункта
+      return row(day(o.date) + ' ' + text + (it.open < it.amount ? ', остаток от ' + fmt_(cv(it.amount)) : ''), cv(it.from === t.from ? it.open : -it.open), true);
+    }).join('') + row('Итого: ' + t.from + ' → ' + t.to, cv(t.amount));
   }
 
   function balanceHtml() {
-    const d = S.d, c = S.cur, b = debts(), cv = v => convert_(v, c, d.rates);
-    let h = '<div class="chips wide seg">' + d.trip.curs.map(x => chip('cur', x, esc(x), x === c)).join('') + '</div>';
-    h += '<div class="card"><h3>Кто кому переводит</h3>' + (b.moves.length ? b.moves.map((t, i) => '<div class="item">' +
-      `<div class="grow">${esc(t.from)} → ${esc(t.to)}</div><div class="sum">${esc(money(cv(t.amount), c))}</div>` +
-      `<button class="btn small ghost" data-act="paid" data-v="${i}">Отдал</button></div>`).join('') : '<div class="hint">Все в расчёте</div>');
+    const d = S.d, c = S.cur, b = debts(), cv = v => convert_(v, c, d.rates), mine = pending().filter(r => known(r.to) === d.me);
+    let h = mine.length ? '<div class="card"><h3>Подтверди, что получил</h3>' + mine.map(r => `<div class="item"><div class="grow">${esc(r.from)} отдал ` +
+      `${esc(money(num_(r.amount), r.cur))}</div><button class="btn small" data-act="confirm" data-v="${esc(r.id)}">Получил</button></div>`).join('') + '</div>' : '';
+    h += '<div class="chips wide seg">' + d.trip.curs.map(x => chip('cur', x, esc(x), x === c)).join('') + '</div>';
+    // нажатие на строку (не на «Отдал») раскрывает под ней, из чего сложился долг; раскрыта одна. Возврат этой пары, который ждёт
+    // подтверждения, — тоже под строкой: в сумме его ещё нет
+    h += '<div class="card"><h3>Кто кому переводит</h3>' + (b.moves.length ? b.moves.map((t, i) => {
+      const key = t.from + '→' + t.to, of = n => known(n) === t.from || known(n) === t.to;
+      const why = pending().filter(r => of(r.from) && of(r.to)).map(r => `<div>ждём, что ${esc(r.to)} подтвердит: ${esc(money(cv(num_(r.amount) * num_(r.rate)), c))}</div>`)
+        .join('') + (S.pair === key ? whyHtml(t, cv, c) : '');
+      return `<div class="item tap" data-act="pair" data-v="${esc(key)}"><div class="grow">${esc(t.from)} → ${esc(t.to)}</div>` +
+        `<div class="sum">${esc(money(cv(t.amount), c))}</div><button class="btn small ghost" data-act="paid" data-v="${i}">Отдал</button></div>` +
+        (why ? `<div class="why hint">${why}</div>` : '');
+    }).join('') + '<div class="hint" style="margin-top:6px">Нажми на строку — из чего сложился долг</div>' : '<div class="hint">Все в расчёте</div>');
     h += d.expenses.filter(o => o.status !== 'Отменена' && waits(o).length).map(o => `<div class="hint" style="margin-top:6px">#${esc(o.id)} ` +
       `${esc(o.what || 'Без названия')} — ждём сумму: ${esc(waits(o).join(', '))}. Пока их части поровну</div>`).join('');
     // текст — как уйдёт в чат, только без упоминаний: окно Telegram showConfirm длинный текст не принимает
@@ -483,13 +517,16 @@
   const mapUrl = p => (/^https?:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl\/maps)([/?#]|$)/i.test(p.link) ? String(p.link)
     : String(p.where).trim() ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(String(p.where).trim()) : '');
 
+  // «Кого тегнуть»: отмечены все участники — «Все», а не список имён. Хранятся всё равно имена: их понимают сервер и таблица
+  const tags = p => (names().every(n => p.tag.map(known).includes(n)) ? 'Все' : p.tag.join(', '));
+
   function evItem(p) {
-    const sub = [esc(p.where), linkHtml(p, 'Ссылка'), p.tag.length ? '👥 ' + esc(p.tag.join(', ')) : ''].filter(Boolean).join(' · ');
+    const sub = [esc(p.where), linkHtml(p, 'Ссылка'), p.tag.length ? '👥 ' + esc(tags(p)) : ''].filter(Boolean).join(' · ');
     const votes = [p.going.length && `Идут (${p.going.length}): ${p.going.join(', ')}`, p.notGoing.length && `Не идут (${p.notGoing.length}): ${p.notGoing.join(', ')}`]
       .filter(Boolean).join(' · '), map = mapUrl(p);
     return `<div class="item tap" data-act="ev" data-v="${esc(p.id)}"><div class="time">${esc(p.time)}</div><div class="grow">${esc(p.what)}` +
       (p.poll ? ' <span class="poll" title="Опрос в чате">📊</span>' : '') + (sub ? `<div class="hint">${sub}</div>` : '') + (votes ? `<div class="hint">${esc(votes)}</div>` : '') + '</div>' +
-      (map ? web(map, '📍', ' class="map" aria-label="Открыть в Google Картах"') : '') + '</div>';
+      (map ? web(map, '🗺️', ' class="map" aria-label="Открыть в Google Картах"') : '') + '</div>';
   }
 
   // Карточка события: всё о нём без правки; «Изменить» — форма, её «Закрыть» вернёт сюда
@@ -500,7 +537,7 @@
     return `<div class="row head"><h2 class="grow">${esc(p.what)}${p.poll ? ' <span class="poll" title="Опрос в чате">📊</span>' : ''}</h2>` +
       '<button class="btn small ghost" data-act="close">Закрыть</button></div><div class="card">' +
       row('Когда', esc(dayTitle(p.date) + (p.time ? ' · ' + p.time : ''))) + row('Где', esc(p.where)) + row('Ссылка', linkHtml(p, esc(p.link))) +
-      row('Кого тегнуть', esc(p.tag.join(', '))) + row(`Идут (${p.going.length})`, esc(p.going.join(', '))) +
+      row('Кого тегнуть', esc(tags(p))) + row(`Идут (${p.going.length})`, esc(p.going.join(', '))) +
       row(`Не идут (${p.notGoing.length})`, esc(p.notGoing.join(', '))) + row('Комментарий', esc(p.note)) +
       (by ? `<div class="hint" style="margin-top:12px">${esc(by)}</div>` : '') + '</div>' +
       (map ? web(map, 'Открыть в Google Картах', ' class="btn"') : '') + '<button class="btn ghost" data-act="editEv">Изменить</button>';
@@ -532,7 +569,7 @@
     const next = rows.filter(p => p.date >= t), past = rows.filter(p => p.date < t);
     let h = bindHtml() + '<button class="btn ghost mb" data-act="newEv">+ Событие</button>' +
       (next.length ? daysHtml(next) : '<div class="card hint">С сегодняшнего дня в плане пусто</div>');
-    if (past.length) h += `<button class="btn ghost" data-act="past">${S.past ? 'Скрыть прошедшие дни' : 'Прошедшие дни: ' + past.length}</button>` + (S.past ? daysHtml(past) : '');
+    if (past.length) h += `<button class="btn ghost" data-act="past">${S.past ? 'Скрыть прошедшие дни' : 'Прошедшие дни'}</button>` + (S.past ? daysHtml(past) : '');
     return h;
   }
 
@@ -548,9 +585,9 @@
     const e = S.ev, text = (k, ph, more) => done(`<input data-e="${k}" autocomplete="off" enterkeyhint="done" value="${esc(e[k])}" placeholder="${ph}"${more}>`);
     let h = `<div class="row head"><h2 class="grow">${e.id ? 'Событие' : 'Новое событие'}</h2><button class="btn small ghost" data-act="close">Закрыть</button></div>` +
       `<div class="card"><div class="two"><div><label>Дата</label><input type="date" data-e="date" value="${esc(e.date)}"></div>` +
-      `<div><label>Время</label><input type="time" data-e="time" value="${esc(e.time)}"></div></div>` +
+      `<div><label>Время</label>${done(`<input type="time" data-e="time" value="${esc(e.time)}">`)}</div></div>` +
       '<label>Что</label>' + text('what', 'Ужин, экскурсия, выезд', ' maxlength="200"') + '<label>Где</label>' + text('where', 'Адрес или место', ' maxlength="200"') +
-      '<label>Ссылка</label>' + text('link', 'https://', ' type="url" inputmode="url"') + '<label>Кого тегнуть</label>' + people('tag', n => !!e.tag[n]) +
+      '<label>Ссылка</label>' + text('link', 'https://', ' type="url" inputmode="url"') + '<label>Кого тегнуть</label>' + people('tag', n => !!e.tag[n], '', 'tagAll') +
       `<label>Комментарий</label><textarea data-e="note" rows="3" maxlength="500" placeholder="Что взять, о чём договорились">${esc(e.note)}</textarea>`;
     // опрос — один на событие: второй раз сервер его не шлёт
     h += e.polled ? '<div class="check">📊 Опрос уже в чате</div>'
@@ -567,13 +604,15 @@
     : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : '');
 
   const ACT = {
-    tab: t => { Object.assign(S, { tab: t, ren: null, preview: false, fill: null, card: null }); render(); scrollTo(0, 0); },
+    tab: t => { Object.assign(S, { tab: t, ren: null, preview: false, fill: null, card: null, pair: '' }); render(); scrollTo(0, 0); },
     trip: id => { S.tab = 'plan'; enter(id).catch(e => { toast(e.message || String(e), true); goHome().catch(fail); }); },
     home: () => goHome().catch(fail),
     back: () => (sub() ? ACT.close() : ACT.home()),
     // в возврате из «Отдал» другая валюта — сразу долг в ней по текущему курсу
     set: (v, k) => { S.f[k] = v; if (k === 'cur' && S.f.debt) S.f.amount = fmt_(convert_(S.f.debt, v, S.d.rates)); render(); },
     on: n => { S.f.off[n] = !S.f.off[n]; render(); },
+    // «Все»: отмечены все — снять всех, иначе отметить всех
+    onAll: () => { const off = names().every(n => !S.f.off[n]); S.f.off = Object.fromEntries(names().map(n => [n, off])); render(); },
     pay: n => { S.f.pay[n] = !S.f.pay[n]; render(); },
     payParts: v => { S.f.payParts = !!v; render(); },
     parts: v => { S.f.parts = !!v; render(); },
@@ -594,7 +633,7 @@
     open,
     close: () => {
       const s = sub(), back = S.back;
-      if (s === 'tf') S.tf = null;
+      if (s === 'tf') return ACT.home(); // форму поездки открывают со стартового экрана — на него и возвращаемся, со свежим списком
       else if (s === 'ev') S.ev = null; // у события из карточки — обратно в карточку
       else if (s === 'card') S.card = null;
       else if (s === 'fill') S.fill = null;
@@ -610,6 +649,8 @@
       scrollTo(0, 0);
     },
     cur: c => { S.cur = c; render(); },
+    pair: k => { S.pair = S.pair === k ? '' : k; render(); },
+    confirm: id => run(async () => { setData(await api('confirmReturn', { id })); return 'Возврат #' + id + ' подтверждён'; }),
     preview: () => { S.preview = !S.preview; render(); },
     send: () => run(async () => {
       await api('sendDebts', { cur: S.cur });
@@ -637,6 +678,7 @@
       scrollTo(0, 0);
     },
     tag: n => { S.ev.tag[n] = !S.ev.tag[n]; render(); },
+    tagAll: () => { const on = !names().every(n => S.ev.tag[n]); S.ev.tag = Object.fromEntries(names().map(n => [n, on])); render(); },
     past: () => { S.past = !S.past; render(); },
     saveEv: () => run(async () => {
       const id = S.ev.id, r = await api('savePlan', { id: id || undefined, data: evCheck().data });
@@ -653,7 +695,9 @@
     })),
     // поездка
     newTrip: () => tripForm(null),
-    editTrip: () => run(async () => { if (!S.h) setHome(await api('home')); tripForm(S.d.trip); }), // компания — из ответа home
+    // ✏️ на карточке: поездка — тем же load, что при входе, и сразу её форма. Ответ, ещё идущий с сервера, экран уже не трогает
+    editTrip: id => run(async () => { nav++; setData(await api('load', { trip: id })); tripForm(S.d.trip); }),
+    self: () => { S.tf.self = !S.tf.self; render(); },
     pick: k => { S.tf.pick[k] = !S.tf.pick[k]; render(); },
     curAdd: () => {
       const t = S.tf, c = t.cur.trim().toUpperCase();
@@ -675,14 +719,14 @@
       render();
     },
     addDel: i => { S.tf.add.splice(Number(i), 1); render(); },
-    am: v => { S.tf.am = !!v; render(); },
     saveTrip: () => run(async () => {
       const t = S.tf, r = await api('saveTrip', { trip: t.id || undefined, data: tripCheck().data });
-      nav++; // список стартового экрана, если ещё идёт, уже не нужен
-      if (!t.id) S.tab = 'plan';
-      show(r);
       scrollTo(0, 0);
-      return t.id ? 'Поездка сохранена' : 'Поездка «' + r.trip.name + '» создана';
+      if (t.id) { keep(r); goHome().catch(fail); return 'Поездка сохранена'; } // правят со стартового экрана — на него, со свежим списком
+      nav++; // список стартового экрана, если ещё идёт, уже не нужен
+      S.tab = 'plan';
+      show(r);
+      return 'Поездка «' + r.trip.name + '» создана';
     }),
     reload: () => location.reload(),
     done: () => document.activeElement.blur(),
@@ -704,8 +748,7 @@
   function headHtml() {
     const t = S.d.trip;
     return '<div class="row head">' + (BB ? '' : '<button class="back" data-act="back" aria-label="Назад">‹</button>') +
-      `<div class="grow"><b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div></div>` +
-      '<button class="btn small ghost" data-act="editTrip" aria-label="Изменить поездку">✏️</button></div>';
+      `<div class="grow"><b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div></div></div>`;
   }
 
   document.addEventListener('click', e => {
@@ -725,7 +768,7 @@
     const o = el.dataset.e ? S.ev : el.dataset.t ? S.tf : null;
     if (!o) return false;
     o[el.dataset.e || el.dataset.t] = el.type === 'checkbox' ? el.checked : el.value;
-    refresh();
+    el.dataset.t === 'am' ? render() : refresh(); // галочка плана на день показывает и прячет его время
     return true;
   }
   document.addEventListener('input', e => {
@@ -823,7 +866,7 @@
   function show(d) {
     setData(d);
     if (!d.trip.curs.includes(S.cur)) S.cur = d.trip.curs[0];
-    Object.assign(S, { view: 'trip', tf: null, ev: null, card: null, past: false, ren: null, preview: false, fill: null });
+    Object.assign(S, { view: 'trip', tf: null, ev: null, card: null, past: false, ren: null, preview: false, fill: null, pair: '' });
     blank();
     render();
   }
