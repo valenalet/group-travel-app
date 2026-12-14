@@ -405,9 +405,9 @@
   // Расходы, где ждут мою сумму. Кто не едет, того нет в people: вписывать ему нечего, fillShare не примет
   const mine = () => (known(S.d.me) ? S.d.expenses.filter(o => o.status !== 'Отменена' && waits(o).some(n => norm_(n) === norm_(S.d.me))) : []);
 
-  // Карточка только во вкладке «Расход», где записывают суммы: над планом и балансом она мешала. Над открытой формой её нет (render)
+  // Карточка — в обзоре и во вкладке «Расход», где записывают суммы: над планом и балансом она мешала. Над открытой формой её нет (render)
   function waitHtml() {
-    const list = S.tab === 'expense' ? mine() : [];
+    const list = mine();
     return !list.length ? '' : '<div class="card"><h3>Впиши свою сумму</h3>' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
       `<div class="grow"><div class="t">${esc(o.what || 'Без названия')}</div><div class="hint">${esc(paidBy(o))}</div></div>` +
       `<div class="sum">${esc(money(num_(o.amount), o.cur))}</div></div>`).join('') + '</div>';
@@ -461,11 +461,16 @@
     }).join('') + row('Итого: ' + t.from + ' → ' + t.to, cv(t.amount));
   }
 
+  // Возвраты мне, которые ждут моего подтверждения: в обзоре и над «Балансом»
+  function confirmHtml() {
+    const list = pending().filter(r => known(r.to) === S.d.me);
+    return !list.length ? '' : '<div class="card"><h3>Подтверди, что получил</h3>' + list.map(r => `<div class="item"><div class="grow">${esc(r.from)} отдал ` +
+      `${esc(money(num_(r.amount), r.cur))}</div><button class="btn small" data-act="confirm" data-v="${esc(r.id)}">Получил</button></div>`).join('') + '</div>';
+  }
+
   function balanceHtml() {
-    const d = S.d, c = S.cur, b = debts(), cv = v => convert_(v, c, d.rates), mine = pending().filter(r => known(r.to) === d.me);
-    let h = mine.length ? '<div class="card"><h3>Подтверди, что получил</h3>' + mine.map(r => `<div class="item"><div class="grow">${esc(r.from)} отдал ` +
-      `${esc(money(num_(r.amount), r.cur))}</div><button class="btn small" data-act="confirm" data-v="${esc(r.id)}">Получил</button></div>`).join('') + '</div>' : '';
-    h += '<div class="chips wide seg">' + d.trip.curs.map(x => chip('cur', x, esc(x), x === c)).join('') + '</div>';
+    const d = S.d, c = S.cur, b = debts(), cv = v => convert_(v, c, d.rates);
+    let h = confirmHtml() + '<div class="chips wide seg">' + d.trip.curs.map(x => chip('cur', x, esc(x), x === c)).join('') + '</div>';
     // нажатие на строку (не на «Отдал») раскрывает под ней, из чего сложился долг; раскрыта одна. Возврат этой пары, который ждёт
     // подтверждения, — тоже под строкой: в сумме его ещё нет
     h += '<div class="card"><h3>Кто кому переводит</h3>' + (b.moves.length ? b.moves.map((t, i) => {
@@ -604,23 +609,18 @@
   const plural = (n, one, few, many) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
   const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5); // дней от a до b (ISO)
 
-  // Первый экран поездки: плитки разделов (под названием — что ждёт меня), под ними дни поездки, потрачено, мой баланс
-  // в валюте «Баланса» и план на сегодня
+  // Первый экран поездки: плитки разделов, что ждёт меня в разделах (вписать свою сумму, подтвердить возврат), дни поездки и план на сегодня
   function overHtml() {
-    const d = S.d, t = d.trip, c = S.cur, iso = s => /^\d{4}-\d\d-\d\d$/.test(s || '');
-    const tile = (v, icon, name, note) => `<button class="tile" data-act="tab" data-v="${v}"><span>${icon}</span>${name}<small>${note || ''}</small></button>`; // строка подписи — у всех: названия на одной высоте
-    let h = '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход', mine().length && 'впиши свою сумму') +
-      tile('balance', '⚖️', 'Баланс', pending().some(r => known(r.to) === d.me) && 'подтверди возврат') + tile('history', '🧾', 'История') + '</div><div class="card">';
+    const d = S.d, t = d.trip, iso = s => /^\d{4}-\d\d-\d\d$/.test(s || '');
+    const tile = (v, icon, name) => `<button class="tile" data-act="tab" data-v="${v}"><span>${icon}</span>${name}</button>`;
+    let h = '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход') + tile('balance', '⚖️', 'Баланс') +
+      tile('history', '🧾', 'История') + '</div>' + waitHtml() + confirmHtml();
     if (iso(t.start) && iso(t.end)) {
       const all = gap(t.start, t.end) + 1, k = gap(t.start, d.today) + 1, days = n => plural(n, 'день', 'дня', 'дней');
-      h += '<b>' + (k === 0 ? 'Поездка завтра' : k < 0 ? 'До поездки ' + days(1 - k) : k > all ? 'Поездка закончилась'
+      h += '<div class="card"><b>' + (k === 0 ? 'Поездка завтра' : k < 0 ? 'До поездки ' + days(1 - k) : k > all ? 'Поездка закончилась'
         : `День ${k} из ${all}` + (k === all ? ' — последний' : ', до конца ' + days(all - k))) + '</b>' +
-        `<div class="bar"><i style="width:${Math.round(100 * Math.min(Math.max(k / all, 0), 1))}%"></i></div>`;
+        `<div class="bar"><i style="width:${Math.round(100 * Math.min(Math.max(k / all, 0), 1))}%"></i></div></div>`;
     }
-    const b = balances_(d.expenses, d.returns, names()), cv = v => convert_(v, c, d.rates), my = known(d.me) ? cv(b.balances[d.me]) : null;
-    const row = (label, v, cls) => `<div class="item"><div class="grow">${label}</div><div class="sum${cls || ''}">${esc(v)}</div></div>`;
-    h += row('Потрачено', money(cv(Object.values(b.spent).reduce((a, x) => a + x, 0)), c)) +
-      (my === null ? '' : row('Мой баланс', (my > 0 ? '+' : '') + money(my, c), my > 0 ? ' plus' : my < 0 ? ' minus' : '')) + '</div>';
     const today = planRows().filter(p => p.date === d.today);
     return h + (today.length ? daysHtml(today) : '');
   }
@@ -766,7 +766,7 @@
     document.querySelector('nav').hidden = !inTrip || !S.tab; // в обзоре разделы — плитками
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === S.tab));
     $app.innerHTML = S.tf ? tripFormHtml() : !inTrip ? homeHtml() : headHtml() + (S.fill ? fillHtml()
-      : (sub() ? '' : waitHtml()) + { '': overHtml, plan: planHtml, expense: formHtml, balance: balanceHtml, history: histHtml }[S.tab]());
+      : (S.tab === 'expense' && !sub() ? waitHtml() : '') + { '': overHtml, plan: planHtml, expense: formHtml, balance: balanceHtml, history: histHtml }[S.tab]());
     if (S.busy) $app.querySelectorAll('button').forEach(b => (b.disabled = true));
     else if (S.stale) $app.querySelectorAll(STALE).forEach(b => (b.disabled = true));
     if (BB) BB[S.view === 'trip' || S.tf ? 'show' : 'hide']();

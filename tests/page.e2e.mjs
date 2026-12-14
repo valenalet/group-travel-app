@@ -105,14 +105,19 @@ if (OUT) await shot('01-home');
 
 await enter(1);
 assert.equal(await page.locator('nav').isHidden(), true, 'в обзоре меню нет — разделы плитками');
-assert.deepEqual(flat(await page.locator('.tile').allInnerTexts()), ['🗓️ План', '✏️ Расход впиши свою сумму', '⚖️ Баланс подтверди возврат', '🧾 История'],
-  'Аня не вписала сумму «Рыбного ресторана» и не подтвердила возврат Дины');
+assert.deepEqual(flat(await page.locator('.tile').allInnerTexts()), ['🗓️ План', '✏️ Расход', '⚖️ Баланс', '🧾 История']);
 assert.equal(await page.locator('.head .title').innerText(), 'Тестовая поездка');
 assert.match(await page.locator('.head .hint').innerText(), YEARS);
 assert.equal(await page.locator('.head [data-act=editTrip]').count(), 0, 'поездку правят со стартового экрана, не из шапки');
-assert.match(await main(), /День 4 из 14, до конца 10 дней/);
-assert.match(await main(), /Потрачено\s+[\d ]+ VND/);
-assert.equal(await page.locator('.item', { hasText: 'Мой баланс' }).locator('.sum.minus').innerText(), '-1 860 000 VND', 'как у Ани в «Балансе»');
+// что ждёт Аню в разделах: вписать сумму «Рыбного ресторана», подтвердить возврат Дины — сразу под плитками
+assert.deepEqual(flat(await page.locator('main > .card').allInnerTexts()), ['Впиши свою сумму Рыбный ресторан платил: Борис 2 400 000 VND',
+  'Подтверди, что получил Дина отдал 320 000 VND Получил', 'День 4 из 14, до конца 10 дней', '9:00 Завтрак Отель 🗺️ 14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис 🗺️']);
+assert.doesNotMatch(await main(), /Потрачено|Мой баланс/, 'итоги в обзоре ничего не дают сделать');
+// «Моя сумма» из обзора: «назад» — снова обзор
+await page.click('main > .card [data-act=fill]');
+assert.equal(await page.locator('h2').innerText(), 'Моя сумма');
+await page.click('[data-act=back]');
+await page.locator('.tiles').waitFor();
 assert.match(await page.locator('h3.day').first().innerText(), /^Сегодня, \d\d\.\d\d$/, 'план на сегодня');
 assert.deepEqual(flat(await page.locator('[data-act=ev]').allInnerTexts()).map(s => s.split(' ')[0]), ['9:00', '14:00'], 'только сегодняшнее');
 if (OUT) await shot('02-overview');
@@ -148,7 +153,9 @@ await enter(1);
 /* ---------- «Впиши свою сумму»: в «Рыбном ресторане» ждут сумм от Ани и Глеба ---------- */
 
 const banner = () => page.locator('.card', { hasText: 'Впиши свою сумму' });
-assert.equal(await banner().count(), 0, 'карточка — только во вкладке «Расход»');
+assert.equal(await banner().count(), 1, 'карточка — в обзоре');
+await tab('plan');
+assert.equal(await banner().count(), 0, 'над планом её нет');
 await tab('expense');
 assert.equal(flat([await banner().innerText()])[0], 'Впиши свою сумму Рыбный ресторан платил: Борис 2 400 000 VND');
 await banner().locator('[data-act=fill]').click();
@@ -608,7 +615,7 @@ assert.equal(await page.locator('nav').isHidden(), true, '«Закрыть» —
 
 await enter(2);
 assert.match(await main(), /До поездки \d+ (день|дня|дней)/);
-assert.deepEqual(flat(await page.locator('.tile small').allInnerTexts()).filter(Boolean), [], 'ничего не ждёт');
+assert.equal(await page.locator('main > .card').count(), 1, 'ничего не ждёт: только дни');
 await tab('plan');
 assert.match(await main(), /Вылет/);
 assert.match(await main(), /Привязать чат\s+Выбери группу поездки/);
@@ -784,7 +791,7 @@ assert.equal(await page.locator('nav').isHidden(), true);
 await btn('Мои поездки').click();
 await page.locator('text=Поездок пока нет').waitFor();
 await open('?empty&tgWebAppStartParam=1');
-assert.match(await main(), /Потрачено\s+0 VND\s+Мой баланс\s+0 VND/, 'ссылка без экрана — обзор');
+assert.match(await main(), /День 4 из 14/, 'ссылка без экрана — обзор');
 await tab('plan');
 assert.match(await main(), /в плане пусто/);
 await tab('history');

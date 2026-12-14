@@ -117,14 +117,13 @@
   button.card { display: block; width: 100%; text-align: left; }
   /* карточка поездки на стартовом экране: вся — вход в поездку, ✏️ — поверх справа, посередине высоты */
   .trip { position: relative; }
-  .trip .card { padding-right: 56px; }
-  .trip .edit { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); background: var(--field); }
+  .trip .card { padding-right: 70px; }
+  .trip .edit { position: absolute; top: 50%; right: 14px; transform: translateY(-50%); background: var(--field); }
   /* обзор поездки: разделы плитками 2×2, полоска — сколько дней поездки прошло */
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
   .tile { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 92px; padding: 10px; border-radius: 14px; background: var(--card); font-weight: 600; }
   .tile span { font-size: 28px; line-height: 32px; }
-  .tile small { min-height: 14px; color: var(--btn); font-size: 12px; line-height: 14px; font-weight: 400; }
-  .bar { height: 6px; margin: 10px 0 4px; border-radius: 3px; background: var(--field); overflow: hidden; }
+  .bar { height: 6px; margin: 10px 0 2px; border-radius: 3px; background: var(--field); overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--btn); }
   /* люди: кружок с первой буквой, цвет — от имени (app.js, ava) */
   .ava { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #fff; font-size: 18px; font-weight: 600; }
@@ -176,7 +175,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="../apps-script/Logic.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
