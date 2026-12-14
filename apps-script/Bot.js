@@ -81,13 +81,14 @@ function askContext_(trip, user) {
   try { debts = tripDebts_(trip, queue_(0, write => rates_(trip, write)), trip.curs[0], false); }
   catch (err) { debts = 'Долги сейчас не посчитать (' + err.message + ')'; }
   const plan = readRows_('plan', 'what').filter(p => norm_(p.status) !== 'отменено')
-    .map(p => [isoOf_(p.date), hhmm_(p.time), p.what, p.where, p.link, p.tag, p.going, p.notGoing].join(' | '));
+    // событие — одна строка: переносы в комментарии — пробелами
+    .map(p => [isoOf_(p.date), hhmm_(p.time), p.what, p.where, p.link, p.tag, p.going, p.notGoing, String(p.note).replace(/\s*\n\s*/g, ' ')].join(' | '));
   return [ASSISTANT_PROMPT,
     'Поездка: ' + trip.name,
     'Сейчас: ' + stamp_(trip) + ' (' + trip.tz + ')',
     'Спрашивает: ' + (me ? me.name : user.first_name),
     'Участники: ' + people.map(p => p.name + (p.nick ? ' @' + cleanNick_(p.nick) : '')).join(', '),
-    'План (' + ['date', 'time', 'what', 'where', 'link', 'tag', 'going', 'notGoing'].map(k => SHEETS.plan.cols[k]).join(' | ') + '):\n' + (plan.join('\n') || 'пусто'),
+    'План (' + ['date', 'time', 'what', 'where', 'link', 'tag', 'going', 'notGoing', 'note'].map(k => SHEETS.plan.cols[k]).join(' | ') + '):\n' + (plan.join('\n') || 'пусто'),
     // shortcut: даты в «Инфо» уходят числом дней, как их отдаёт Sheets API; станет мешать — читать «Инфо» с FORMATTED_VALUE
     'Инфо:\n' + (tab_('info').map(r => r.join(' | ')).join('\n') || 'пусто'),
     debts].join('\n\n');

@@ -49,7 +49,7 @@ function setupTrips(fake) {
   assert.deepEqual(tabs('trip-2'), TRIP_TABS);
   assert.equal(fake.books['trip-old'], undefined);
   assert.deepEqual(fake.tab('main', 'Поездки')[0], ['ID', 'Название', 'Таблица', 'Чат', 'Начало', 'Конец', 'Часовой пояс', 'Валюты', 'Утренний план', 'Завершена']);
-  assert.deepEqual(fake.tab('trip-2', 'Расходы')[0], ['ID', 'Дата', 'За что', 'Сумма', 'Валюта', 'Курс', 'Платил', 'Доли', 'Статус', 'Записал', 'Изменил', 'Изменено']);
+  assert.deepEqual(fake.tab('trip-2', 'Расходы')[0], ['ID', 'Дата', 'За что', 'Сумма', 'Валюта', 'Курс', 'Платил', 'Доли', 'Статус', 'Записал', 'Изменил', 'Изменено', 'Комментарий']);
   assert.deepEqual(fake.tab('trip-2', 'Инфо'), [], 'у «Инфо» заголовков нет');
   assert.deepEqual([t1.id, t1.sheet, t2.sheet], [1, 'main', 'https://example.com/spreadsheets/d/trip-2/edit']);
   assert.equal(fake.logs.some(l => /нет доступа/.test(l)), false);
@@ -75,7 +75,7 @@ function setupTrips(fake) {
   // Колонки — по заголовкам: «За что» и «Сумма» переставлены руками, «Изменено» пропало и допишется справа
   const head = fake.tab('main', 'Расходы')[0];
   [head[2], head[3]] = [head[3], head[2]];
-  head.pop();
+  head.splice(head.indexOf('Изменено'), 1);
   let s = run(fake);
   s.useTrip_(t1);
   assert.deepEqual(s.readRows_('people', 'name').map(p => [p.name, p.id, p.nick]), [['Аня', 1, ''], ['Борис', 2, 'boris'], ['Вера', 3, '']]);
@@ -109,7 +109,8 @@ function setupTrips(fake) {
   s.flushWrites_();
   const [after] = fake.rowsOf('main', 'Расходы');
   assert.deepEqual([after['Статус'], after['Изменил'], after['Доли'], after['За что']], ['Отменена', 'Вера', 'Аня; Борис; Вера', '=1+1']);
-  assert.equal(run(fake).isoOf_(fake.globals.Sheets.Spreadsheets.Values.get('main', "'Расходы'").values[1][11], true), '2026-12-14 09:30');
+  const raw = fake.globals.Sheets.Spreadsheets.Values.get('main', "'Расходы'").values;
+  assert.equal(run(fake).isoOf_(raw[1][raw[0].indexOf('Изменено')], true), '2026-12-14 09:30');
 
   // Webhook с неверным секретом ничего не делает и ничего не возвращает; с верным — доходит до onUpdate_
   const got = [];
@@ -266,6 +267,7 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   const back = o => fake.addRow('main', 'Возвраты', Object.assign({ Сумма: 10, Валюта: 'USD', Курс: 25000, Статус: 'Активна' }, o));
   spend({ ID: 1, Платил: 'Аня', Доли: 'Аня: 500 000; Борис: 20%; Вера', Записал: 'Аня', Изменил: 'аня' });
   spend({ ID: 2, Платил: 'Борис: 5; аня', Доли: 'Борис;аня', Статус: 'Отменена', Записал: 'Борис', Изменил: 'Борис' });
+  spend({ ID: 3, Платил: 'Борис', Доли: 'Борис: 100 000; аня: ?; Вера: ?', Записал: 'Борис', Изменил: 'Борис' });
   fake.addRow('main', 'План', { ID: 1, Что: 'Музей', 'Кого тегнуть': 'Аня, Борис', Идут: 'Борис, аня', 'Не идут': 'Вера', Записал: 'Аня', Изменил: 'Аня' });
   fake.addRow('main', 'План', { Что: 'Ужин', 'Кого тегнуть': '@boris, аня' });
   back({ ID: 1, Кто: 'Борис', Кому: 'Аня', Записал: 'Аня', Изменил: 'Аня' });
@@ -279,7 +281,8 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   s.flushWrites_();
   const cells = (tab, cols) => fake.rowsOf('main', tab).map(r => cols.map(c => r[c]));
   assert.deepEqual(cells('Расходы', ['Платил', 'Доли', 'Записал', 'Изменил', 'Статус']),
-    [['Анна', 'Анна: 500 000; Борис: 20%; Вера', 'Анна', 'Анна', 'Активна'], ['Борис: 5; Анна', 'Борис;Анна', 'Борис', 'Борис', 'Отменена']]);
+    [['Анна', 'Анна: 500 000; Борис: 20%; Вера', 'Анна', 'Анна', 'Активна'], ['Борис: 5; Анна', 'Борис;Анна', 'Борис', 'Борис', 'Отменена'],
+      ['Борис', 'Борис: 100 000; Анна: ?; Вера: ?', 'Борис', 'Борис', 'Активна']]);
   assert.deepEqual(cells('План', ['Кого тегнуть', 'Идут', 'Не идут', 'Записал', 'Изменил']),
     [['Анна, Борис', 'Борис, Анна', 'Вера', 'Анна', 'Анна'], ['@boris, Анна', '', '', '', '']]);
   assert.deepEqual(cells('Возвраты', ['Кто', 'Кому', 'Записал', 'Изменил']), [['Борис', 'Анна', 'Анна', 'Анна'], ['Анна', 'Вера', 'Вера', 'Вера']]);
@@ -421,9 +424,9 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
     people: [{ name: 'Аня', nick: '' }, { name: 'Борис', nick: 'boris' }, { name: 'Вера', nick: '' }],
     rates: { VND: 1, USD: 25000, RUB: 320 }, expenses: [], returns: [],
     plan: [{ row: 2, id: 1, date: '2026-12-13', time: '9:00', what: 'Выезд', where: 'Отель', link: '', tag: [], going: [], notGoing: [], poll: false,
-      status: 'Активно', by: '', editedBy: '', edited: '' },
+      status: 'Активно', by: '', editedBy: '', edited: '', note: '' },
     { row: 3, id: 2, date: '2026-12-14', time: '8:00', what: 'Завтрак', where: '', link: '', tag: [], going: [], notGoing: [], poll: false,
-      status: 'Активно', by: '', editedBy: '', edited: '' }],
+      status: 'Активно', by: '', editedBy: '', edited: '', note: '' }],
     problems: [] });
   const s0 = run(fake);
   assert.equal(today, s0.today_(s0.tripById_(1)));
@@ -443,17 +446,17 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   let r = ok(anya, 'save', exp());
   assert.equal(r.id, 1);
   const E1 = { ID: 1, Дата: today, 'За что': 'Ужин', Сумма: 300000, Валюта: 'VND', Курс: 1, Платил: 'Аня', Доли: 'Аня; Борис; Вера',
-    Статус: 'Активна', Записал: 'Аня', Изменил: 'Аня', Изменено: 'сейчас' };
+    Статус: 'Активна', Записал: 'Аня', Изменил: 'Аня', Изменено: 'сейчас', Комментарий: '' };
   assert.deepEqual(row('Расходы', 2), E1);
   assert.match(r.expenses[0].edited, /^\d{4}-\d\d-\d\d \d\d:\d\d$/);
   assert.deepEqual(r.expenses, [{ row: 2, id: 1, date: today, what: 'Ужин', amount: 300000, cur: 'VND', rate: 1, payer: 'Аня', shares: 'Аня; Борис; Вера',
-    status: 'Активна', by: 'Аня', editedBy: 'Аня', edited: r.expenses[0].edited }]);
+    status: 'Активна', by: 'Аня', editedBy: 'Аня', edited: r.expenses[0].edited, note: '' }]);
   // Своя сумма, процент до сотых и остаток; Борис записал, что платила Аня
   const taxi = [{ name: 'Аня', amount: 10 }, { name: 'Борис', pct: 33.33 }, { name: 'Вера', amount: '' }];
   r = ok(boris, 'save', exp({ what: 'Такси', amount: 30, cur: 'USD', shares: taxi }));
   assert.equal(r.id, 2);
   const E2 = { ID: 2, Дата: today, 'За что': 'Такси', Сумма: 30, Валюта: 'USD', Курс: 25000, Платил: 'Аня', Доли: 'Аня: 10; Борис: 33,33%; Вера',
-    Статус: 'Активна', Записал: 'Борис', Изменил: 'Борис', Изменено: 'сейчас' };
+    Статус: 'Активна', Записал: 'Борис', Изменил: 'Борис', Изменено: 'сейчас', Комментарий: '' };
   assert.deepEqual(row('Расходы', 3), E2);
   // Возврат
   r = ok(vera, 'save', back());
@@ -702,6 +705,7 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   // Новая валюта в конец, название, без утреннего плана, Глеб из компании — с его Telegram ID
   let e = edit(ANYA, '1', { curs: ['VND', 'USD', 'RUB', 'EUR'], morning: '', people: [{ key: key(ANYA, 'Глеб') }] });
   assert.deepEqual([e.id, e.trip.name, e.trip.curs, e.trip.morning, e.rates.EUR, e.people.at(-1)], ['1', 'Вьетнам', ['VND', 'USD', 'RUB', 'EUR'], '', 28960, { name: 'Глеб', nick: '' }]);
+  assert.deepEqual([fake.rowsOf('main', 'Поездки')[0]['Утренний план'], run(fake).tripById_(1).morning], ['', null], 'без утреннего плана: ячейка пустая, tick_ утро не шлёт');
   assert.deepEqual(fake.rowsOf('main', 'Участники').at(-1), { Имя: 'Глеб', 'Telegram ID': 4, Ник: '' });
   assert.equal(api(fake, GLEB, 'load', { trip: '1' }).me, 'Глеб');
   // Без записей основную валюту поменять можно: курсы, в том числе свой, пересчитаны от новой
@@ -731,25 +735,27 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   fake.lock.busy = false;
 
   // Новое событие с опросом: точные ячейки, опрос неанонимный в чат поездки, POLL_ — поездка и событие
-  const ev = { date: '2026-12-20', time: '09:30', what: 'Музей', where: 'Центр', link: 'https://example.com/museum', tag: ['Аня', 'Борис'], poll: true };
+  const ev = { date: '2026-12-20', time: '09:30', what: 'Музей', where: 'Центр', link: 'https://example.com/museum', tag: ['Аня', 'Борис'], poll: true,
+    note: '  Взять студенческие\nи наличные \n' };
   let r = api(fake, ANYA, 'savePlan', { trip: '1', data: ev });
   const pollId = n => '5' + String(n).padStart(18, '0'), poll = pollId(1); // как в подделке: 19 цифр, а длинные ID в репозитории ловит git grep
   assert.deepEqual([r.id, r.warning], [2, undefined]);
   const P2 = { ID: 2, Дата: '2026-12-20', Время: '9:30', Что: 'Музей', Где: 'Центр', Ссылка: 'https://example.com/museum', 'Кого тегнуть': 'Аня, Борис',
-    Идут: '', 'Не идут': '', Опрос: poll, Статус: 'Активно', Записал: 'Аня', Изменил: 'Аня', Изменено: true };
+    Идут: '', 'Не идут': '', Опрос: poll, Статус: 'Активно', Записал: 'Аня', Изменил: 'Аня', Изменено: true, Комментарий: 'Взять студенческие\nи наличные' };
   assert.deepEqual(cells('main', 3), P2, 'ID опроса — текстом, все цифры на месте');
   assert.deepEqual(polls(), [{ method: 'sendPoll', chat_id: '-101', question: '20.12.2026 9:30 — Музей, Центр',
     options: [{ text: 'Пойду' }, { text: 'Не пойду' }], is_anonymous: false }]);
   assert.equal(fake.props['POLL_' + poll], '1:2');
   assert.deepEqual(r.plan[1], { row: 3, id: 2, date: '2026-12-20', time: '9:30', what: 'Музей', where: 'Центр', link: 'https://example.com/museum',
-    tag: ['Аня', 'Борис'], going: [], notGoing: [], poll: true, status: 'Активно', by: 'Аня', editedBy: 'Аня', edited: r.plan[1].edited });
+    tag: ['Аня', 'Борис'], going: [], notGoing: [], poll: true, status: 'Активно', by: 'Аня', editedBy: 'Аня', edited: r.plan[1].edited, note: 'Взять студенческие\nи наличные' });
   // Правка той же строки: опрос второй раз не шлётся
-  r = api(fake, VERA, 'savePlan', { trip: '1', id: 2, data: Object.assign({}, ev, { time: '', what: 'Музей истории', tag: [] }) });
-  assert.deepEqual(cells('main', 3), Object.assign({}, P2, { Время: '', Что: 'Музей истории', 'Кого тегнуть': '', Изменил: 'Вера' }));
+  r = api(fake, VERA, 'savePlan', { trip: '1', id: 2, data: Object.assign({}, ev, { time: '', what: 'Музей истории', tag: [], note: undefined }) });
+  assert.deepEqual(cells('main', 3), Object.assign({}, P2, { Время: '', Что: 'Музей истории', 'Кого тегнуть': '', Изменил: 'Вера', Комментарий: '' }));
   assert.equal(polls().length, 1);
-  // Длинный вопрос обрезан до 300 знаков
-  api(fake, ANYA, 'savePlan', { trip: '1', data: { date: '2026-12-21', what: 'М'.repeat(200), where: 'Г'.repeat(200), poll: true } });
+  // Длинный вопрос обрезан до 300 знаков, комментарий — до 500
+  r = api(fake, ANYA, 'savePlan', { trip: '1', data: { date: '2026-12-21', what: 'М'.repeat(200), where: 'Г'.repeat(200), poll: true, note: 'К'.repeat(600) } });
   assert.equal(polls().at(-1).question.length, 300);
+  assert.deepEqual([cells('main', 4).Комментарий.length, r.plan.find(p => p.id === 3).note.length], [500, 500]);
 
   // Ошибки формы: ничего не записано
   const was = JSON.stringify(fake.books);
@@ -782,10 +788,70 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
 
   // Отмена: статус, кто и когда; строка остаётся, в load её нет, исправить нельзя
   r = api(fake, VERA, 'cancel', { trip: '1', kind: 'plan', id: 2 });
-  assert.deepEqual(cells('main', 3), Object.assign({}, P2, { Время: '', Что: 'Музей истории', 'Кого тегнуть': '', Статус: 'Отменено', Изменил: 'Вера' }));
+  assert.deepEqual(cells('main', 3), Object.assign({}, P2, { Время: '', Что: 'Музей истории', 'Кого тегнуть': '', Статус: 'Отменено', Изменил: 'Вера', Комментарий: '' }));
   assert.deepEqual(r.plan.map(p => p.id), [1, 3, 4, 5]);
   assert.deepEqual(api(fake, ANYA, 'load', { trip: '1' }).plan.map(p => p.id), [1, 3, 4, 5]);
   assert.throws(() => api(fake, ANYA, 'savePlan', { trip: '1', id: 2, data: ev }), /Событие отменено/);
+}
+
+// ---------- комментарий, «впишет сам» («Имя: ?») и fillShare ----------
+{
+  const fake = world();
+  setupTrips(fake);
+  const BORIS = { id: 2, first_name: 'Борис', username: 'boris' };
+  const today = api(fake, ANYA, 'load', { trip: '1' }).today;
+  fake.members['-101:4'] = 'member';
+  api(fake, GLEB, 'load', { trip: '1' }); // Глеб — в «Участниках»
+  const save = (user, data, id) => api(fake, user, 'save', { trip: '1', kind: 'expense', id, data: Object.assign({ date: today, what: 'Ужин', amount: 900000, cur: 'VND',
+    payers: [{ name: 'Аня' }], shares: [{ name: 'Аня', amount: 300000 }, { name: 'Борис', wait: true }, { name: 'Вера', wait: true }] }, data) });
+  const cell = (n, h) => fake.rowsOf('main', 'Расходы')[n - 2][h];
+
+  // Комментарий: без пробелов по краям, переводы строк на месте, не длиннее 500. Ждущие — «Имя: ?»; пока их части поровну
+  let r = save(ANYA, { note: '  Чаевые включены\nсчёт у Ани  ' });
+  assert.deepEqual([cell(2, 'Доли'), cell(2, 'Комментарий'), r.expenses[0].note, r.expenses[0].shares],
+    ['Аня: 300 000; Борис: ?; Вера: ?', 'Чаевые включены\nсчёт у Ани', 'Чаевые включены\nсчёт у Ани', 'Аня: 300 000; Борис: ?; Вера: ?']);
+  assert.deepEqual(run(fake).balances_(r.expenses, [], ['Аня', 'Борис', 'Вера']).spent, { Аня: 300000, Борис: 300000, Вера: 300000 });
+  save(ANYA, { note: 'х'.repeat(600) }, 1);
+  assert.equal(cell(2, 'Комментарий').length, 500);
+  // Ждать нечего — просто имя: ждёт один (его часть — весь остаток) или остатка нет. Плательщику «впишет сам» не бывает
+  save(ANYA, { shares: [{ name: 'Аня', amount: 300000 }, { name: 'Борис', wait: true }] }, 1);
+  assert.equal(cell(2, 'Доли'), 'Аня: 300 000; Борис');
+  save(ANYA, { shares: [{ name: 'Аня', amount: 900000 }, { name: 'Борис', wait: true }, { name: 'Вера', wait: true }] }, 1);
+  assert.equal(cell(2, 'Доли'), 'Аня: 900 000; Борис; Вера');
+  save(ANYA, { payers: [{ name: 'Аня', wait: true }, { name: 'Борис', wait: true }] }, 1);
+  assert.equal(cell(2, 'Платил'), 'Аня; Борис');
+
+  // fillShare: вписал свою сумму — меняются только «Доли», Изменил и Изменено; курс и комментарий не тронуты
+  r = save(ANYA, { what: 'Рынок', amount: 1000000, note: 'фрукты', shares: [{ name: 'Аня', amount: 100000 }, { name: 'Борис', wait: true }, { name: 'Вера', wait: true }, { name: 'Глеб', wait: true }] });
+  const K = fake.tab('main', 'Курсы');
+  K.find(x => x[0] === 'VND')[K[0].indexOf('Свой')] = 2; // курс поменялся — строка свой не меняет
+  const before = fake.rowsOf('main', 'Расходы')[1];
+  r = api(fake, BORIS, 'fillShare', { trip: '1', id: r.id, amount: 200000 });
+  const after = fake.rowsOf('main', 'Расходы')[1];
+  assert.deepEqual([after.Доли, after.Изменил, after.Курс, after.Комментарий, after.Записал], ['Аня: 100 000; Борис: 200 000; Вера: ?; Глеб: ?', 'Борис', 1, 'фрукты', 'Аня']);
+  assert.deepEqual(Object.keys(before).filter(h => h !== 'Изменено' && String(before[h]) !== String(after[h])), ['Доли', 'Изменил'], 'Изменено — та же минута');
+  assert.equal(r.expenses[1].shares, 'Аня: 100 000; Борис: 200 000; Вера: ?; Глеб: ?');
+  // Ошибки: не жду — уже вписал, нет в расходе, больше остатка, точность и ноль. Ничего не записано
+  fake.members['-101:5'] = 'member';
+  api(fake, DINA, 'load', { trip: '1' }); // Дина — в «Участниках», но не в расходе
+  const was = JSON.stringify(fake.books);
+  for (const [user, amount, re] of [[BORIS, 1, /^Error: Твоя сумма уже вписана$/], [DINA, 1, /^Error: Тебя нет в этом расходе$/],
+    [ANYA, 1, /^Error: Твоя сумма уже вписана$/], [VERA, 700001, /^Error: Больше остатка: осталось 700 000 VND$/], [VERA, 0.5, /«Моя сумма»/],
+    [VERA, 0, /«Моя сумма»/], [VERA, 'много', /«Моя сумма»/]]) assert.throws(() => api(fake, user, 'fillShare', { trip: '1', id: 2, amount }), re, String(amount));
+  assert.throws(() => api(fake, VERA, 'fillShare', { trip: '1', id: 9, amount: 1 }), /Этой записи уже нет/);
+  assert.equal(JSON.stringify(fake.books), was);
+  // Предпоследний вписал — последний больше не ждёт: его часть — весь остаток
+  r = api(fake, VERA, 'fillShare', { trip: '1', id: 2, amount: 300000 });
+  assert.equal(cell(3, 'Доли'), 'Аня: 100 000; Борис: 200 000; Вера: 300 000; Глеб');
+  assert.throws(() => api(fake, GLEB, 'fillShare', { trip: '1', id: 2, amount: 400000 }), /Твоя сумма уже вписана/);
+  // Вписал весь остаток — ждать остальным нечего
+  save(ANYA, { shares: [{ name: 'Аня', amount: 300000 }, { name: 'Борис', wait: true }, { name: 'Вера', wait: true }, { name: 'Глеб', wait: true }] }, 2);
+  api(fake, BORIS, 'fillShare', { trip: '1', id: 2, amount: 600000 });
+  assert.equal(cell(3, 'Доли'), 'Аня: 300 000; Борис: 600 000; Вера; Глеб');
+  // Отменённый — не вписать
+  save(ANYA, {}, 2);
+  api(fake, ANYA, 'cancel', { trip: '1', kind: 'expense', id: 2 });
+  assert.throws(() => api(fake, BORIS, 'fillShare', { trip: '1', id: 2, amount: 1 }), /^Error: Расход отменён: сумму уже не вписать$/);
 }
 
 console.log('api: all tests passed');

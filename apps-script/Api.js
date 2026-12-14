@@ -2,7 +2,7 @@
 // Страница шлёт POST без ?s= телом-строкой {action, v, initData, trip, ...}; doPost (Main.js) передаёт его в apiPost_.
 // Ответ: {ok: true, result} или {ok: false, error, busy?}. Ответ ContentService уходит редиректом 302 — браузер проходит его сам.
 
-const API_VERSION = 2; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
+const API_VERSION = 3; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
 
 // Действие: (req, user, write) → result. Всё, что пишет в таблицу, сначала зовёт write()
 const API = {
@@ -25,6 +25,24 @@ const API = {
     write();
     const old = record_(key, req.id);
     if (norm_(old.status) !== norm_(status)) writeRow_(key, { row: old.row, status, editedBy: me, edited: stamp_(trip) });
+    return apiLoad_(trip, user, write);
+  },
+  // Своя сумма вместо «Имя: ?». Пишет только «Доли»: двое, вписавшие разом, не затрут друг друга, как затёрло бы сохранение всей формы
+  fillShare: (req, user, write) => {
+    const trip = reqTrip_(req, user), me = access_(trip, user, write);
+    write();
+    const old = record_('expenses', req.id), cur = String(old.cur).trim().toUpperCase(), total = Number(old.amount);
+    if (norm_(old.status) === 'отменена') throw new Error('Расход отменён: сумму уже не вписать');
+    const list = parseShares_(old.shares) || [], mine = list.find(s => norm_(s.name) === norm_(me));
+    if (!mine) throw new Error('Тебя нет в этом расходе');
+    if (!mine.wait) throw new Error('Твоя сумма уже вписана');
+    const v = Number(req.amount), parts = splitExpense_(total, list, cur).parts || {};
+    if (!(v > 0) || round_(v, decimals_(cur)) !== v) bad_('Моя сумма');
+    const left = round_(list.filter(s => s.amount == null && s.pct == null).reduce((a, s) => a + (parts[s.name] || 0), 0), decimals_(cur));
+    if (v > left) throw new Error('Больше остатка: осталось ' + fmt_(left) + ' ' + cur);
+    const next = normWait_(list.map(s => (s === mine ? { name: s.name, amount: v } : s)), total, cur), split = splitExpense_(total, next, cur);
+    if (split.error) throw new Error(split.error);
+    writeRow_('expenses', { row: old.row, shares: sharesText_(next), editedBy: me, edited: stamp_(trip) });
     return apiLoad_(trip, user, write);
   },
   // Стартовый экран: свои поездки с людьми, компания без Telegram ID, можно ли создать поездку. В таблицы не пишет
@@ -96,7 +114,8 @@ const API = {
     const link = String(d.link == null ? '' : d.link).trim();
     const o = { date: isoDate_(d.date), time: timeIn_(d.time, 'Время'), what: text(d.what) || bad_('Что'), where: text(d.where),
       link: !link || /^https?:\/\/\S+$/i.test(link) ? link : bad_('Ссылка'),
-      tag: [].concat(d.tag || []).map(n => (names.includes(n) ? n : bad_('Кого тегнуть'))).join(', ') };
+      tag: [].concat(d.tag || []).map(n => (names.includes(n) ? n : bad_('Кого тегнуть'))).join(', '),
+      note: String(d.note == null ? '' : d.note).trim().slice(0, 500) };
     const old = req.id ? record_('plan', req.id) : null;
     if (old && norm_(old.status) === 'отменено') throw new Error('Событие отменено: его уже не исправить');
     const id = old ? old.id : Math.max(0, ...readRows_('plan', 'id').map(r => Number(r.id) || 0)) + 1;
@@ -261,19 +280,21 @@ function form_(kind, d, trip) {
     Object.assign(o, { from: person(d.from, 'Кто'), to: person(d.to, 'Кому') });
     return o.from === o.to ? bad_('Кому') : o;
   }
-  // Доли и плательщики — один формат («Аня: 300 000; Борис»): те же правила точности, вместе — ровно весь расход
-  const parts = (list, field, label, what) => {
+  // Доли и плательщики — один формат («Аня: 300 000; Борис»): те же правила точности, вместе — ровно весь расход.
+  // «Впишет сам» ({name, wait}) — только у долей
+  const parts = (list, field, label, wait, what) => {
     if (!Array.isArray(list)) bad_(field);
-    const out = list.map(s => {
+    const out = normWait_(list.map(s => {
       const name = person(s && s.name, field), has = k => s[k] !== '' && s[k] != null;
       return has('amount') ? { name, amount: exact(Number(s.amount), decimals_(cur), label + name) }
-        : has('pct') ? { name, pct: exact(Number(s.pct), 2, label + name) } : { name };
-    });
+        : has('pct') ? { name, pct: exact(Number(s.pct), 2, label + name) } : wait && s.wait ? { name, wait: true } : { name };
+    }), o.amount, cur);
     const split = splitExpense_(o.amount, out, cur, what);
     if (split.error) throw new Error(split.error);
     return sharesText_(out);
   };
-  const shares = parts(d.shares, 'Кто участвовал', 'Доля: ');
+  const shares = parts(d.shares, 'Кто участвовал', 'Доля: ', true);
   return Object.assign(o, { what: String(d.what == null ? '' : d.what).trim().slice(0, 200),
-    payer: parts(d.payers && d.payers.length ? d.payers : null, 'Кто платил', 'Платил: ', 'Суммы плательщиков'), shares });
+    payer: parts(d.payers && d.payers.length ? d.payers : null, 'Кто платил', 'Платил: ', false, 'Суммы плательщиков'), shares,
+    note: String(d.note == null ? '' : d.note).trim().slice(0, 500) });
 }

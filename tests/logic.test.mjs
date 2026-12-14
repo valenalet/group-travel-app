@@ -175,4 +175,22 @@ assert.equal(L.debtText_([], people, 'VND', RATES, true), 'Все в расчё�
   assert.equal(J(L.splitExpense_(100, [{ name: 'Аня', amount: 50 }], 'USD')).error, 'Доли дают 50 из 100', 'без what — как раньше');
 }
 
+// «Имя: ?» — впишет сам: пока его часть — поровну из остатка, как у имени без числа; старые доли читаются как раньше
+{
+  const W = 'Аня: 300 000; Борис: ?; Вера: ?';
+  assert.deepEqual(J(L.parseShares_(W)), [{ name: 'Аня', amount: 300000 }, { name: 'Борис', wait: true }, { name: 'Вера', wait: true }]);
+  assert.equal(L.sharesText_(L.parseShares_(W)), W);
+  assert.deepEqual(J(L.parseShares_('Аня:?')), [{ name: 'Аня', wait: true }]);
+  assert.equal(L.parseShares_('Аня: ??'), null);
+  assert.deepEqual(split(1000001, W, 'VND'), split(1000001, 'Аня: 300 000; Борис; Вера', 'VND'));
+  assert.deepEqual(J(L.balances_([exp(2, 900000, 'VND', 'Аня', W)], [], NAMES)).spent, { Аня: 300000, Борис: 300000, Вера: 300000, Глеб: 0, Дина: 0 });
+  // ждать нечего: один без суммы (его часть — весь остаток) или остатка нет — просто имя
+  const nw = (amount, text) => L.sharesText_(L.normWait_(L.parseShares_(text), amount, 'VND'));
+  assert.equal(nw(900000, W), W);
+  assert.equal(nw(900000, 'Аня: 300 000; Борис: ?'), 'Аня: 300 000; Борис');
+  assert.equal(nw(900000, 'Аня; Борис: ?'), 'Аня; Борис: ?', 'с ним делит остаток ещё кто-то — ждём');
+  assert.equal(nw(300000, W), 'Аня: 300 000; Борис; Вера', 'остаток 0');
+  assert.equal(nw(200000, W), W, 'доли больше расхода — ошибку покажет splitExpense_');
+}
+
 console.log('logic: all tests passed');

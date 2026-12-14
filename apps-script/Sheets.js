@@ -5,14 +5,14 @@
 const SHEETS = {
   people: { name: 'Участники', cols: { name: 'Имя', id: 'Telegram ID', nick: 'Ник' } },
   expenses: { name: 'Расходы', cols: { id: 'ID', date: 'Дата', what: 'За что', amount: 'Сумма', cur: 'Валюта', rate: 'Курс', payer: 'Платил',
-    shares: 'Доли', status: 'Статус', by: 'Записал', editedBy: 'Изменил', edited: 'Изменено' } },
+    shares: 'Доли', status: 'Статус', by: 'Записал', editedBy: 'Изменил', edited: 'Изменено', note: 'Комментарий' } },
   returns: { name: 'Возвраты', cols: { id: 'ID', date: 'Дата', from: 'Кто', to: 'Кому', amount: 'Сумма', cur: 'Валюта', rate: 'Курс',
     status: 'Статус', by: 'Записал', editedBy: 'Изменил', edited: 'Изменено' } },
   rates: { name: 'Курсы', cols: { cur: 'Валюта', cbr: 'ЦБ', own: 'Свой', updated: 'Обновлено' } },
   // Строки без ID (вписанные руками) получают его при load. Статус: пусто или «Активно», «Отменено». Идут / Не идут — имена через «, »
   // из опроса в чате; Опрос — ID опроса Telegram (уже отправлен — второй раз не шлём)
   plan: { name: 'План', cols: { id: 'ID', date: 'Дата', time: 'Время', what: 'Что', where: 'Где', link: 'Ссылка', tag: 'Кого тегнуть',
-    going: 'Идут', notGoing: 'Не идут', poll: 'Опрос', status: 'Статус', by: 'Записал', editedBy: 'Изменил', edited: 'Изменено' } },
+    going: 'Идут', notGoing: 'Не идут', poll: 'Опрос', status: 'Статус', by: 'Записал', editedBy: 'Изменил', edited: 'Изменено', note: 'Комментарий' } },
   info: { name: 'Инфо', cols: {} }, // без схемы: ассистенту уходит вся вкладка текстом
 };
 // Вкладка главной таблицы: читает trips_, пишет saveTripRow_

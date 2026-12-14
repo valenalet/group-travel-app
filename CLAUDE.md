@@ -6,11 +6,11 @@
 
 | Файл | Что внутри | Ключевые функции |
 |---|---|---|
-| `Logic.js` | чистые функции без сервисов Google; **грузит и страница** | `own_`, `norm_` (сравнение без регистра и ё), `cap_`, `canon_`, `pad2_`, `round_`, `fmt_` («1 500 000,5»), `shiftIso_`, `dmy_`, `num_` (число, как пишут люди), `parseShares_`/`sharesText_`, `decimals_`/`roundCur_`, `splitExpense_` (в мелких единицах валюты, сумма частей ровно = расход), `balances_` → `{balances, paid, spent, problems}`, `transfers_`, `convert_`, `cbrXml_`/`cbrJson_`/`mainRates_`, `minutes_`/`hhmm_` (время из таблицы → минуты / «9:00»), `html_`, `cleanNick_`, `mention_`, `debtText_` |
+| `Logic.js` | чистые функции без сервисов Google; **грузит и страница** | `own_`, `norm_` (сравнение без регистра и ё), `cap_`, `canon_`, `pad2_`, `round_`, `fmt_` («1 500 000,5»), `shiftIso_`, `dmy_`, `num_` (число, как пишут люди), `parseShares_`/`sharesText_` (и `Имя: ?`), `normWait_` (`?` без смысла → просто имя), `decimals_`/`roundCur_`, `splitExpense_` (в мелких единицах валюты, сумма частей ровно = расход), `balances_` → `{balances, paid, spent, problems}`, `transfers_`, `convert_`, `cbrXml_`/`cbrJson_`/`mainRates_`, `minutes_`/`hhmm_` (время из таблицы → минуты / «9:00»), `html_`, `cleanNick_`, `mention_`, `debtText_` |
 | `Sheets.js` | таблица текущей поездки, очередь на запись | `SHEETS` (ключ поля → заголовок), `TRIPS`, `useTrip_`, `sheetIdOf_`, `tab_` (все вкладки одним `batchGet`), `colsOf_`, `readRows_(key, required)`, `readTab_(sheet, def, required)` (одна вкладка отдельным запросом, мимо кэша текущей поездки), `readTrips_`, `queue_(wait, fn)` + `BUSY` + `reread_`, `writeRow_`/`flushWrites_`, `isoOf_`, `ensureTabs_`, `setupTrip_` |
 | `Trips.js` | поездки, время поездки, доступ, «Участники», переименование, долги | `trips_` (кэш 5 мин), `tripById_`, `tripByChat_`, `stamp_(trip, now?)`/`today_(trip, now?)` (в поясе поездки), `at_` (сделать таблицу поездки текущей), `person_`, `allowed_` (кэш «да» 6 ч), `access_(trip, user, write)` → имя, `register_`, `freeName_`, `rename_` (и «План»), `tripDebts_(trip, rates, cur, html)`, `myTrips_` (незавершённые), `companyOf_` (компания из всех поездок человека, в том числе завершённых, + `canCreate`), `saveTripRow_` (строка «Поездок»: правка или новая) |
 | `Rates.js` | курсы | `cbr_` (ЦБ XML → зеркало JSON, кэш 1 ч; оба упали — пауза 1 ч), `rates_(trip, write)` → `{CUR: основной валюты за 1}` |
-| `Api.js` | действия страницы | `API_VERSION`, `API` (`home`, `load`, `save`, `cancel`, `saveTrip`, `savePlan`, `rename`, `sendDebts`), `apiPost_`, `apiRun_` (версия, действие, `queue_(25000, …)`), `checkInit_` (подпись `initData`), `reqTrip_`, `apiLoad_` (событиям без ID даёт ID), проверка формы: `form_` (доли и плательщики), `tripForm_`, `timeIn_`, `bad_`, `isoDate_`, `amount_`, `tabOf_`, `record_` |
+| `Api.js` | действия страницы | `API_VERSION`, `API` (`home`, `load`, `save`, `cancel`, `fillShare`, `saveTrip`, `savePlan`, `rename`, `sendDebts`), `apiPost_`, `apiRun_` (версия, действие, `queue_(25000, …)`), `checkInit_` (подпись `initData`), `reqTrip_`, `apiLoad_` (событиям без ID даёт ID), проверка формы: `form_` (доли и плательщики), `tripForm_`, `timeIn_`, `bad_`, `isoDate_`, `amount_`, `tabOf_`, `record_` |
 | `Bot.js` | webhook | `ASSISTANT_PROMPT`, `onUpdate_` (повтор `update_id` пропускает, `/start`, `/start trip<ID>` в группе, `/here`, голос в опросе, автор → «Участники», ассистент), `botBindChat_` (чат → «Поездки»), `botPollAnswer_` (голос → «Идут» / «Не идут», `queue_(10000, …)`), `knowAuthor_` (`queue_(0, …)`), `askContext_`, `deepseek_` |
 | `Tick.js` | триггер раз в 5 минут | `LEAD_MIN`, `tick_(now)` (утренний план, напоминания; отменённые события пропускает), `eventLine_`, `tagged_` («Кого тегнуть» и «Идут» без повторов) |
 | `Telegram.js` | Bot API | `tg_` (сначала `flushWrites_`), `tgLater_`/`flushTg_`, `fetchTg_` (ошибку пишет в журнал, не бросает: результат `undefined`), `sendSafe_` (HTML, не принял — тот же текст именами) |
@@ -21,8 +21,8 @@
 | Файл | Что внутри |
 |---|---|
 | `app/index.html` | разметка и стили, цвета из темы Telegram (`--tg-theme-*`) с запасными для браузера |
-| `app/app.js` | состояние `S` (`view`: `home`/`trip`), `api` (POST телом-строкой; чтение при обрыве повторяется, запись нет; `busy` — повтор через 1, 2, 4 с), кэш последних `home` и `load` в `localStorage` (`cached`/`keep`/`setHome`) и `S.stale` (запись неактивна, `STALE`), `nav` (ответ после следующего перехода экран не трогает), `goHome`/`enter`, проверки форм `check` (те же правила, что `form_`), `evCheck`, `tripCheck`, экраны `homeHtml`/`tripFormHtml`/`formHtml`/`balanceHtml`/`planHtml`/`evHtml`/`histHtml`, кружки людей `ava`/`who`/`faces`, действия `ACT`, `refresh` (ввод без перерисовки), «назад» — `BackButton` Telegram или ‹ в шапке (`ACT.back`: сначала закрывает форму), `start` (`start_param` → поездка и экран, без него — стартовый экран) |
-| `app/mock.js` | тестовый режим без `?api=`: `apiRun_` настоящих `apps-script/*.js` (список `FILES`) на `tests/fakes.js`, выдуманные поездки (идущая с чатом, без чата, завершённая), опрос с голосами через `onUpdate_`; `?as=<id>`, `?empty` |
+| `app/app.js` | состояние `S` (`view`: `home`/`trip`), `api` (POST телом-строкой; чтение при обрыве повторяется, запись нет; `busy` — повтор через 1, 2, 4 с), кэш последних `home` и `load` в `localStorage` (`cached`/`keep`/`setHome`) и `S.stale` (запись неактивна, `STALE`), `nav` (ответ после следующего перехода экран не трогает), `goHome`/`enter`, проверки форм `check` (те же правила, что `form_`), `evCheck`, `tripCheck`, `fillCheck`, экраны `homeHtml`/`tripFormHtml`/`formHtml`/`balanceHtml`/`planHtml`/`cardHtml` (карточка события)/`evHtml`/`histHtml`, `mapUrl` (ссылка на Google Карты или поиск по «Где»), расход: `rest` (одно пустое поле суммы — остаток), `owesHtml` (кто кому за этот расход), «Впиши свою сумму» — `waitHtml` (карточка) и `fillHtml` (форма), кружки людей `ava`/`who`/`faces`, действия `ACT`, `refresh` (ввод без перерисовки), «назад» — `BackButton` Telegram или ‹ в шапке (`ACT.back`: сначала закрывает форму; форма события → её карточка → список), ссылки в Telegram — `openLink` (t.me — `openTelegramLink`), `start` (`start_param` → поездка и экран, без него — стартовый экран) |
+| `app/mock.js` | тестовый режим без `?api=`: `apiRun_` настоящих `apps-script/*.js` (список `FILES`) на `tests/fakes.js`, выдуманные поездки (идущая с чатом, без чата, завершённая), расход, где ждут сумм от Ани и Глеба, события с комментарием и ссылкой на Google Карты, опрос с голосами через `onUpdate_`; `?as=<id>`, `?empty` |
 
 Тесты — `tests/`: `fakes.js` (подделки Google, Telegram, ЦБ, DeepSeek; таблицы по ID в памяти; грузит и тестовый режим страницы), `logic.test.mjs`, `api.test.mjs` (хранение, доступ, курсы, действия), `bot.test.mjs`, `tick.test.mjs`, `page.e2e.mjs` (Chrome без окна). Каждый вызов `Fakes.load` — новый запуск скрипта: кэши уровня файла пустые, как в Apps Script.
 
@@ -43,6 +43,7 @@
 - **Курс фиксируется в строке** при записи (`save`). При правке курс прежний, если валюта та же. Правка «Курсов» меняет только новые записи и пересчёт показа.
 - **Строки не удаляются.** Отмена — статус «Отменена», у события «Плана» — «Отменено» (читается без регистра, `canon_`); отменённое событие не видно нигде. ID = наибольший + 1 под очередью: номера не повторяются.
 - **Имена — ключ.** Платил, Доли, Кто, Кому, Записал, Изменил, Кого тегнуть, Идут, Не идут хранят имя из «Участников». «Платил» — в формате долей: `Аня; Борис` (поровну) или `Аня: 300 000; Борис`. Имена уникальны без учёта регистра (`norm_`), без `: ; ,`, до 30 знаков. Переименование — только `rename_`: переписывает все записи поездки.
+- **`Имя: ?` в «Долях»** — человек впишет свою сумму сам (`fillShare`); пока его часть — как у имени без числа, поровну из остатка. Один `?` без других пустых или остатка нет — просто имя (`normWait_`). В «Платил» `?` нет.
 - **Очередь только на запись.** Чтение идёт без `LockService`. Всё, что пишет, сначала зовёт `write()` из `queue_`: первый вызов встаёт в очередь и перечитывает таблицу (`reread_`), следующие ничего не делают. Страница ждёт до 25 с, бот — нисколько; не дождались — `BUSY` (страница получает `busy` и повторяет). `load` встаёт в очередь, только если надо записать: новый человек или первые курсы за день. DeepSeek и Telegram — вне очереди; исключение — `sendPoll` в `savePlan`: иначе два сохранения разом прислали бы два опроса.
 - **Общая глобальная область Apps Script.** Все файлы `apps-script/` — одна область: одинаковые имена функций и констант молча затирают друг друга. На верхнем уровне файлы не зовут функции других файлов — порядок загрузки не важен. `Logic.js` грузит страница: в нём только чистые функции без сервисов Google.
 - **`'` перед `= + - @`.** `flushWrites_` ставит `'` перед текстом, который начинается с `= + - @ '`: текст людей не станет формулой; и перед строкой из 16+ цифр (ID опроса), иначе таблица округлит число.
@@ -61,14 +62,15 @@
 | `load` | `trip?` | `Load` | только если надо записать: новый человек, первые курсы за день, событие без ID |
 | `save` | `trip, kind: 'expense' \| 'return', id?, data` | `{id}` + `Load` | да |
 | `cancel` | `trip, kind: 'expense' \| 'return' \| 'plan', id` | `Load` | да |
+| `fillShare` | `trip, id, amount` | `Load` | да; пишет только «Доли»: свой `?` → сумма |
 | `saveTrip` | `trip?, data` | `{id}` + `Load` | да |
 | `savePlan` | `trip, id?, data` | `{id, warning?}` + `Load` | да, `sendPoll` тоже |
 | `rename` | `trip, old, name` | `Load` | да |
 | `sendDebts` | `trip, cur` | `{}` | как у `load`; само сообщение уходит только в Telegram |
 
-- `data` расхода: `{date, what, amount, cur, payers: [{name}, {name, amount}], shares: [{name}, {name, amount}, {name, pct}]}`. Возврата: `{date, from, to, amount, cur}`. Курс сервер берёт сам.
-- `data` поездки: `{name, start, end, tz, curs: [...], morning: 'H:mm' | '', people: [{key} | {name, nick}]}`. Без `trip` — новая поездка: таблица в корне Диска владельца. При правке поля переписываются целиком, `curs` — полный список (старые не меняются, если есть записи), `people` — только новые. `key` — человек из `company` (поездка:строка, Telegram ID странице не уходит).
-- `data` события: `{date, time, what, where, link, tag: [имена], poll: bool}`. `poll` — опрос «Пойду / Не пойду» в чат, один раз на событие; не ушёл — событие сохранено, в ответе `warning`.
+- `data` расхода: `{date, what, amount, cur, note, payers: [{name}, {name, amount}], shares: [{name}, {name, amount}, {name, wait: true}, {name, pct}]}`. `note` — до 500 знаков, переводы строк остаются. `pct` страница не шлёт (процент из таблицы открывает суммой), сервер принимает. Возврата: `{date, from, to, amount, cur}`. Курс сервер берёт сам.
+- `data` поездки: `{name, start, end, tz, curs: [...], morning: 'H:mm' | '', people: [{key} | {name, nick}]}`, `morning: ''` — без утреннего плана. Без `trip` — новая поездка: таблица в корне Диска владельца. При правке поля переписываются целиком, `curs` — полный список (старые не меняются, если есть записи), `people` — только новые. `key` — человек из `company` (поездка:строка, Telegram ID странице не уходит).
+- `data` события: `{date, time, what, where, link, tag: [имена], poll: bool, note}`, `note` — комментарий до 500 знаков, переносы строк остаются. `poll` — опрос «Пойду / Не пойду» в чат, один раз на событие; не ушёл — событие сохранено, в ответе `warning`.
 - `trip` нет — первая из доступных: идущая, иначе ближайшая.
 
 ```
@@ -77,9 +79,9 @@ Load = {
   trip: { id, name, curs: ['VND', 'USD', 'RUB'], start, end, tz, morning: '8:00' | '', chat: bool },
   people: [{ name, nick }],
   rates: { VND: 1, USD: 25400, RUB: 310 },
-  expenses: [{ id, row, date, what, amount, cur, rate, payer, shares, status, by, editedBy, edited }],
+  expenses: [{ id, row, date, what, amount, cur, rate, payer, shares, status, by, editedBy, edited, note }],
   returns:  [{ id, row, date, from, to, amount, cur, rate, status, by, editedBy, edited }],
-  plan: [{ id, row, date, time: '9:00', what, where, link, tag: [], going: [], notGoing: [], poll: bool, status, by, editedBy, edited }],
+  plan: [{ id, row, date, time: '9:00', what, where, link, tag: [], going: [], notGoing: [], poll: bool, status, by, editedBy, edited, note }],
   problems: ['Расходы, строка 7: «Петя» нет в «Участниках»'],
 }
 ```
@@ -108,7 +110,7 @@ npx @google/clasp push   # rootDir: apps-script в .clasp.json
 
 ## Заморожено и чего не делать
 
-- Заголовки колонок и названия вкладок (`SHEETS`, `TRIPS`) — по ним код находит данные в живых таблицах: переименование заведёт пустую колонку. Статусы `Активна`/`Отменена` и `Активно`/`Отменено` (план), формат долей и «Платил», формат `startapp` (ссылки уже лежат в чатах), ключи Script Properties и вывод секрета webhook из токена — менять только вместе с данными.
+- Заголовки колонок и названия вкладок (`SHEETS`, `TRIPS`) — по ним код находит данные в живых таблицах: переименование заведёт пустую колонку. Статусы `Активна`/`Отменена` и `Активно`/`Отменено` (план), формат долей и «Платил» (`Имя: ?` — только добавление: старые строки читаются как раньше), формат `startapp` (ссылки уже лежат в чатах), ключи Script Properties и вывод секрета webhook из токена — менять только вместе с данными.
 - Не удалять строки, не писать в таблицу мимо `writeRow_`, не звать DeepSeek и Telegram под очередью.
 - Не печатать секреты: `.env`, токены, Script Properties.
 - **Репозиторий публичный.** Ничего личного: имён ботов, Telegram ID, ID и ссылок на таблицы, скрипты и публикации, личных данных, планов. Всё это — в `.env` и `.clasp.json` (они в `.gitignore`). Данные в тестах, примерах и тестовом режиме — только выдуманные: «Тестовая поездка», Аня, Борис, Вера, Глеб, Дина, Telegram ID 1–5.

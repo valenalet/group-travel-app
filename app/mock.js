@@ -45,15 +45,17 @@
   })();
 
   // Расходы трёх видов деления в трёх валютах, два плательщика разными суммами, правка, возврат, отменённая запись,
-  // строка, испорченная руками; план, вписанный руками, и событие с опросом и голосами
+  // строка, испорченная руками, расход с комментарием, где ждут сумм от Ани и Глеба; план, вписанный руками (с комментарием,
+  // со ссылкой на Google Карты и только с «Где»), и событие с опросом и голосами
   function demo(fake, run, load, at, today) {
     // события руками, без ID: ID им даст первый же load
-    const plan = (sheet, n, time, what, where, link, tag) => fake.addRow(sheet, 'План', { Дата: at(n), Время: time, Что: what, Где: where || '', Ссылка: link || '', 'Кого тегнуть': tag || '' });
+    const plan = (sheet, n, time, what, where, link, tag, note) => fake.addRow(sheet, 'План', { Дата: at(n), Время: time, Что: what, Где: where || '', Ссылка: link || '',
+      'Кого тегнуть': tag || '', Комментарий: note || '' });
     plan('main', -1, '10:00', 'Прогулка по старому городу'); // вчера — среди прошедших дней
     plan('main', 0, 0.375, 'Завтрак', 'Отель'); // время долей суток, как его отдаёт таблица
     plan('main', 0, '14:00', 'Выезд на пляж', 'Холл отеля', 'https://example.com/beach', 'Аня, Борис');
-    plan('main', 1, '10:30', 'Экскурсия на острова', 'Пристань', 'https://example.com/islands', 'Все');
-    plan('main', 3, '19:00', 'Прощальный ужин', 'Ресторан на набережной');
+    plan('main', 1, '10:30', 'Экскурсия на острова', 'Пристань', 'https://example.com/islands', 'Все', 'Взять купальники и наличные');
+    plan('main', 3, '19:00', 'Прощальный ужин', 'Ресторан на набережной', 'https://maps.google.com/?q=seafood+restaurant');
     plan('trip-2', 30, '07:00', 'Вылет', 'Аэропорт');
 
     const save = (who, kind, data, trip, id) => run({ action: 'save', trip: trip || '1', kind, id, data: Object.assign({ date: today }, data) }, as(who)).id;
@@ -73,6 +75,8 @@
     rows.find(r => r[col('ID')] === sim)[col('Доли')] = 'Аня; Петя';
     save(2, 'expense', { date: day(-1), what: 'Аренда байков', amount: 1000000, cur: 'VND', payers: [{ name: 'Борис', amount: 600000 }, { name: 'Вера' }],
       shares: [{ name: 'Борис' }, { name: 'Вера' }, { name: 'Глеб' }, { name: 'Дина' }] });
+    save(2, 'expense', { date: day(-1), what: 'Рыбный ресторан', amount: 2400000, cur: 'VND', payers: by('Борис'), note: 'Каждый впишет, сколько заказал',
+      shares: [{ name: 'Борис', amount: 900000 }, { name: 'Аня', wait: true }, { name: 'Глеб', wait: true }, { name: 'Дина', amount: 500000 }] });
     save(1, 'expense', { what: 'Билеты на поезд', amount: 90, cur: 'USD', payers: by('Аня'), shares: [{ name: 'Аня' }, { name: 'Борис' }, { name: 'Глеб' }] }, '2');
 
     // опрос уходит в чат подделки; голоса приходят, как от Telegram (poll_answer)

@@ -25,7 +25,8 @@ function dmy_(iso) { return iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso
 // Число, как его пишут люди: «25 400,5» → 25400.5; пусто → 0; не число → NaN
 function num_(v) { return Number(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); }
 
-// Доли из таблицы: «Аня: 500 000; Борис: 20%; Вера» → [{name, amount}, {name, pct}, {name}]; непонятный текст → null
+// Доли из таблицы: «Аня: 500 000; Борис: 20%; Вера; Глеб: ?» → [{name, amount}, {name, pct}, {name}, {name, wait}]; непонятный текст → null.
+// «Имя: ?» — человек впишет свою сумму сам, пока его часть — как у имени без числа
 function parseShares_(text) {
   const out = [];
   for (const piece of String(text == null ? '' : text).split(';')) {
@@ -33,6 +34,7 @@ function parseShares_(text) {
     if (!name && !value) continue;
     if (!name || extra !== undefined) return null;
     if (!value) { out.push({ name }); continue; }
+    if (value === '?') { out.push({ name, wait: true }); continue; }
     const n = num_(value.replace('%', ''));
     if (!isFinite(n)) return null;
     out.push(value.endsWith('%') ? { name, pct: n } : { name, amount: n });
@@ -41,13 +43,20 @@ function parseShares_(text) {
 }
 
 function sharesText_(list) {
-  return list.map(s => s.name + (s.pct ? ': ' + fmt_(s.pct) + '%' : s.amount ? ': ' + fmt_(s.amount) : '')).join('; ');
+  return list.map(s => s.name + (s.wait ? ': ?' : s.pct ? ': ' + fmt_(s.pct) + '%' : s.amount ? ': ' + fmt_(s.amount) : '')).join('; ');
+}
+
+// Ждать суммы («Имя: ?») есть смысл, только если без суммы больше одного и остаток не 0: иначе его часть и так известна — просто имя
+function normWait_(list, amount, cur) {
+  const free = list.filter(s => s.amount == null && s.pct == null), parts = splitExpense_(amount, list, cur).parts;
+  const keep = free.length > 1 && !(parts && free.every(s => !parts[s.name]));
+  return list.map(s => (s.wait && !keep ? { name: s.name } : s));
 }
 
 function decimals_(cur) { return cur === 'VND' ? 0 : 2; }
 function roundCur_(n, cur) { return round_(n, decimals_(cur)); }
 
-// Расход по людям: своя сумма, процент, остальным поровну из остатка → {parts: {имя: сумма}} или {error}.
+// Расход по людям: своя сумма, процент, остальным (и «Имя: ?») поровну из остатка → {parts: {имя: сумма}} или {error}.
 // Считаем в мелких единицах валюты (копейки, донги): сумма частей ровно равна расходу. what — кто в ошибке: доли или плательщики
 function splitExpense_(amount, shares, cur, what = 'Доли') {
   const k = Math.pow(10, decimals_(cur)), total = Math.round(Number(amount) * k);
