@@ -877,15 +877,15 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   fake.members['-101:5'] = 'member';
   api(fake, DINA, 'load', { trip: '1' }); // Дина — в «Участниках», но не в расходе
   const was = JSON.stringify(fake.books);
-  for (const [user, amount, re] of [[BORIS, 1, /^Error: Твоя сумма уже вписана$/], [DINA, 1, /^Error: Тебя нет в этом расходе$/],
-    [ANYA, 1, /^Error: Твоя сумма уже вписана$/], [VERA, 700001, /^Error: Больше остатка: осталось 700 000 VND$/], [VERA, 0.5, /«Моя сумма»/],
-    [VERA, 0, /«Моя сумма»/], [VERA, 'много', /«Моя сумма»/]]) assert.throws(() => api(fake, user, 'fillShare', { trip: '1', id: 2, amount }), re, String(amount));
+  for (const [user, amount, re] of [[BORIS, 1, /^Error: Твоя часть уже указана$/], [DINA, 1, /^Error: Тебя нет в этом расходе$/],
+    [ANYA, 1, /^Error: Твоя часть уже указана$/], [VERA, 700001, /^Error: Больше остатка: осталось 700 000 VND$/], [VERA, 0.5, /«Моя часть»/],
+    [VERA, 0, /«Моя часть»/], [VERA, 'много', /«Моя часть»/]]) assert.throws(() => api(fake, user, 'fillShare', { trip: '1', id: 2, amount }), re, String(amount));
   assert.throws(() => api(fake, VERA, 'fillShare', { trip: '1', id: 9, amount: 1 }), /Этой записи уже нет/);
   assert.equal(JSON.stringify(fake.books), was);
   // Предпоследний вписал — последний больше не ждёт: его часть — весь остаток
   r = api(fake, VERA, 'fillShare', { trip: '1', id: 2, amount: 300000 });
   assert.equal(cell(3, 'Доли'), 'Аня: 100 000; Борис: 200 000; Вера: 300 000; Глеб');
-  assert.throws(() => api(fake, GLEB, 'fillShare', { trip: '1', id: 2, amount: 400000 }), /Твоя сумма уже вписана/);
+  assert.throws(() => api(fake, GLEB, 'fillShare', { trip: '1', id: 2, amount: 400000 }), /Твоя часть уже указана/);
   // Вписал весь остаток — ждать остальным нечего
   save(ANYA, { shares: [{ name: 'Аня', amount: 300000 }, { name: 'Борис', wait: true }, { name: 'Вера', wait: true }, { name: 'Глеб', wait: true }] }, 2);
   api(fake, BORIS, 'fillShare', { trip: '1', id: 2, amount: 600000 });

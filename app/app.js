@@ -11,7 +11,7 @@
   // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки ('' — обзор с плитками разделов); kind — форма расхода ('expense') или возврата ('return');
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса; ren — переименование {old, name};
   // preview — текст «кто кому» перед отправкой; ev — форма события; card — ID события в карточке; past — видны прошедшие дни плана; tf — форма поездки;
-  // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — форма «Моя сумма» {id, amount};
+  // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — форма «Моя часть» {id, amount};
   // pair — раскрытая строка «Кто кому переводит» («от→кому»)
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', ren: null, preview: false,
     ev: null, card: null, past: false, tf: null, busy: false, stale: false, fill: null, pair: '' };
@@ -400,7 +400,7 @@
     return h + '</div>';
   }
 
-  /* ---------- «впиши свою сумму» ---------- */
+  /* ---------- «укажи свою часть» ---------- */
 
   // Расходы, где ждут мою сумму. Кто не едет, того нет в people: вписывать ему нечего, fillShare не примет
   const mine = () => (known(S.d.me) ? S.d.expenses.filter(o => o.status !== 'Отменена' && waits(o).some(n => norm_(n) === norm_(S.d.me))) : []);
@@ -408,12 +408,12 @@
   // Карточка — в обзоре и во вкладке «Расход», где записывают суммы: над планом и балансом она мешала. Над открытой формой её нет (render)
   function waitHtml() {
     const list = mine();
-    return !list.length ? '' : '<div class="card"><h3>Впиши свою сумму</h3>' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
+    return !list.length ? '' : '<div class="card"><h3>Укажи свою часть</h3>' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
       `<div class="grow"><div class="t">${esc(o.what || 'Без названия')}</div><div class="hint">${esc(paidBy(o))}</div></div>` +
       `<div class="sum">${esc(money(num_(o.amount), o.cur))}</div></div>`).join('') + '</div>';
   }
 
-  // Расход формы «Моя сумма»: вписанные суммы, кого ещё ждут, остаток — как считает fillShare (Api.js)
+  // Расход формы «Моя часть»: вписанные суммы, кого ещё ждут, остаток — как считает fillShare (Api.js)
   function fillOf() {
     const o = S.d.expenses.find(x => String(x.id) === String(S.fill.id)), cur = String(o.cur).trim().toUpperCase(), total = num_(o.amount);
     const list = parseShares_(o.shares) || [], parts = splitExpense_(total, list, cur).parts || {}, free = s => s.amount == null && s.pct == null;
@@ -431,11 +431,11 @@
   function fillHtml() {
     const { o, cur, total, parts, fixed, others, left } = fillOf();
     const line = (n, v) => `<div class="item"><div class="grow">${esc(n)}</div><div class="sum">${esc(money(v, cur))}</div></div>`;
-    return '<div class="row head"><h2 class="grow">Моя сумма</h2><button class="btn small ghost" data-act="close">Закрыть</button></div>' +
+    return '<div class="row head"><h2 class="grow">Моя часть</h2><button class="btn small ghost" data-act="close">Закрыть</button></div>' +
       `<div class="card"><b class="title">${esc(o.what || 'Без названия')}</b><div class="hint">${esc(day(o.date) + ' · ' + paidBy(o))}</div>` +
       line('Всего', total) + fixed.map(s => line(s.name, parts[s.name])).join('') + line('Осталось', left) +
       (others.length ? `<div class="hint" style="margin-top:6px">Ещё не вписали: ${esc(others.join(', '))}</div>` : '') +
-      '<label>Моя сумма</label>' + numInput('data-w', S.fill.amount, '0') + '</div>' +
+      '<label>Моя часть</label>' + numInput('data-w', S.fill.amount, '0') + '</div>' +
       '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="fillSave">Сохранить</button>';
   }
 
@@ -609,7 +609,7 @@
   const plural = (n, one, few, many) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
   const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5); // дней от a до b (ISO)
 
-  // Первый экран поездки: под названием — день поездки, плитки разделов, что ждёт меня в разделах (вписать свою сумму,
+  // Первый экран поездки: под названием — день поездки, плитки разделов, что ждёт меня в разделах (указать свою часть,
   // подтвердить возврат) и план на сегодня. Событие из него открывается здесь же (planHtml), без меню снизу
   function overHtml() {
     if (S.ev || (S.card && evOf(S.card))) return planHtml();
@@ -630,7 +630,7 @@
 
   /* ---------- действия и запуск ---------- */
 
-  // Что закроет «назад»: форма поездки, «Моя сумма», события, карточка события, открытая запись или возврат; иначе — раздел (ACT.back)
+  // Что закроет «назад»: форма поездки, «Моя часть», события, карточка события, открытая запись или возврат; иначе — раздел (ACT.back)
   // событие открывают и из «Сегодня» обзора: там же его карточка и форма, «назад» — снова обзор
   const planLike = () => !S.tab || S.tab === 'plan';
   const sub = () => (S.tf ? 'tf' : S.fill ? 'fill' : planLike() && S.ev ? 'ev' : planLike() && S.card && evOf(S.card) ? 'card'

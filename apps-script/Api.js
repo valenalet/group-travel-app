@@ -38,9 +38,9 @@ const API = {
     const list = parseShares_(old.shares) || [], mine = list.find(s => norm_(s.name) === norm_(me));
     // и не едущий: его нет в расчётах, даже если «Не едет» поставили руками, когда имя уже было в строке
     if (!mine || !going_(readRows_('people', 'name')).some(p => p.name === me)) throw new Error('Тебя нет в этом расходе');
-    if (!mine.wait) throw new Error('Твоя сумма уже вписана');
+    if (!mine.wait) throw new Error('Твоя часть уже указана');
     const v = Number(req.amount), parts = splitExpense_(total, list, cur).parts || {};
-    if (!(v > 0) || round_(v, decimals_(cur)) !== v) bad_('Моя сумма');
+    if (!(v > 0) || round_(v, decimals_(cur)) !== v) bad_('Моя часть');
     const left = round_(list.filter(s => s.amount == null && s.pct == null).reduce((a, s) => a + (parts[s.name] || 0), 0), decimals_(cur));
     if (v > left) throw new Error('Больше остатка: осталось ' + fmt_(left) + ' ' + cur);
     const next = normWait_(list.map(s => (s === mine ? { name: s.name, amount: v } : s)), total, cur), split = splitExpense_(total, next, cur);

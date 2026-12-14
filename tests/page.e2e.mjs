@@ -111,12 +111,12 @@ assert.match(await page.locator('.head .hint').innerText(), YEARS);
 assert.equal(await page.locator('.head [data-act=editTrip]').count(), 0, 'поездку правят со стартового экрана, не из шапки');
 // что ждёт Аню в разделах: вписать сумму «Рыбного ресторана», подтвердить возврат Дины — сразу под плитками
 assert.equal(await page.locator('.head + .days').innerText(), 'День 4 из 14, до конца 10 дней', 'сразу под названием, над плитками');
-assert.deepEqual(flat(await page.locator('main > .card').allInnerTexts()), ['Впиши свою сумму Рыбный ресторан платил: Борис 2 400 000 VND',
+assert.deepEqual(flat(await page.locator('main > .card').allInnerTexts()), ['Укажи свою часть Рыбный ресторан платил: Борис 2 400 000 VND',
   'Подтверди, что получил Дина отдал 320 000 VND Получил', '9:00 Завтрак Отель 🗺️ 14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис 🗺️']);
 assert.doesNotMatch(await main(), /Потрачено|Мой баланс/, 'итоги в обзоре ничего не дают сделать');
-// «Моя сумма» из обзора: «назад» — снова обзор
+// «Моя часть» из обзора: «назад» — снова обзор
 await page.click('main > .card [data-act=fill]');
-assert.equal(await page.locator('h2').innerText(), 'Моя сумма');
+assert.equal(await page.locator('h2').innerText(), 'Моя часть');
 await page.click('[data-act=back]');
 await page.locator('.tiles').waitFor();
 assert.match(await page.locator('h3.day').first().innerText(), /^Сегодня, \d\d\.\d\d$/, 'план на сегодня');
@@ -155,17 +155,17 @@ await back();
 assert.equal(await page.locator('nav').isHidden(), true);
 await enter(1);
 
-/* ---------- «Впиши свою сумму»: в «Рыбном ресторане» ждут сумм от Ани и Глеба ---------- */
+/* ---------- «Укажи свою часть»: в «Рыбном ресторане» ждут сумм от Ани и Глеба ---------- */
 
-const banner = () => page.locator('.card', { hasText: 'Впиши свою сумму' });
+const banner = () => page.locator('.card', { hasText: 'Укажи свою часть' });
 assert.equal(await banner().count(), 1, 'карточка — в обзоре');
 await tab('plan');
 assert.equal(await banner().count(), 0, 'над планом её нет');
 await tab('expense');
-assert.equal(flat([await banner().innerText()])[0], 'Впиши свою сумму Рыбный ресторан платил: Борис 2 400 000 VND');
+assert.equal(flat([await banner().innerText()])[0], 'Укажи свою часть Рыбный ресторан платил: Борис 2 400 000 VND');
 await banner().locator('[data-act=fill]').click();
-assert.equal(await page.locator('h2').innerText(), 'Моя сумма');
-assert.match(flat([await main()])[0], /Рыбный ресторан \d\d\.\d\d · платил: Борис Всего 2 400 000 VND Борис 900 000 VND Дина 500 000 VND Осталось 1 000 000 VND Ещё не вписали: Глеб Моя сумма/);
+assert.equal(await page.locator('h2').innerText(), 'Моя часть');
+assert.match(flat([await main()])[0], /Рыбный ресторан \d\d\.\d\d · платил: Борис Всего 2 400 000 VND Борис 900 000 VND Дина 500 000 VND Осталось 1 000 000 VND Ещё не вписали: Глеб Моя часть/);
 // «назад» закрывает форму, а не поездку
 await page.click('[data-act=back]');
 assert.equal(await banner().count(), 1);
@@ -762,7 +762,7 @@ await page.click('[data-act=fill]');
 assert.match(await main(), /Ещё не вписали: Аня/);
 if (OUT) await shot('19-dark-fill');
 await tab('history');
-assert.match(await page.locator('[data-act=open]', { hasText: 'Рыбный ресторан' }).innerText(), /ждём: Аня, Глеб .*\nКаждый впишет, сколько заказал\n/, 'форма «Моя сумма» закрылась');
+assert.match(await page.locator('[data-act=open]', { hasText: 'Рыбный ресторан' }).innerText(), /ждём: Аня, Глеб .*\nКаждый впишет, сколько заказал\n/, 'форма «Моя часть» закрылась');
 if (OUT) { await shot('20-dark-history'); await page.emulateMedia({ colorScheme: 'light' }); }
 
 // t.me/<бот>?startapp=2-balance — вторая поездка, сразу баланс
@@ -857,7 +857,7 @@ await p2.click('#save');
 await toast(/Расход #42 записан/, p2);
 assert.equal(posts(), 2);
 reply = { ok: true, result: LOAD };
-// «Моя сумма» — отдельное действие fillShare: только ID расхода и сумма, остальные поля расхода не уходят
+// «Моя часть» — отдельное действие fillShare: только ID расхода и сумма, остальные поля расхода не уходят
 seen.length = 0;
 await p2.click('[data-act=fill]');
 await p2.fill('input[data-w]', '400000');
