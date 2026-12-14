@@ -295,7 +295,7 @@
   function refresh() {
     const calc = document.getElementById('calc'), save = document.getElementById('save');
     if (!save) return;
-    const c = S.tf ? tripCheck() : S.fill ? fillCheck() : S.tab === 'plan' && S.ev ? evCheck() : check();
+    const c = S.tf ? tripCheck() : S.fill ? fillCheck() : planLike() && S.ev ? evCheck() : check();
     save.disabled = S.busy || S.stale || !c.data;
     calc.className = 'calc' + (c.error ? ' err' : ' hint');
     calc.innerHTML = c.error ? esc(c.error) : c.parts ? owesHtml(c) : '';
@@ -609,18 +609,21 @@
   const plural = (n, one, few, many) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
   const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5); // дней от a до b (ISO)
 
-  // Первый экран поездки: плитки разделов, что ждёт меня в разделах (вписать свою сумму, подтвердить возврат), дни поездки и план на сегодня
+  // Первый экран поездки: под названием — день поездки, плитки разделов, что ждёт меня в разделах (вписать свою сумму,
+  // подтвердить возврат) и план на сегодня. Событие из него открывается здесь же (planHtml), без меню снизу
   function overHtml() {
+    if (S.ev || (S.card && evOf(S.card))) return planHtml();
     const d = S.d, t = d.trip, iso = s => /^\d{4}-\d\d-\d\d$/.test(s || '');
     const tile = (v, icon, name) => `<button class="tile" data-act="tab" data-v="${v}"><span>${icon}</span>${name}</button>`;
-    let h = '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход') + tile('balance', '⚖️', 'Баланс') +
-      tile('history', '🧾', 'История') + '</div>' + waitHtml() + confirmHtml();
+    let h = '';
     if (iso(t.start) && iso(t.end)) {
       const all = gap(t.start, t.end) + 1, k = gap(t.start, d.today) + 1, days = n => plural(n, 'день', 'дня', 'дней');
-      h += '<div class="card"><b>' + (k === 0 ? 'Поездка завтра' : k < 0 ? 'До поездки ' + days(1 - k) : k > all ? 'Поездка закончилась'
-        : `День ${k} из ${all}` + (k === all ? ' — последний' : ', до конца ' + days(all - k))) + '</b>' +
+      h += '<div class="days">' + (k === 0 ? 'Поездка завтра' : k < 0 ? 'До поездки ' + days(1 - k) : k > all ? 'Поездка закончилась'
+        : `День ${k} из ${all}` + (k === all ? ' — последний' : ', до конца ' + days(all - k))) +
         `<div class="bar"><i style="width:${Math.round(100 * Math.min(Math.max(k / all, 0), 1))}%"></i></div></div>`;
     }
+    h += '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход') + tile('balance', '⚖️', 'Баланс') +
+      tile('history', '🧾', 'История') + '</div>' + waitHtml() + confirmHtml();
     const today = planRows().filter(p => p.date === d.today);
     return h + (today.length ? daysHtml(today) : '');
   }
@@ -628,11 +631,14 @@
   /* ---------- действия и запуск ---------- */
 
   // Что закроет «назад»: форма поездки, «Моя сумма», события, карточка события, открытая запись или возврат; иначе — раздел (ACT.back)
-  const sub = () => (S.tf ? 'tf' : S.fill ? 'fill' : S.tab === 'plan' && S.ev ? 'ev' : S.tab === 'plan' && S.card && evOf(S.card) ? 'card'
+  // событие открывают и из «Сегодня» обзора: там же его карточка и форма, «назад» — снова обзор
+  const planLike = () => !S.tab || S.tab === 'plan';
+  const sub = () => (S.tf ? 'tf' : S.fill ? 'fill' : planLike() && S.ev ? 'ev' : planLike() && S.card && evOf(S.card) ? 'card'
     : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : '');
 
   const ACT = {
-    tab: t => { Object.assign(S, { tab: t, ren: null, preview: false, fill: null, card: null, pair: '' }); render(); scrollTo(0, 0); },
+    // в обзор — без формы события, оставленной открытой в «Плане»
+    tab: t => { Object.assign(S, { tab: t, ren: null, preview: false, fill: null, card: null, pair: '' }, t ? {} : { ev: null }); render(); scrollTo(0, 0); },
     trip: id => { S.tab = ''; enter(id).catch(e => { toast(e.message || String(e), true); goHome().catch(fail); }); },
     home: () => goHome().catch(fail),
     back: () => (sub() ? ACT.close() : S.tab ? ACT.tab('') : ACT.home()), // из раздела — в обзор, из обзора — на стартовый экран
@@ -697,7 +703,7 @@
     }),
     // план
     newEv: () => { S.ev = { id: 0, date: S.d.today, time: '', what: '', where: '', link: '', tag: {}, poll: false, polled: false, note: '' }; render(); scrollTo(0, 0); },
-    ev: id => { Object.assign(S, { tab: 'plan', card: id }); render(); scrollTo(0, 0); }, // и из «Сегодня» обзора
+    ev: id => { S.card = id; render(); scrollTo(0, 0); },
     editEv: () => {
       const p = evOf(S.card);
       S.ev = { id: p.id, date: p.date, time: hm(p.time), what: String(p.what), where: String(p.where), link: String(p.link),
