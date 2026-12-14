@@ -108,9 +108,9 @@
   textarea { display: block; width: 100%; min-height: 88px; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--field); color: var(--text); font-family: inherit; font-size: 17px; line-height: 22px; resize: vertical; }
   /* карточка события: текст людей как вписан — с переносами строк, длинная ссылка не вылезает за карточку */
   .val { white-space: pre-line; overflow-wrap: anywhere; }
-  /* строка плана: время на одной линии с первой строкой названия; 🗺️ посередине — палец попадает в 44px, а строку она не раздвигает */
-  .item[data-act=ev] { align-items: baseline; padding: 12px 0; }
-  .map { flex: none; align-self: center; display: grid; place-items: center; width: 44px; height: 44px; margin: -12px -8px -12px 0; font-size: 20px; text-decoration: none; }
+  /* строка плана: время, название и 🗺️ — посередине высоты (.item); 🗺️ — палец попадает в 44px, а строку она не раздвигает */
+  .item[data-act=ev] { padding: 12px 0; }
+  .map { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -12px -8px -12px 0; font-size: 20px; text-decoration: none; }
   /* шапка поездки: ‹ (в браузере; в Telegram — его кнопка «назад»), название и даты */
   .back { flex: none; width: 32px; height: 40px; margin-left: -6px; color: var(--btn); font-size: 34px; line-height: 34px; }
   .title { display: block; font-size: 17px; line-height: 22px; }
@@ -169,7 +169,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="../apps-script/Logic.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

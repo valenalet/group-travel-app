@@ -275,7 +275,7 @@
       // двое и больше: поровну или у каждого своя сумма; пустое поле — остаток
       if (pay.length > 1) {
         h += '<div class="chips wide mode">' + chip('payParts', '', 'Поровну', !f.payParts) + chip('payParts', '1', 'Суммы', f.payParts) + '</div>';
-        if (f.payParts) h += pay.map(n => `<div class="row share"><span class="grow">${esc(n)}</span>` + numInput(`data-p="${esc(n)}"`, f.paid[n] || '', 'остаток') + '</div>').join('');
+        if (f.payParts) h += pay.map(n => `<div class="row share"><span class="grow">${esc(n)}</span>` + numInput(`data-p="${esc(n)}"`, f.paid[n] || '', '') + '</div>').join('');
       }
       h += '<label>Кто участвовал</label>' + people('on', n => !f.off[n], '', 'onAll') +
         '<div class="chips wide mode">' + chip('parts', '', 'Поровну', !f.parts) + chip('parts', '1', 'Суммой', f.parts) + '</div>';
