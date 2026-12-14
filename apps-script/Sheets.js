@@ -9,10 +9,13 @@ const SHEETS = {
   returns: { name: 'Возвраты', cols: { id: 'ID', date: 'Дата', from: 'Кто', to: 'Кому', amount: 'Сумма', cur: 'Валюта', rate: 'Курс',
     status: 'Статус', by: 'Записал', editedBy: 'Изменил', edited: 'Изменено' } },
   rates: { name: 'Курсы', cols: { cur: 'Валюта', cbr: 'ЦБ', own: 'Свой', updated: 'Обновлено' } },
-  plan: { name: 'План', cols: { date: 'Дата', time: 'Время', what: 'Что', where: 'Где', link: 'Ссылка', tag: 'Кого тегнуть' } },
+  // Строки без ID (вписанные руками) получают его при load. Статус: пусто или «Активно», «Отменено». Идут / Не идут — имена через «, »
+  // из опроса в чате; Опрос — ID опроса Telegram (уже отправлен — второй раз не шлём)
+  plan: { name: 'План', cols: { id: 'ID', date: 'Дата', time: 'Время', what: 'Что', where: 'Где', link: 'Ссылка', tag: 'Кого тегнуть',
+    going: 'Идут', notGoing: 'Не идут', poll: 'Опрос', status: 'Статус', by: 'Записал', editedBy: 'Изменил', edited: 'Изменено' } },
   info: { name: 'Инфо', cols: {} }, // без схемы: ассистенту уходит вся вкладка текстом
 };
-// Вкладка главной таблицы; сервер её только читает
+// Вкладка главной таблицы: читает trips_, пишет saveTripRow_
 const TRIPS = { name: 'Поездки', cols: { id: 'ID', name: 'Название', sheet: 'Таблица', chat: 'Чат', start: 'Начало', end: 'Конец',
   tz: 'Часовой пояс', curs: 'Валюты', morning: 'Утренний план', done: 'Завершена' } };
 // Даты приходят числом дней с 30.12.1899 (isoOf_): так пояс таблицы и скрипта не важен
@@ -131,8 +134,9 @@ function flushWrites_() {
   if (!pending_.length) return;
   const writes = pending_.splice(0);
   const range = w => "'" + SHEETS[w.key].name + "'!R" + w.row + 'C' + (w.col + 1) + ':R' + w.row + 'C' + (w.col + w.values.length);
-  // Текст с = + - @ впереди стал бы формулой, а с ' — потерял бы её: ' впереди делает его текстом и в ячейку не попадает
-  const cells = w => w.values.map(v => (typeof v === 'string' && /^[=+\-@']/.test(v) ? "'" + v : v));
+  // Текст с = + - @ впереди стал бы формулой, а с ' — потерял бы её; 16 цифр и больше (ID опроса) — числом с потерей цифр.
+  // ' впереди делает его текстом и в ячейку не попадает
+  const cells = w => w.values.map(v => (typeof v === 'string' && /^([=+\-@']|\d{16})/.test(v) ? "'" + v : v));
   const data = writes.filter(w => !w.append).map(w => ({ range: range(w), values: [cells(w)] }));
   if (data.length) Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'USER_ENTERED', data }, sheetId_);
   Object.keys(SHEETS).forEach(key => {

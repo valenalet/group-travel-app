@@ -1,7 +1,7 @@
 // Тестовый режим: страница без ?api= гоняет настоящий apps-script/*.js на подделках из tests/fakes.js (его app.js грузит раньше).
 // Таблицы живут в памяти вкладки браузера и пропадают при перезагрузке.
 // ?as=<id> — глазами участника с этим Telegram ID: 1–5 (по умолчанию 1, Аня), другой — чужой, у него нет поездок.
-// ?empty — поездки и участники без расходов, возвратов и плана
+// ?empty — поездки и участники без расходов, возвратов и плана. Без ?tgWebAppStartParam= — стартовый экран
 (function () {
   'use strict';
   const FILES = ['Logic', 'Sheets', 'Trips', 'Rates', 'Api', 'Bot', 'Tick', 'Telegram', 'Main']; // все файлы apps-script/: в браузере папку не прочитать
@@ -21,49 +21,64 @@
     const run = (req, who) => load().apiRun_(Object.assign({ v: version }, req), who || WHO); // v страницы, если есть, перекроет
 
     // Как заводит владелец: «Настроить», строки в «Поездках», ещё раз «Настроить» — вкладки поездок, затем «Участники».
-    // Первая поездка идёт сейчас и лежит в главной таблице, вторая — через месяц, своей таблицей
+    // Первая поездка идёт сейчас и лежит в главной таблице, вторая — через месяц, своей таблицей и без чата (видна «Привязать чат»),
+    // третья завершена: её поездки на стартовом экране нет, а люди — в компании
     const today = fake.globals.Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
     const at = n => new Date(shiftIso_(today, n) + 'T00:00'); // дата, как её вписали бы в таблицу
     load().setup();
+    fake.props.BOT_USERNAME = 'example_trip_bot'; // setup пишет его из getMe, а токена в тестовом режиме нет
     fake.book('trip-2');
-    const trip = (id, name, sheet, chat, from, to) => fake.addRow('main', 'Поездки', { ID: id, Название: name, Таблица: sheet, Чат: chat,
-      Начало: at(from), Конец: at(to), 'Часовой пояс': TZ, Валюты: 'VND, USD, RUB', 'Утренний план': '8:00' });
+    fake.book('trip-3');
+    const trip = (id, name, sheet, chat, from, to, done) => fake.addRow('main', 'Поездки', { ID: id, Название: name, Таблица: sheet, Чат: chat,
+      Начало: at(from), Конец: at(to), 'Часовой пояс': TZ, Валюты: 'VND, USD, RUB', 'Утренний план': '8:00', Завершена: done || '' });
     trip(1, 'Тестовая поездка', 'main', -101, -3, 10);
-    trip(2, 'Вторая поездка', 'trip-2', -102, 30, 40);
+    trip(2, 'Вторая поездка', 'trip-2', '', 30, 40);
+    trip(3, 'Прошлая поездка', 'trip-3', -103, -60, -50, 'да');
     load().setup();
+    load().setupTrip_('trip-3'); // setup завершённую не открывает
     const person = (sheet, name, id, nick) => fake.addRow(sheet, 'Участники', { Имя: name, 'Telegram ID': id, Ник: nick || '' });
     person('main', 'Аня', 1); person('main', 'Борис', 2, 'boris'); person('main', 'Вера', 3); person('main', 'Глеб', 4); person('main', 'Дина', '', '@dina');
     person('trip-2', 'Аня', 1); person('trip-2', 'Борис', 2, 'boris'); person('trip-2', 'Глеб', 4);
-    if (!q.has('empty')) demo(fake, run, at, today);
+    person('trip-3', 'Аня', 1); person('trip-3', 'Борис', 2, 'boris'); person('trip-3', 'Ева', '', 'eva_trip');
+    if (!q.has('empty')) demo(fake, run, load, at, today);
     return { fake, run };
   })();
 
-  // Расходы трёх видов деления в трёх валютах, правка, возврат, отменённая запись, строка, испорченная руками, и план
-  function demo(fake, run, at, today) {
-    const save = (who, kind, data, trip, id) => run({ action: 'save', trip: trip || '1', kind, id, data: Object.assign({ date: today }, data) }, as(who)).id;
-    const day = n => shiftIso_(today, n), all = ['Аня', 'Борис', 'Вера', 'Глеб', 'Дина'].map(name => ({ name }));
-    const dinner = { date: day(-2), what: 'Ужин в порту', amount: 1500000, cur: 'VND', payer: 'Аня', shares: all };
-    save(1, 'expense', dinner);
-    save(2, 'expense', { date: day(-2), what: 'Отель, две ночи', amount: 240, cur: 'USD', payer: 'Борис', shares: all.slice(0, 4) });
-    save(3, 'expense', { date: day(-1), what: 'Экскурсия', amount: 9000, cur: 'RUB', payer: 'Вера',
-      shares: [{ name: 'Аня', amount: 2000 }, { name: 'Борис' }, { name: 'Вера' }, { name: 'Глеб', pct: 25 }] });
-    save(3, 'expense', Object.assign({}, dinner, { amount: 1600000 }), '1', 1); // Вера поправила сумму в чужой записи
-    const coffee = save(4, 'expense', { what: 'Кофе', amount: 120000, cur: 'VND', payer: 'Глеб', shares: [{ name: 'Глеб' }, { name: 'Вера' }] });
-    run({ action: 'cancel', trip: '1', kind: 'expense', id: coffee }, as(3));
-    save(4, 'return', { date: day(-1), from: 'Глеб', to: 'Аня', amount: 20, cur: 'USD' });
-    // кто-то поправил «Доли» руками и ошибся в имени: строку не считают, она в «Не посчитано»
-    const sim = save(1, 'expense', { what: 'Сим-карты', amount: 200000, cur: 'VND', payer: 'Аня', shares: [{ name: 'Аня' }, { name: 'Борис' }] });
-    const rows = fake.tab('main', 'Расходы'), col = h => rows[0].indexOf(h);
-    rows.find(r => r[col('ID')] === sim)[col('Доли')] = 'Аня; Петя';
-    save(1, 'expense', { what: 'Билеты на поезд', amount: 90, cur: 'USD', payer: 'Аня', shares: [{ name: 'Аня' }, { name: 'Борис' }, { name: 'Глеб' }] }, '2');
-
+  // Расходы трёх видов деления в трёх валютах, два плательщика разными суммами, правка, возврат, отменённая запись,
+  // строка, испорченная руками; план, вписанный руками, и событие с опросом и голосами
+  function demo(fake, run, load, at, today) {
+    // события руками, без ID: ID им даст первый же load
     const plan = (sheet, n, time, what, where, link, tag) => fake.addRow(sheet, 'План', { Дата: at(n), Время: time, Что: what, Где: where || '', Ссылка: link || '', 'Кого тегнуть': tag || '' });
-    plan('main', -1, '10:00', 'Прогулка по старому городу'); // вчера — в приложении не видно
+    plan('main', -1, '10:00', 'Прогулка по старому городу'); // вчера — среди прошедших дней
     plan('main', 0, 0.375, 'Завтрак', 'Отель'); // время долей суток, как его отдаёт таблица
     plan('main', 0, '14:00', 'Выезд на пляж', 'Холл отеля', 'https://example.com/beach', 'Аня, Борис');
     plan('main', 1, '10:30', 'Экскурсия на острова', 'Пристань', 'https://example.com/islands', 'Все');
     plan('main', 3, '19:00', 'Прощальный ужин', 'Ресторан на набережной');
     plan('trip-2', 30, '07:00', 'Вылет', 'Аэропорт');
+
+    const save = (who, kind, data, trip, id) => run({ action: 'save', trip: trip || '1', kind, id, data: Object.assign({ date: today }, data) }, as(who)).id;
+    const day = n => shiftIso_(today, n), all = ['Аня', 'Борис', 'Вера', 'Глеб', 'Дина'].map(name => ({ name })), by = name => [{ name }];
+    const dinner = { date: day(-2), what: 'Ужин в порту', amount: 1500000, cur: 'VND', payers: by('Аня'), shares: all };
+    save(1, 'expense', dinner);
+    save(2, 'expense', { date: day(-2), what: 'Отель, две ночи', amount: 240, cur: 'USD', payers: by('Борис'), shares: all.slice(0, 4) });
+    save(3, 'expense', { date: day(-1), what: 'Экскурсия', amount: 9000, cur: 'RUB', payers: by('Вера'),
+      shares: [{ name: 'Аня', amount: 2000 }, { name: 'Борис' }, { name: 'Вера' }, { name: 'Глеб', pct: 25 }] });
+    save(3, 'expense', Object.assign({}, dinner, { amount: 1600000 }), '1', 1); // Вера поправила сумму в чужой записи
+    const coffee = save(4, 'expense', { what: 'Кофе', amount: 120000, cur: 'VND', payers: by('Глеб'), shares: [{ name: 'Глеб' }, { name: 'Вера' }] });
+    run({ action: 'cancel', trip: '1', kind: 'expense', id: coffee }, as(3));
+    save(4, 'return', { date: day(-1), from: 'Глеб', to: 'Аня', amount: 20, cur: 'USD' });
+    // кто-то поправил «Доли» руками и ошибся в имени: строку не считают, она в «Не посчитано»
+    const sim = save(1, 'expense', { what: 'Сим-карты', amount: 200000, cur: 'VND', payers: by('Аня'), shares: [{ name: 'Аня' }, { name: 'Борис' }] });
+    const rows = fake.tab('main', 'Расходы'), col = h => rows[0].indexOf(h);
+    rows.find(r => r[col('ID')] === sim)[col('Доли')] = 'Аня; Петя';
+    save(2, 'expense', { date: day(-1), what: 'Аренда байков', amount: 1000000, cur: 'VND', payers: [{ name: 'Борис', amount: 600000 }, { name: 'Вера' }],
+      shares: [{ name: 'Борис' }, { name: 'Вера' }, { name: 'Глеб' }, { name: 'Дина' }] });
+    save(1, 'expense', { what: 'Билеты на поезд', amount: 90, cur: 'USD', payers: by('Аня'), shares: [{ name: 'Аня' }, { name: 'Борис' }, { name: 'Глеб' }] }, '2');
+
+    // опрос уходит в чат подделки; голоса приходят, как от Telegram (poll_answer)
+    const karaoke = run({ action: 'savePlan', trip: '1', data: { date: day(2), time: '20:00', what: 'Караоке', where: 'Бар у моря', poll: true } }, as(1)).id;
+    const poll = Object.keys(fake.props).find(k => fake.props[k] === '1:' + karaoke).slice(5);
+    [[2, 0], [3, 0], [4, 1]].forEach(([who, vote], i) => load().onUpdate_({ update_id: i + 1, poll_answer: { poll_id: poll, user: as(who), option_ids: [vote] } }));
   }
 
   // Страница шлёт тот же запрос, что серверу, только без подписи: apiRun_ идёт мимо checkInit_. Ответ — как у apiPost_

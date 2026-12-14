@@ -33,9 +33,11 @@ function world(trip2 = {}) {
   run(fake).setupTrip_('trip-3'); // завершённую setup не трогает, а «План» ей для проверки нужен
   const plan = (sheet, d, time, what, more) => fake.addRow(sheet, 'План', Object.assign({ Дата: date(d), Время: time, Что: what }, more));
   plan('main', 11, '10:00', 'Сборы');
-  plan('main', 13, 14 / 24, 'Выезд в аэропорт', { 'Кого тегнуть': 'Аня, @Boris, Дина' });
+  // Идут: Борис и Аня уже в «Кого тегнуть» — упомянуты один раз, Вера добавилась
+  plan('main', 13, 14 / 24, 'Выезд в аэропорт', { 'Кого тегнуть': 'Аня, @Boris, Дина', Идут: 'Борис, Вера, аня' });
   plan('main', 13, '', 'Купить сим-карту');
-  plan('main', 13, 9 / 24, 'Завтрак', { Где: 'Отель' });
+  plan('main', 13, 9 / 24, 'Завтрак', { Где: 'Отель', Идут: 'Вера', 'Не идут': 'Борис' });
+  plan('main', 13, '11:00', 'Экскурсия', { Статус: 'отменено', 'Кого тегнуть': 'Аня' }); // отменённое — ни в плане, ни в напоминаниях
   plan('main', 13, '12:35', 'Обед', { Где: 'Кафе <Сайгон>', Ссылка: 'https://example.com/cafe?a=1&b=2' });
   plan('main', 13, 0, 'Ночной поезд');
   plan('main', 14, '10:00', 'Музей');
@@ -77,7 +79,7 @@ const sends = runs => runs.flatMap(r => r.msgs.map(x => Object.assign({ d: r.d, 
   runs.push(...day(fake, '2026-12-14', m => {
     if (m !== 570) return;
     const rows = fake.tab('main', 'План');
-    rows.find(r => r[2] === 'Музей')[rows[0].indexOf('Время')] = '10:20';
+    rows.find(r => r[rows[0].indexOf('Что')] === 'Музей')[rows[0].indexOf('Время')] = '10:20';
   }));
   const after = runs.length;
   runs.push(...day(fake, '2026-12-15'));
@@ -95,17 +97,17 @@ const sends = runs => runs.flatMap(r => r.msgs.map(x => Object.assign({ d: r.d, 
   const reminders = all.filter(x => x.text.startsWith('Напоминание'));
   assert.deepEqual(reminders.map(x => [x.d, x.m, x.parse_mode, x.text]), [
     ['2026-12-13', 0, 'HTML', 'Напоминание: 0:00 — Ночной поезд'],
-    ['2026-12-13', 540, 'HTML', 'Напоминание: 9:00 — Завтрак, Отель'],
+    ['2026-12-13', 540, 'HTML', 'Напоминание: 9:00 — Завтрак, Отель\n<a href="tg://user?id=3">Вера</a>'],
     ['2026-12-13', 755, 'HTML', 'Напоминание: 12:35 — Обед, Кафе &lt;Сайгон&gt;, https://example.com/cafe?a=1&amp;b=2'],
-    ['2026-12-13', 840, 'HTML', 'Напоминание: 14:00 — Выезд в аэропорт\n<a href="tg://user?id=1">Аня</a>, @boris, Дина'],
+    ['2026-12-13', 840, 'HTML', 'Напоминание: 14:00 — Выезд в аэропорт\n<a href="tg://user?id=1">Аня</a>, @boris, Дина, <a href="tg://user?id=3">Вера</a>'],
     ['2026-12-14', 620, 'HTML', 'Напоминание: 10:20 — Музей'],
   ]);
   assert.equal(all.length, morning.length + reminders.length, 'других сообщений нет');
 
-  // Чтения: идущая поездка — только «План», «Участники» — только ради упоминаний; остальные поездки не читаются
+  // Чтения: идущая поездка — только «План», «Участники» — только ради упоминаний (9:00 — только «Идут»); остальные поездки не читаются
   for (const r of runs) {
     const want = ['no-access План'].concat(r.d >= '2026-12-12' && r.d <= '2026-12-14' ? ['main План'] : [],
-      r.d === '2026-12-13' && Math.floor(r.m) === 840 ? ['main Участники'] : []);
+      r.d === '2026-12-13' && [540, 840].includes(Math.floor(r.m)) ? ['main Участники'] : []);
     assert.deepEqual(r.reads.filter(x => x !== 'main Поездки'), want, r.d + ' ' + r.m);
   }
   // Поездка без таблицы падает в каждом запуске и не мешает второй
@@ -120,8 +122,8 @@ const sends = runs => runs.flatMap(r => r.msgs.map(x => Object.assign({ d: r.d, 
   // Первый запуск в 14:03: прошедшие с утра события не шлются пачкой, 14:00 — шлётся
   run(fake).tick_(hcm('2026-12-13', 14, 3, 10));
   assert.deepEqual(fake.sent.map(x => [x.parse_mode, x.text]), [
-    ['HTML', 'Напоминание: 14:00 — Выезд в аэропорт\n<a href="tg://user?id=1">Аня</a>, @boris, Дина'],
-    [undefined, 'Напоминание: 14:00 — Выезд в аэропорт\nАня, Борис, Дина'],
+    ['HTML', 'Напоминание: 14:00 — Выезд в аэропорт\n<a href="tg://user?id=1">Аня</a>, @boris, Дина, <a href="tg://user?id=3">Вера</a>'],
+    [undefined, 'Напоминание: 14:00 — Выезд в аэропорт\nАня, Борис, Дина, Вера'],
   ]);
   run(fake).tick_(hcm('2026-12-13', 14, 8, 10));
   assert.equal(fake.sent.length, 2, 'повтора нет');

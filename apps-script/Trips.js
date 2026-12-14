@@ -72,23 +72,31 @@ function register_(user) {
   return name;
 }
 
+// Имя участника: до 30 знаков, без «: ; ,» (они делят «Доли»), не занятое в people без учёта регистра → имя без пробелов по краям
+function freeName_(name, people) {
+  name = String(name == null ? '' : name).trim();
+  if (!name || name.length > 30 || /[:;,]/.test(name)) throw new Error('Имя — до 30 знаков, без «:», «;» и «,»');
+  const same = people.find(p => norm_(p.name) === norm_(name));
+  if (same) throw new Error('Имя «' + same.name + '» уже занято');
+  return name;
+}
+
 // Новое имя во всех записях текущей поездки, как переименование категории в Финансах. Имена сравниваются без учёта регистра,
 // как в balances_: «аня», поправленная руками, тоже переименуется. Только под очередью → новое имя
 function rename_(old, name) {
-  name = String(name == null ? '' : name).trim();
-  if (!name || name.length > 30 || /[:;,]/.test(name)) throw new Error('Имя — до 30 знаков, без «:», «;» и «,»');
   const people = readRows_('people', 'name'), me = people.find(p => norm_(p.name) === norm_(old));
   if (!me) throw new Error('«' + old + '» нет в «Участниках»');
-  const same = people.find(p => p !== me && norm_(p.name) === norm_(name));
-  if (same) throw new Error('Имя «' + same.name + '» уже занято');
+  name = freeName_(name, people.filter(p => p !== me));
   const is = v => norm_(v) === norm_(old);
-  // Доли переписываем по кусочкам: остальной текст, в том числе поправленный руками, — как был
-  const shares = v => String(v).split(';').map(s => { const n = s.split(':')[0]; return is(n) ? s.replace(n.trim(), () => name) : s; }).join(';');
+  // Списки имён переписываем по кусочкам: остальной текст, в том числе поправленный руками, — как был
+  const list = sep => v => String(v).split(sep).map(s => { const n = s.split(':')[0]; return is(n) ? s.replace(n.trim(), () => name) : s; }).join(sep);
+  const how = { payer: list(';'), shares: list(';'), tag: list(','), going: list(','), notGoing: list(',') };
   writeRow_('people', { row: me.row, name });
-  [['expenses', ['payer', 'by', 'editedBy', 'shares']], ['returns', ['from', 'to', 'by', 'editedBy']]].forEach(([key, fields]) =>
-    readRows_(key, 'id').forEach(r => {
+  [['expenses', 'id', ['payer', 'shares', 'by', 'editedBy']], ['returns', 'id', ['from', 'to', 'by', 'editedBy']],
+    ['plan', 'what', ['tag', 'going', 'notGoing', 'by', 'editedBy']]].forEach(([key, required, fields]) =>
+    readRows_(key, required).forEach(r => {
       const o = { row: r.row };
-      fields.forEach(f => { const v = f === 'shares' ? shares(r[f]) : is(r[f]) ? name : r[f]; if (String(v) !== String(r[f])) o[f] = v; });
+      fields.forEach(f => { const v = how[f] ? how[f](r[f]) : is(r[f]) ? name : r[f]; if (String(v) !== String(r[f])) o[f] = v; });
       if (Object.keys(o).length > 1) writeRow_(key, o);
     }));
   return name;
@@ -110,4 +118,47 @@ function myTrips_(user) {
     if (t.done) return false;
     try { return allowed_(t, user); } catch (err) { console.error('Поездка ' + t.id + ': ' + err.message); return false; }
   }).sort((a, b) => gap(a) - gap(b));
+}
+
+// Компания человека для стартового экрана и новой поездки: люди всех его поездок, в том числе завершённых, кроме него самого.
+// Один человек — одинаковый Telegram ID, если ID нет — одинаковый ник, иначе одинаковое имя. key — его строка (поездка:строка):
+// Telegram ID странице не уходит. trips — незавершённые (myTrips_) с «Участниками» в people. Таблица, которую не открыть, не мешает остальным.
+// canCreate — создавать поездки (таблицы на Диске владельца) может участник любой поездки; пока поездок нет — любой
+function companyOf_(user) {
+  const read = t => {
+    try { t.people = readTab_(t.sheet, SHEETS.people, 'name'); return true; } catch (err) { console.error('Поездка ' + t.id + ': ' + err.message); return false; }
+  };
+  const trips = myTrips_(user).filter(read);
+  const past = trips_().filter(t => { try { return t.done && allowed_(t, user) && read(t); } catch (err) { return false; } });
+  const all = [];
+  trips.concat(past).forEach(t => t.people.forEach(p => {
+    if (person_([p], user)) return;
+    const same = all.find(x => x.id !== '' && p.id !== '' ? String(x.id) === String(p.id)
+      : x.nick && p.nick ? cleanNick_(x.nick) === cleanNick_(p.nick) : norm_(x.name) === norm_(p.name));
+    if (!same) return all.push(Object.assign({}, p, { key: t.id + ':' + p.row }));
+    if (same.id === '') same.id = p.id;
+    if (!same.nick) same.nick = p.nick;
+  }));
+  return { trips, all, canCreate: trips.length + past.length > 0 || !trips_().length };
+}
+
+// Строка «Поездок» по o.id: есть — меняет только переданные поля (null и undefined — нет), нет — новая строка.
+// Главная таблица — мимо кэша текущей поездки. Только под очередью
+function saveTripRow_(o) {
+  const book = prop_('MAIN_SHEET_ID'), tab = "'" + TRIPS.name + "'";
+  const rows = Sheets.Spreadsheets.Values.get(book, tab, RAW_).values || [];
+  const head = (rows[0] || []).map(h => String(h).trim()), col = k => head.indexOf(TRIPS.cols[k]);
+  const keys = Object.keys(TRIPS.cols).filter(k => o[k] != null);
+  keys.forEach(k => { if (col(k) < 0) throw new Error('В «Поездках» нет колонки «' + TRIPS.cols[k] + '»: запусти «Бот → Настроить»'); });
+  const cell = v => (typeof v === 'string' && /^[=+\-@']/.test(v) ? "'" + v : v); // как в flushWrites_
+  const r = rows.findIndex((x, i) => i > 0 && String(x[col('id')]).trim() === String(o.id));
+  if (r > 0) {
+    const data = keys.map(k => ({ range: tab + '!R' + (r + 1) + 'C' + (col(k) + 1) + ':R' + (r + 1) + 'C' + (col(k) + 1), values: [[cell(o[k])]] }));
+    Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'USER_ENTERED', data }, book);
+  } else {
+    const values = head.map(h => { const k = keys.find(x => TRIPS.cols[x] === h); return k ? cell(o[k]) : ''; });
+    const at = rows.length + 1; // под последней строкой с данными, как append в flushWrites_
+    Sheets.Spreadsheets.Values.append({ values: [values] }, book, tab + '!R' + at + 'C1:R' + at + 'C' + values.length, { valueInputOption: 'USER_ENTERED' });
+  }
+  CacheService.getScriptCache().remove('trips');
 }

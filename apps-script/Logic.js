@@ -48,8 +48,8 @@ function decimals_(cur) { return cur === 'VND' ? 0 : 2; }
 function roundCur_(n, cur) { return round_(n, decimals_(cur)); }
 
 // Расход по людям: своя сумма, процент, остальным поровну из остатка → {parts: {имя: сумма}} или {error}.
-// Считаем в мелких единицах валюты (копейки, донги): сумма частей ровно равна расходу
-function splitExpense_(amount, shares, cur) {
+// Считаем в мелких единицах валюты (копейки, донги): сумма частей ровно равна расходу. what — кто в ошибке: доли или плательщики
+function splitExpense_(amount, shares, cur, what = 'Доли') {
   const k = Math.pow(10, decimals_(cur)), total = Math.round(Number(amount) * k);
   if (!(total > 0)) return { error: 'Сумма должна быть больше нуля' };
   if (!shares.length) return { error: 'Отметь хотя бы одного участника' };
@@ -64,8 +64,8 @@ function splitExpense_(amount, shares, cur) {
   const fixed = exact.reduce((a, x) => a + (x || 0), 0), free = exact.filter(x => x === null).length;
   const of = ' из ' + fmt_(total / k);
   // 1e-6 единицы — шум дробей у процентов, не деньги
-  if (fixed > total + 1e-6) return { error: 'Доли больше расхода: ' + fmt_(fixed / k) + of };
-  if (!free && Math.abs(fixed - total) > 1e-6) return { error: 'Доли дают ' + fmt_(fixed / k) + of };
+  if (fixed > total + 1e-6) return { error: what + ' больше расхода: ' + fmt_(fixed / k) + of };
+  if (!free && Math.abs(fixed - total) > 1e-6) return { error: what + ' дают ' + fmt_(fixed / k) + of };
   const units = exact.map(x => x === null ? (total - fixed) / free : x);
   // Всем вниз до целых единиц, недостающие единицы — по одной тем, у кого отброшено больше (поровну — первым в списке)
   const parts = units.map(Math.floor);
@@ -77,7 +77,8 @@ function splitExpense_(amount, shares, cur) {
 }
 
 // Итог каждого в основной валюте (Сумма × Курс строки): заплатил − потратил + вернул − получил. Плюс — ему должны.
-// paid и spent — для экрана «Баланс». Строку, которую не поняли после правки руками, не считаем, а пишем в problems
+// «Платил» — как «Доли»: «Аня; Борис» платили поровну. paid и spent — для экрана «Баланс».
+// Строку, которую не поняли после правки руками, не считаем, а пишем в problems
 function balances_(expenses, returns, names) {
   const zero = () => Object.fromEntries(names.map(n => [n, 0]));
   const balances = zero(), paid = zero(), spent = zero(), problems = [];
@@ -92,18 +93,19 @@ function balances_(expenses, returns, names) {
       : fn(r, Number(r.amount) * Number(r.rate));
     if (err) problems.push(tab + ', строка ' + r.row + ': ' + err);
   });
-  each(expenses, 'Расходы', (e, main) => {
-    const payer = known(e.payer);
-    if (!payer) return unknown(e.payer);
-    const list = parseShares_(e.shares);
-    if (!list) return 'не понял доли «' + e.shares + '»';
-    const stranger = list.find(s => !known(s.name));
-    if (stranger) return unknown(stranger.name);
-    const split = splitExpense_(e.amount, list.map(s => Object.assign({}, s, { name: known(s.name) })), e.cur);
-    if (split.error) return split.error;
-    paid[payer] += main;
-    balances[payer] += main;
-    Object.keys(split.parts).forEach(n => { const v = split.parts[n] * Number(e.rate); spent[n] += v; balances[n] -= v; });
+  each(expenses, 'Расходы', e => {
+    const split = (text, label, what) => {
+      const list = parseShares_(text);
+      if (!list || !list.length) return { error: 'не понял ' + label + ' «' + text + '»' };
+      const stranger = list.find(s => !known(s.name));
+      return stranger ? { error: unknown(stranger.name) }
+        : splitExpense_(e.amount, list.map(s => Object.assign({}, s, { name: known(s.name) })), e.cur, what);
+    };
+    const pay = split(e.payer, '«Платил»', 'Суммы плательщиков'), use = split(e.shares, 'доли');
+    if (pay.error || use.error) return pay.error || use.error;
+    const add = (parts, sign, sum) => Object.keys(parts).forEach(n => { const v = parts[n] * Number(e.rate); sum[n] += v; balances[n] += sign * v; });
+    add(pay.parts, 1, paid);
+    add(use.parts, -1, spent);
   });
   each(returns, 'Возвраты', (r, main) => {
     const from = known(r.from), to = known(r.to);

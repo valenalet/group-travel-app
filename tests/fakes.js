@@ -53,6 +53,7 @@
       books[id] = {
         tabs,
         getId: () => id,
+        getUrl: () => 'https://example.com/spreadsheets/d/' + id + '/edit',
         getSheetByName: n => tabs[n] || null,
         insertSheet: n => { if (tabs[n]) throw new Error('Лист «' + n + '» уже есть'); return (tabs[n] = makeSheet(n)); },
         deleteSheet: sh => { delete tabs[sh.getName()]; },
@@ -83,13 +84,14 @@
       if (!m) throw new Error('Подделка читает только вкладку целиком, а не ' + range);
       return m[1];
     };
-    // Как ввод руками (USER_ENTERED): «2026-12-13» и «2026-12-13 08:05» — даты, ' впереди — текст без него.
+    // Как ввод руками (USER_ENTERED): «2026-12-13» и «2026-12-13 08:05» — даты, «123» — число (длинное — с потерей цифр), ' впереди — текст без него.
     // Формул код не пишет: текст с = + - @ впереди без ' стал бы формулой — это ошибка в коде
     const entered = v => {
       if (isDate(v)) throw new Error('Date уйдёт в Sheets API строкой ISO: пиши дату текстом yyyy-MM-dd');
       if (typeof v !== 'string') return v;
       if (v[0] === "'") return v.slice(1);
       if (/^[=+\-@]/.test(v)) throw new Error('Стало бы формулой: ' + v);
+      if (/^\d+(\.\d+)?$/.test(v)) return Number(v);
       const m = v.match(/^(\d{4})-(\d\d)-(\d\d)(?: (\d\d):(\d\d)(?::(\d\d))?)?$/);
       return m ? new Date(m[1], m[2] - 1, m[3], m[4] || 0, m[5] || 0, m[6] || 0) : v;
     };
@@ -111,12 +113,14 @@
       append: (body, id, range) => apiWrite(id, range, body.values, true),
     } } };
 
-    let msgSeq = 100;
+    let msgSeq = 100, pollSeq = 0, sheetSeq = 0;
     function telegram(method, p) {
       sent.push(Object.assign({ method }, p));
       const why = typeof fail[method] === 'function' ? fail[method](p) : fail[method];
       if (why) return response(400, JSON.stringify({ ok: false, error_code: 400, description: why }));
+      // ID опроса у Telegram — строка из 19 цифр: числом в таблице она потеряла бы последние
       const result = method === 'sendMessage' ? { message_id: ++msgSeq }
+        : method === 'sendPoll' ? { message_id: ++msgSeq, poll: { id: '5' + String(++pollSeq).padStart(18, '0') } }
         : method === 'getMe' ? { id: 999, is_bot: true, username: 'test_trip_bot' }
         : method === 'getChatMember' ? { status: members[p.chat_id + ':' + p.user_id] || 'left', user: { id: p.user_id } }
         : true;
@@ -179,6 +183,8 @@
       UrlFetchApp: { fetch, fetchAll: reqs => reqs.map(r => fetch(r.url, r)) },
       SpreadsheetApp: {
         openById: id => { if (!books[id]) throw new Error('Нет доступа к таблице ' + id); return books[id]; },
+        // Новая таблица на Диске: с пустым «Лист1», title — её название
+        create: title => { let id; do id = 'sheet-' + ++sheetSeq; while (books[id]); return Object.assign(book(id), { title }); },
         getActive: () => books.main,
         flush: () => {},
         getUi: noop,

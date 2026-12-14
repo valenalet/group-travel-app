@@ -143,4 +143,36 @@ assert.equal(L.debtText_(tr, people, 'VND', RATES, true),
 assert.equal(L.debtText_(tr, people, 'USD', RATES, false), 'Кто кому переводит:\nБорис → Аня: 11,81 USD\nВера → Аня: 5,91 USD');
 assert.equal(L.debtText_([], people, 'VND', RATES, true), 'Все в расчёте');
 
+// несколько плательщиков: «Платил» — как «Доли»; поровну, суммами, процентом, имя без учёта регистра
+{
+  const pb = J(L.balances_([
+    exp(2, 900000, 'VND', 'Аня; борис', 'Аня; Борис; Вера'),
+    exp(3, 30, 'USD', 'Вера: 20; Глеб', 'Глеб; Дина'),
+    exp(4, 100001, 'VND', 'Дина; Аня', 'Вера'),
+  ], [], NAMES));
+  assert.deepEqual(pb.problems, []);
+  assert.deepEqual(pb.paid, { Аня: 450000 + 50000, Борис: 450000, Вера: 508000, Глеб: 254000, Дина: 50001 }, 'лишний донг — первому плательщику');
+  assert.deepEqual(pb.spent, { Аня: 300000, Борис: 300000, Вера: 300000 + 100001, Глеб: 381000, Дина: 381000 });
+  assert.ok(Math.abs(sum(pb.balances)) < 1e-6, 'сумма балансов 0');
+  const pt = J(L.transfers_(pb.balances, RATES, CURS));
+  for (const t of pt) { pb.balances[t.from] += t.amount; pb.balances[t.to] -= t.amount; }
+  for (const n of NAMES) assert.ok(Math.abs(pb.balances[n]) < 0.005 * 25400, n + ' остался должен');
+  // непонятный «Платил» — в problems, строка не считается
+  assert.deepEqual(J(L.balances_([
+    exp(2, 900000, 'VND', 'Аня: 600 000; Борис: 200 000', 'Аня'),
+    exp(3, 900000, 'VND', 'Аня: 1 000 000; Борис', 'Аня'),
+    exp(4, 900000, 'VND', 'Аня; Ева', 'Аня'),
+    exp(5, 900000, 'VND', 'Аня: много', 'Аня'),
+    exp(6, 900000, 'VND', '', 'Аня'),
+  ], [], NAMES)), { balances: { Аня: 0, Борис: 0, Вера: 0, Глеб: 0, Дина: 0 }, paid: { Аня: 0, Борис: 0, Вера: 0, Глеб: 0, Дина: 0 },
+    spent: { Аня: 0, Борис: 0, Вера: 0, Глеб: 0, Дина: 0 }, problems: [
+      'Расходы, строка 2: Суммы плательщиков дают 800 000 из 900 000',
+      'Расходы, строка 3: Суммы плательщиков больше расхода: 1 000 000 из 900 000',
+      'Расходы, строка 4: «Ева» нет в «Участниках»',
+      'Расходы, строка 5: не понял «Платил» «Аня: много»',
+      'Расходы, строка 6: не понял «Платил» «»',
+    ] });
+  assert.equal(J(L.splitExpense_(100, [{ name: 'Аня', amount: 50 }], 'USD')).error, 'Доли дают 50 из 100', 'без what — как раньше');
+}
+
 console.log('logic: all tests passed');

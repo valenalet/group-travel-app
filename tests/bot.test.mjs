@@ -34,15 +34,15 @@ function setupTrips(fake) {
   return run(fake).readTrips_();
 }
 
-// Подделке не хватает двух вещей, дописываем здесь: сколько раз читали таблицы и держит ли запуск очередь,
-// когда зовёт DeepSeek (у подделки releaseLock ничего не делает, занятость своим же запуском она не помнит)
+// Подделке не хватает трёх вещей, дописываем здесь: сколько раз читали таблицы, сколько ждали очередь и держит ли запуск
+// очередь, когда зовёт DeepSeek (у подделки releaseLock ничего не делает, занятость своим же запуском она не помнит)
 function watch(fake) {
-  const g = fake.globals, w = { reads: 0, held: 0, deepseek: [] };
+  const g = fake.globals, w = { reads: 0, held: 0, deepseek: [], waits: [] };
   const V = g.Sheets.Spreadsheets.Values, get = V.get, batchGet = V.batchGet, lock = g.LockService.getScriptLock, fetch = g.UrlFetchApp.fetch;
   V.get = (...a) => { w.reads++; return get(...a); };
   V.batchGet = (...a) => { w.reads++; return batchGet(...a); };
   g.LockService = { getScriptLock: () => { const l = lock(); return {
-    waitLock: t => { l.waitLock(t); w.held++; }, tryLock: t => l.tryLock(t) && !!++w.held, releaseLock: () => { w.held--; } }; } };
+    waitLock: t => { l.waitLock(t); w.held++; }, tryLock: t => (w.waits.push(t), l.tryLock(t) && !!++w.held), releaseLock: () => { w.held--; } }; } };
   g.UrlFetchApp = Object.assign({}, g.UrlFetchApp, { fetch: (url, o) => {
     if (/deepseek/.test(url)) w.deepseek.push({ held: w.held, auth: o.headers && o.headers.Authorization });
     return fetch(url, o);
@@ -127,7 +127,8 @@ const ANSWER = 'Ответ ассистента'; // так отвечает п�
   const w = watch(fake);
   fake.sent.length = 0;
   fake.tab('main', 'Инфо').push(['Отель', 'ул. Выдуманная, 1'], ['Рейс', 'XX 123', '14:05']);
-  fake.addRow('main', 'План', { Дата: new Date(2026, 11, 14), Время: 0.375, Что: 'Выезд', Где: 'Отель' });
+  fake.addRow('main', 'План', { Дата: new Date(2026, 11, 14), Время: 0.375, Что: 'Выезд', Где: 'Отель', Идут: 'Аня, Борис', 'Не идут': 'Вера' });
+  fake.addRow('main', 'План', { Дата: new Date(2026, 11, 14), Время: '20:00', Что: 'Караоке', Статус: 'ОТМЕНЕНО' });
   fake.addRow('main', 'Расходы', { ID: 1, Дата: new Date(2026, 11, 13), 'За что': 'Ужин', Сумма: 900000, Валюта: 'VND', Курс: 1,
     Платил: 'Аня', Доли: 'Аня; Борис; Вера', Статус: 'Активна', Записал: 'Аня' });
 
@@ -142,9 +143,10 @@ const ANSWER = 'Ответ ассистента'; // так отвечает п�
   assert.deepEqual([sys.role, user.role, user.content], ['system', 'user', '@Test_Trip_Bot где отель?']);
   const s = run(fake);
   for (const part of [s.ASSISTANT_PROMPT, 'Поездка: Тестовая поездка', 'Сейчас: ' + s.today_(s.tripById_(t1.id)), 'Спрашивает: Борис',
-    'Участники: Аня, Борис @boris, Вера', 'План (Дата | Время | Что | Где | Ссылка | Кого тегнуть):\n2026-12-14 | 9:00 | Выезд | Отель |  | ',
+    'Участники: Аня, Борис @boris, Вера', 'План (Дата | Время | Что | Где | Ссылка | Кого тегнуть | Идут | Не идут):\n2026-12-14 | 9:00 | Выезд | Отель |  |  | Аня, Борис | Вера\n\n',
     'Инфо:\nОтель | ул. Выдуманная, 1\nРейс | XX 123 | 14:05', 'Кто кому переводит:\nБорис → Аня: 300 000 VND\nВера → Аня: 300 000 VND'])
     assert.ok(sys.content.includes(part), 'в промпте нет: ' + part);
+  assert.doesNotMatch(sys.content, /Караоке/, 'отменённое событие ассистенту не уходит');
   // Telegram ID не уходят: ни чата, ни ссылок на людей, ни колонки ID, ни полей сообщения Telegram
   assert.doesNotMatch(JSON.stringify(q.payload), /-101|tg:\/\/|Telegram ID|"(id|from|chat)"|<a /);
   // Курсы за день записаны под очередью, а DeepSeek звали уже без неё; ключ — из Script Properties
@@ -218,6 +220,66 @@ const ANSWER = 'Ответ ассистента'; // так отвечает п�
   fake.web.deepseek = 'а'.repeat(5000);
   post(fake, msg(1, anya, 'расскажи всё'));
   assert.equal(replies(fake).at(-1).text, 'а'.repeat(4096));
+}
+
+// ---------- опрос «Пойду / Не пойду»: голоса → «Идут» и «Не идут» ----------
+{
+  const fake = world();
+  setupTrips(fake);
+  const w = watch(fake);
+  fake.sent.length = 0;
+  fake.members['-101:4'] = 'member'; // Глеб в чате первой поездки, но не в её «Участниках»
+  fake.addRow('main', 'План', { ID: 1, Дата: new Date(2026, 11, 14), Что: 'Выезд' });
+  fake.addRow('main', 'План', { ID: 2, Дата: new Date(2026, 11, 14), Что: 'Ужин', Идут: 'Вера' });
+  Object.assign(fake.props, { POLL_p1: '1:2', POLL_p3: '3:1' }); // p3 — опрос завершённой поездки
+  const vote = (user, ids, poll = 'p1') => post(fake, { update_id: ++seq, poll_answer: { poll_id: poll, user, option_ids: ids } });
+  const cells = () => fake.rowsOf('main', 'План').map(r => [r['ID'], r['Идут'], r['Не идут']]);
+
+  vote(anya, [0]); // «Пойду»
+  assert.deepEqual(cells(), [[1, '', ''], [2, 'Вера, Аня', '']]);
+  vote(anya, [1]); // передумала — «Не пойду»
+  assert.deepEqual(cells(), [[1, '', ''], [2, 'Вера', 'Аня']]);
+  vote(boris, [1]);
+  assert.deepEqual(cells(), [[1, '', ''], [2, 'Вера', 'Аня, Борис']]);
+  vote(anya, []); // отозвала голос
+  assert.deepEqual(cells(), [[1, '', ''], [2, 'Вера', 'Борис']]);
+  // Глеба нет в «Участниках» — вписан, голос под его именем
+  vote(gleb, [0]);
+  assert.deepEqual(people(fake, 'main').at(-1), ['Глеб', 4, '']);
+  assert.deepEqual(cells(), [[1, '', ''], [2, 'Вера, Глеб', 'Борис']]);
+  // Неизвестный опрос и опрос завершённой поездки — ничего не пишут, в очередь не встают, ошибок в журнале нет
+  const [taken, logs] = [fake.lock.taken, fake.logs.length];
+  vote(anya, [0], 'p2');
+  vote(anya, [0], 'p3');
+  assert.deepEqual([cells(), fake.lock.taken, fake.logs.length], [[[1, '', ''], [2, 'Вера, Глеб', 'Борис']], taken, logs]);
+  // Голос ждёт очередь несколько секунд, а не бросается сразу, как ответ на сообщение
+  assert.ok(w.waits.length === taken && w.waits.every(t => t >= 3000), 'ждали: ' + w.waits);
+  assert.deepEqual([replies(fake).length, w.held], [0, 0]);
+  clean(fake);
+}
+
+// ---------- привязка чата: /start trip<ID> по ссылке startgroup из приложения ----------
+{
+  const fake = world();
+  setupTrips(fake);
+  fake.sent.length = 0;
+  const trips = fake.tab('main', 'Поездки'), chatOf = id => fake.rowsOf('main', 'Поездки').find(t => String(t.ID) === id)['Чат'];
+  trips[2][trips[0].indexOf('Чат')] = ''; // вторая поездка ещё без чата
+
+  post(fake, msg(-201, dina, '/start trip2')); // Дина не участник
+  post(fake, msg(-101, gleb, '/start@test_trip_bot trip2')); // чат уже у первой поездки
+  post(fake, msg(-201, anya, '/start trip3')); // поездка завершена
+  assert.equal(chatOf('2'), '');
+  post(fake, msg(-201, gleb, '/start@test_trip_bot trip2'));
+  assert.equal(chatOf('2'), '-201');
+  assert.deepEqual(replies(fake).map(r => [r.chat_id, r.text]), [
+    [-201, 'Привязать чат может только участник поездки.'],
+    [-101, 'Этот чат уже привязан к поездке «Тестовая поездка». Для новой поездки заведи отдельную группу или отметь ту поездку завершённой.'],
+    [-201, 'Не нашёл такую поездку, или она уже завершена.'],
+    [-201, 'Чат привязан к поездке «Вторая поездка»: сюда будут приходить план дня, напоминания и опросы'],
+  ]);
+  assert.equal(run(fake).tripByChat_(-201).id, '2', 'кэш «Поездок» сброшен');
+  clean(fake);
 }
 
 console.log('bot: all tests passed');

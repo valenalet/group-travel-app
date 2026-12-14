@@ -61,7 +61,7 @@ function setup() {
   if (!prop_('TELEGRAM_TOKEN') || !api) notes.push('Telegram не подключён: впиши TELEGRAM_TOKEN и WEBAPP_URL в Script Properties и запусти ещё раз');
   else {
     const page = PAGE_URL + '?api=' + encodeURIComponent(api);
-    const hooked = tg_('setWebhook', { url: api + '?s=' + webhookSecret_(), allowed_updates: ['message'] });
+    const hooked = tg_('setWebhook', { url: api + '?s=' + webhookSecret_(), allowed_updates: ['message', 'poll_answer'] });
     const menu = tg_('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Поездка', web_app: { url: page } } });
     const me = tg_('getMe', {});
     if (me) setProp_('BOT_USERNAME', me.username);

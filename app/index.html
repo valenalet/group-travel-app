@@ -54,6 +54,7 @@
   .mode { margin-top: 12px; }
   .chip { min-height: 40px; padding: 0 12px; border-radius: 20px; background: var(--field); white-space: nowrap; }
   .chip.on { background: var(--btn); color: var(--btn-text); }
+  span.chip { display: inline-flex; align-items: center; justify-content: center; }
   .dates { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } /* четыре кнопки даты одной ширины */
   .dates .chip { min-width: 0; padding: 0; font-size: min(14px, 3.7vw); } /* «09.12.2026» в четверти ряда: на экране уже 380px шрифт мельче */
   .datepick:not(.on) { font-size: 20px; } /* значок 📅 */
@@ -74,6 +75,9 @@
   .card .btn.ghost { background: var(--field); }
   .btn.danger { background: var(--card); color: var(--danger); }
   .btn + .btn { margin-top: 8px; }
+  .btn.mb { margin-bottom: 12px; }
+  a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+  .bind { margin-top: 10px; }
   .row > .btn + .btn { margin-top: 0; }
   .calc { margin: -4px 2px 12px; }
   .calc:empty { display: none; }
@@ -88,6 +92,33 @@
   .nw { white-space: nowrap; }
   .plus { color: var(--plus); }
   .minus { color: var(--danger); }
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .two input { min-width: 0; } /* поле даты шире половины экрана — иначе вылезло бы за карточку */
+  .card > .two:first-child label { margin-top: 0; }
+  .add { margin-top: 8px; }
+  .add.btn { width: 100%; }
+  /* iPhone иначе рисует поля даты и времени по-своему: ниже остальных и с текстом посередине */
+  input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; }
+  input::-webkit-date-and-time-value { text-align: left; }
+  .check { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; color: var(--text); font-size: 15px; line-height: 20px; }
+  .check input { flex: none; width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--btn); }
+  .check:has(:disabled) { color: var(--hint); }
+  .poll { font-size: 13px; }
+  /* шапка поездки: ‹ (в браузере; в Telegram — его кнопка «назад»), название и даты, правка */
+  .back { flex: none; width: 32px; height: 40px; margin-left: -6px; color: var(--btn); font-size: 34px; line-height: 34px; }
+  .title { display: block; font-size: 17px; line-height: 22px; }
+  button.card { display: block; width: 100%; text-align: left; }
+  /* люди: кружок с первой буквой, цвет — от имени (app.js, ava) */
+  .ava { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #fff; font-size: 18px; font-weight: 600; }
+  .faces { display: flex; margin-top: 8px; }
+  .faces .ava { width: 30px; height: 30px; margin-right: -6px; font-size: 13px; box-shadow: 0 0 0 2px var(--card); }
+  .faces .more { background: var(--field); color: var(--hint); font-size: 12px; }
+  .crowd { display: flex; flex-wrap: wrap; gap: 12px 2px; }
+  .who { width: 64px; display: grid; justify-items: center; gap: 4px; font-size: 12px; line-height: 15px; }
+  .who .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button.who:not(.on) .ava { opacity: .35; }
+  button.who.on .ava { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--btn); }
+  button.who.on .nm { font-weight: 600; }
   .time { flex: none; width: 46px; align-self: flex-start; font-weight: 600; font-variant-numeric: tabular-nums; }
   .preview { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--field); white-space: pre-line; }
   .send { margin-top: 10px; }
@@ -98,7 +129,7 @@
   /* Telegram поднимает приложение над клавиатурой: меню закрыло бы поле. Возвращается с задержкой — иначе нажатие на кнопку
      у нижнего края, снявшее фокус с поля, попало бы в появившееся меню */
   nav { transition: visibility 0s .3s; }
-  body:has(input:focus:not([type=date])) nav { visibility: hidden; transition: none; }
+  body:has(input:focus:not([type=date], [type=time], [type=checkbox])) nav { visibility: hidden; transition: none; }
   /* Экран загрузки (как в padel-bot): чемодан крутится над тенью */
   .boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--hint); font-size: 13px; line-height: 18px; pointer-events: none; }
   .boot .bag { font-size: 44px; line-height: 1; font-style: normal; animation: spin 1.2s linear infinite; }
@@ -115,14 +146,14 @@
 <body>
 <main id="app"><div class="boot" role="status"><i class="bag" aria-hidden="true">🧳</i><i class="shadow"></i>Загружаю</div></main>
 <nav hidden>
+  <button data-act="tab" data-v="plan"><span>🗓️</span>План</button>
   <button data-act="tab" data-v="expense"><span>✏️</span>Расход</button>
   <button data-act="tab" data-v="balance"><span>⚖️</span>Баланс</button>
-  <button data-act="tab" data-v="plan"><span>🗓️</span>План</button>
   <button data-act="tab" data-v="history"><span>🧾</span>История</button>
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="../apps-script/Logic.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
