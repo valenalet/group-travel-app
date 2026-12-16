@@ -2,7 +2,7 @@
 // Страница шлёт POST без ?s= телом-строкой {action, v, initData, trip, ...}; doPost (Main.js) передаёт его в apiPost_.
 // Ответ: {ok: true, result} или {ok: false, error, busy?}. Ответ ContentService уходит редиректом 302 — браузер проходит его сам.
 
-const API_VERSION = 6; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
+const API_VERSION = 7; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
 
 // Действие: (req, user, write) → result. Всё, что пишет в таблицу, сначала зовёт write()
 const API = {
@@ -48,15 +48,16 @@ const API = {
     writeRow_('expenses', { row: old.row, shares: sharesText_(next), editedBy: me, edited: stamp_(trip) });
     return apiLoad_(trip, user, write);
   },
-  // Получатель подтверждает возврат, записанный другим: до этого он не входит в долги. Пишет только статус, как fillShare — только «Доли»
+  // Ответ получателя на возврат, записанный другим: получил — входит в долги; got: false («Ещё нет») — не входит, подтвердить можно позже.
+  // Пишет только статус, как fillShare — только «Доли»
   confirmReturn: (req, user, write) => {
     const trip = reqTrip_(req, user), me = access_(trip, user, write);
     write();
     const old = record_('returns', req.id), st = norm_(old.status);
     if (st === 'отменена') throw new Error('Возврат отменён: его уже не подтвердить');
     if (norm_(old.to) !== norm_(me)) throw new Error('Подтвердить может только ' + old.to);
-    if (st !== norm_('Ждёт подтверждения')) throw new Error('Возврат уже подтверждён');
-    writeRow_('returns', { row: old.row, status: 'Активна', editedBy: me, edited: stamp_(trip) });
+    if (!awaiting_(st)) throw new Error('Возврат уже подтверждён');
+    writeRow_('returns', { row: old.row, status: req.got === false ? 'Ещё не получен' : 'Активна', editedBy: me, edited: stamp_(trip) });
     return apiLoad_(trip, user, write);
   },
   // Стартовый экран: свои поездки с теми, кто едет, компания без Telegram ID (первым — сам), можно ли создать поездку и править компанию,
@@ -256,7 +257,7 @@ function apiLoad_(trip, user, write) {
     noId().forEach(p => writeRow_('plan', { row: p.row, id: ++max }));
   }
   const rows = key => readRows_(key, 'id').map(r =>
-    Object.assign(r, { date: isoOf_(r.date), status: canon_(r.status, ['Активна', 'Отменена', 'Ждёт подтверждения']), edited: isoOf_(r.edited, true) }));
+    Object.assign(r, { date: isoOf_(r.date), status: canon_(r.status, ['Активна', 'Отменена', ...RETURN_WAITS]), edited: isoOf_(r.edited, true) }));
   const expenses = rows('expenses'), returns = rows('returns'), list = v => String(v).split(',').map(s => s.trim()).filter(Boolean);
   return {
     today: today_(trip), me, bot: prop_('BOT_USERNAME') || '',

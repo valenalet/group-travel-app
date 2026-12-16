@@ -85,8 +85,12 @@ function splitExpense_(amount, shares, cur, what = 'Доли') {
   return { parts: out };
 }
 
+// Возврат, который в долги не входит: записал не получатель — ждём его ответа; получатель ответил «Ещё нет»
+const RETURN_WAITS = ['Ждёт подтверждения', 'Ещё не получен'];
+function awaiting_(status) { return RETURN_WAITS.some(x => norm_(x) === norm_(status)); }
+
 // Строки, которые входят в долги: у расхода pay и use — части «Платил» и «Долей» по людям в валюте строки, у возврата — from, to
-// и main (Сумма × Курс строки, в основной валюте). Отменённые и возвраты, ждущие подтверждения получателя, не считаем;
+// и main (Сумма × Курс строки, в основной валюте). Отменённые и возвраты, которые получатель не подтвердил, не считаем;
 // строку, которую не поняли после правки руками, тоже, а пишем в problems
 function counted_(expenses, returns, names) {
   const rows = [], problems = [];
@@ -94,7 +98,7 @@ function counted_(expenses, returns, names) {
   const unknown = s => '«' + s + '» нет в «Участниках»';
   const each = (list, tab, fn) => list.forEach(r => {
     const st = norm_(r.status == null ? '' : r.status);
-    if (st === 'отменена' || tab === 'Возвраты' && st === norm_('Ждёт подтверждения')) return;
+    if (st === 'отменена' || tab === 'Возвраты' && awaiting_(st)) return;
     const err = st !== 'активна' ? 'статус не «Активна» и не «Отменена»'
       : !(Number(r.amount) > 0) ? 'нет суммы'
       : !(Number(r.rate) > 0) ? 'нет курса'

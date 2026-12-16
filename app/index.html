@@ -78,7 +78,7 @@
   .btn.mb { margin-bottom: 12px; }
   a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
   .bind { margin-top: 10px; }
-  .row > .btn + .btn { margin-top: 0; }
+  :is(.row, .item) > .btn + .btn { margin-top: 0; }
   .calc { margin: -4px 2px 12px; }
   .calc:empty { display: none; }
   .calc .row { justify-content: space-between; }
@@ -203,7 +203,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=28"></script>
-<script src="app.js?v=28"></script>
+<script src="../apps-script/Logic.js?v=29"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>

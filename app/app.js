@@ -6,7 +6,7 @@
   const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData ? Telegram.WebApp : null;
   const BB = tg && tg.isVersionAtLeast('6.1') ? tg.BackButton : null; // нет её — «назад» стрелкой в шапке поездки
   const Q = new URLSearchParams(location.search), API = Q.get('api') || '';
-  const V = 6; // API_VERSION в Api.js
+  const V = 7; // API_VERSION в Api.js
   const NO_TRIP = 'Нет доступа к поездке';
   // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки ('' — обзор с плитками разделов); kind — форма расхода ('expense') или возврата ('return');
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса; ren — переименование {old, name};
@@ -26,7 +26,7 @@
   // Имя из записи → как в «Участниках», даже если в таблице поправили регистр; незнакомое → ''
   const known = n => names().find(x => norm_(x) === norm_(n == null ? '' : n)) || '';
   // Глагол по полу человека («Участники», «Пол»); пол не указан — «отдал(а)»
-  const did = (n, verb) => verb + ({ М: '', Ж: 'а' }[(S.d.sex || {})[norm_(n)]] ?? '(а)');
+  const did = (n, verb, f = verb + 'а') => ({ М: verb, Ж: f }[(S.d.sex || {})[norm_(n)]] || verb + '(а)');
   const utcToday = () => new Date().toISOString().slice(0, 10); // как у сервера вне поездки
   const year = () => (S.d ? S.d.today : utcToday()).slice(0, 4);
   const full = iso => (/^\d{4}-\d\d-\d\d$/.test(iso || '') ? dmy_(iso) : iso || '');
@@ -437,7 +437,7 @@
       if (o.date !== last) h += (last === null ? '' : '</div>') + `<h3 class="day">${esc(full(o.date))}</h3><div class="card">`;
       last = o.date;
       const exp = o.kind === 'expense', on = o.status !== 'Отменена';
-      const sub = ['#' + o.id, exp ? paidBy(o) : 'возврат', o.status === 'Ждёт подтверждения' && 'ждёт подтверждения', exp && on && waits(o).length && 'ждём: ' + waits(o).join(', '), o.by && did(o.by, 'записал') + ': ' + o.by,
+      const sub = ['#' + o.id, exp ? paidBy(o) : 'возврат', !exp && awaiting_(o.status) && o.status.toLowerCase(), exp && on && waits(o).length && 'ждём: ' + waits(o).join(', '), o.by && did(o.by, 'записал') + ': ' + o.by,
         o.editedBy && o.editedBy !== o.by && did(o.editedBy, 'изменил') + ': ' + o.editedBy + (o.edited ? ', ' + full(o.edited.slice(0, 10)) + ' ' + o.edited.slice(11) : ''),
         on ? '' : 'отменена'].filter(Boolean).join(' · ');
       h += `<div class="item${on ? ' tap' : ' off'}"${on ? ` data-act="open" data-v="${esc(o.id)}" data-k="${o.kind}"` : ''}>` +
@@ -453,7 +453,7 @@
   // Расходы, где ждут мою сумму. Кто не едет, того нет в people: вписывать ему нечего, fillShare не примет
   const mine = () => (known(S.d.me) ? S.d.expenses.filter(o => o.status !== 'Отменена' && waits(o).some(n => norm_(n) === norm_(S.d.me))) : []);
 
-  // Карточка — в обзоре и во вкладке «Расход», где записывают суммы: над планом и балансом она мешала. Над открытой формой её нет (render)
+  // Карточка — в обзоре под планом на сегодня и во вкладке «Расход», где записывают суммы: над планом и балансом она мешала. Над открытой формой её нет (render)
   function waitHtml() {
     const list = mine();
     return !list.length ? '' : '<h3 class="day">Запиши свою часть</h3><div class="card">' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
@@ -495,8 +495,8 @@
     return Object.assign(b, { moves: pairDebts_(d.expenses, d.returns, names(), d.rates, d.trip.curs).filter(t => t.amount) });
   }
 
-  // Возвраты, записанные не получателем (Api.js save): в долги войдут, когда получатель подтвердит
-  const pending = () => S.d.returns.filter(r => r.status === 'Ждёт подтверждения');
+  // Возвраты, записанные не получателем (Api.js save): в долги войдут, когда получатель подтвердит. Ответил «Ещё нет» — isLate
+  const pending = () => S.d.returns.filter(r => awaiting_(r.status)), isLate = r => r.status === 'Ещё не получен';
 
   // Из чего сложился долг пары: открытые пункты по дате (pairDebts_); знак — к долгу в строке, минус — в обратную сторону
   function whyHtml(t, cv, c) {
@@ -509,11 +509,22 @@
     }).join('') + row('Итого: ' + t.from + ' → ' + t.to, cv(t.amount));
   }
 
-  // Возвраты мне, которые ждут моего подтверждения: в обзоре и над «Балансом»
+  // Возвраты мне, которые ждут моего ответа, и те, где я ответил «Ещё нет»: в обзоре и над «Балансом»
   function confirmHtml() {
-    const list = pending().filter(r => known(r.to) === S.d.me);
-    return !list.length ? '' : '<h3 class="day">Тебе вернули?</h3><div class="card">' + list.map(r => `<div class="item"><div class="grow">${esc(r.from + ' ' + did(r.from, 'отдал'))} ` +
-      `${esc(money(num_(r.amount), r.cur))}</div><button class="btn small" data-act="confirm" data-v="${esc(r.id)}">Да, ${did(S.d.me, 'получил')}</button></div>`).join('') + '</div>';
+    const list = pending().filter(r => known(r.to) === S.d.me), sum = r => esc(money(num_(r.amount), r.cur));
+    const block = (title, rows, html) => (!rows.length ? '' : `<h3 class="day">${title}</h3><div class="card">` + rows.map(r => `<div class="item">${html(r)}</div>`).join('') + '</div>');
+    return block('Вернули?', list.filter(r => !isLate(r)), r => `<div class="grow">${esc(r.from + ' ' + did(r.from, 'отдал'))} <span class="nw">${sum(r)}</span></div>` +
+      `<button class="btn small" data-act="confirm" data-v="${esc(r.id)}">Да</button><button class="btn small ghost" data-act="late" data-v="${esc(r.id)}">Ещё нет</button>`) +
+      block('Ждём возврат', list.filter(isLate), r => `<div class="grow"><div class="t">${esc(r.from)}</div><div class="hint">${sum(r)}</div></div>` +
+        `<button class="btn small ghost" data-act="confirm" data-v="${esc(r.id)}">${did(S.d.me, 'Получил')}</button>`);
+  }
+
+  // Что стало с долгом после «Да»: пара — как в «Кто кому переводит» и в той же валюте
+  function afterReturn(r) {
+    const from = known(r.from), me = S.d.me, t = debts().moves.find(x => [x.from, x.to].includes(from) && [x.from, x.to].includes(me));
+    const left = t && money(convert_(t.amount, S.cur, S.d.rates), S.cur);
+    return 'Записано' + (!from ? '' : !t ? `. ${from} тебе больше не ${did(from, 'должен', 'должна')}`
+      : t.to === me ? `. ${from} ещё ${did(from, 'должен', 'должна')} ${left}` : `. Теперь ${t.from} → ${t.to}: ${left}`);
   }
 
   function balanceHtml() {
@@ -523,7 +534,7 @@
     // подтверждения, — тоже под строкой: в сумме его ещё нет
     h += '<div class="card"><h3>Кто кому переводит</h3>' + (b.moves.length ? b.moves.map((t, i) => {
       const key = t.from + '→' + t.to, of = n => known(n) === t.from || known(n) === t.to;
-      const why = pending().filter(r => of(r.from) && of(r.to)).map(r => `<div>ждём, что ${esc(r.to)} подтвердит: ${esc(money(cv(num_(r.amount) * num_(r.rate)), c))}</div>`)
+      const why = pending().filter(r => of(r.from) && of(r.to)).map(r => `<div>${isLate(r) ? esc(r.to) + ' ещё не ' + did(r.to, 'получил') : 'ждём, что ' + esc(r.to) + ' подтвердит'}: ${esc(money(cv(num_(r.amount) * num_(r.rate)), c))}</div>`)
         .join('') + (S.pair === key ? whyHtml(t, cv, c) : '');
       return `<div class="item tap" data-act="pair" data-v="${esc(key)}"><div class="grow">${esc(t.from)} → ${esc(t.to)}</div>` +
         `<div class="sum">${esc(money(cv(t.amount), c))}</div><button class="btn small ghost" data-act="paid" data-v="${i}">${did(t.from, 'Отдал')}</button></div>` +
@@ -661,8 +672,8 @@
   const plural = (n, one, few, many) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
   const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5); // дней от a до b (ISO)
 
-  // Первый экран поездки: под названием — день поездки, плитки разделов, что ждёт меня в разделах (записать свою часть,
-  // подтвердить возврат) и план на сегодня. Событие из него открывается здесь же (planHtml), без меню снизу
+  // Первый экран поездки: под названием — день поездки, плитки разделов, план на сегодня и что ждёт меня в разделах (записать свою
+  // часть, подтвердить возврат): их бывает много, над планом они бы его вытеснили. Событие из него открывается здесь же (planHtml), без меню снизу
   function overHtml() {
     if (S.ev || (S.card && evOf(S.card))) return planHtml();
     const d = S.d, t = d.trip, iso = s => /^\d{4}-\d\d-\d\d$/.test(s || '');
@@ -675,10 +686,10 @@
         (k < 1 ? '' : `<div class="row"><div class="bar"><i style="width:${pct}"></i></div><b>${pct}</b></div>`) + '</div>';
     }
     h += '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход') + tile('balance', '⚖️', 'Баланс') +
-      tile('history', '🧾', 'История') + '</div>' + waitHtml() + confirmHtml();
+      tile('history', '🧾', 'История') + '</div>';
     const today = planRows().filter(p => p.date === d.today);
-    if (!(t.start <= d.today && d.today <= t.end)) return h + daysHtml(today);
-    return h + dayHtml(d.today, today, tool('newEv', '', '＋', 'Добавить событие на сегодня')); // в поездке — и в пустой день
+    return h + (t.start <= d.today && d.today <= t.end ? dayHtml(d.today, today, tool('newEv', '', '＋', 'Добавить событие на сегодня')) : daysHtml(today)) + // в поездке — и в пустой день
+      waitHtml() + confirmHtml();
   }
 
   /* ---------- действия и запуск ---------- */
@@ -739,7 +750,8 @@
     },
     cur: c => { S.cur = c; render(); },
     pair: k => { S.pair = S.pair === k ? '' : k; render(); },
-    confirm: id => run(async () => { setData(await api('confirmReturn', { id })); return 'Возврат #' + id + ' подтверждён'; }),
+    confirm: id => run(async () => { setData(await api('confirmReturn', { id })); return afterReturn(S.d.returns.find(r => String(r.id) === String(id))); }),
+    late: id => run(async () => setData(await api('confirmReturn', { id, got: false }))),
     preview: day => { S.preview = S.preview !== (day || true) && (day || true); render(); },
     send: day => run(async () => {
       await (day ? api('sendPlan', { date: day }) : api('sendDebts', { cur: S.cur }));

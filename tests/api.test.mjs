@@ -470,11 +470,21 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   const waiting = books();
   fail(boris, 'confirmReturn', { id: 1 }, /^Подтвердить может только Аня$/);
   fail(anya, 'confirmReturn', { id: 9 }, /Этой записи уже нет/);
+  fail(boris, 'confirmReturn', { id: 1, got: false }, /^Подтвердить может только Аня$/);
   assert.equal(books(), waiting);
+  // «Ещё нет»: в долги по-прежнему не входит и не ошибка, подтвердить можно потом; правка не получателем — снова вопрос
+  const late = Object.assign({}, R1, { Статус: 'Ещё не получен', Изменил: 'Аня' });
+  r = ok(anya, 'confirmReturn', { id: 1, got: false });
+  assert.deepEqual(row('Возвраты', 2), late);
+  assert.deepEqual([r.returns[0].status, r.problems, run(fake).balances_(r.expenses, r.returns, ['Аня', 'Борис', 'Вера']).balances.Борис], ['Ещё не получен', [], -350000]);
+  ok(vera, 'save', Object.assign(back(), { id: 1 }));
+  assert.deepEqual(row('Возвраты', 2), R1);
+  ok(anya, 'confirmReturn', { id: 1, got: false });
   r = ok(anya, 'confirmReturn', { id: 1 });
   assert.deepEqual(row('Возвраты', 2), Object.assign({}, R1, { Статус: 'Активна', Изменил: 'Аня' }));
   assert.deepEqual([r.returns[0].status, run(fake).balances_(r.expenses, r.returns, ['Аня', 'Борис', 'Вера']).balances.Борис], ['Активна', -250000]);
   fail(anya, 'confirmReturn', { id: 1 }, /^Возврат уже подтверждён$/);
+  fail(anya, 'confirmReturn', { id: 1, got: false }, /^Возврат уже подтверждён$/);
   // Правка не получателем — снова ждёт; получатель сохранил сам — сразу «Активна», и новый тоже
   ok(boris, 'save', Object.assign(back(), { id: 1 }));
   assert.deepEqual(row('Возвраты', 2), Object.assign({}, R1, { Изменил: 'Борис' }));
