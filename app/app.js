@@ -665,10 +665,9 @@
     let h = '';
     if (iso(t.start) && iso(t.end)) {
       const all = gap(t.start, t.end) + 1, k = gap(t.start, d.today) + 1, days = n => plural(n, 'день', 'дня', 'дней');
-      const pct = Math.round(100 * Math.min(Math.max(k / all, 0), 1)) + '%';
-      h += '<div class="days">' + (k === 0 ? 'Поездка завтра' : k < 0 ? 'До поездки' : k > all ? 'Поездка закончилась'
-        : `День ${k} из ${all}` + (k === all ? ' — последний' : ', до конца ' + days(all - k))) +
-        `<div class="row"><div class="bar"><i style="width:${pct}"></i></div><b>${k < 1 ? days(1 - k) : pct}</b></div></div>`; // до поездки — сколько осталось, а не «0%»
+      const pct = Math.round(100 * Math.min(k / all, 1)) + '%';
+      h += '<div class="days"><div class="big">' + (k < 1 ? days(1 - k).replace(/^\d+/, '<b>$&</b>') + ' до поездки' : k > all ? 'Поездка закончилась' : `<b>${k}</b> день из ${all}`) + '</div>' +
+        (k < 1 ? '' : `<div class="row"><div class="bar"><i style="width:${pct}"></i></div><b>${pct}</b></div>`) + '</div>';
     }
     h += '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход') + tile('balance', '⚖️', 'Баланс') +
       tile('history', '🧾', 'История') + '</div>' + waitHtml() + confirmHtml();

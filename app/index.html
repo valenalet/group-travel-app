@@ -136,8 +136,10 @@
   .tile { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 92px; padding: 10px; border-radius: 14px; background: var(--card); font-weight: 600; }
   .tile span { font-size: 28px; line-height: 32px; }
   .days { margin: 0 4px 14px; }
-  .days .row { margin-top: 6px; gap: 10px; }
-  .bar { flex: 1; height: 10px; border-radius: 5px; background: var(--field); overflow: hidden; }
+  .big { font-size: 17px; line-height: 24px; }
+  .big b { margin-right: 4px; color: var(--btn); font-size: 40px; line-height: 44px; }
+  .days .row { gap: 10px; }
+  .bar { flex: 1; height: 4px; border-radius: 2px; background: var(--field); overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--btn); }
   /* люди: кружок с первой буквой, цвет — от имени (app.js, ava) */
   .ava { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #fff; font-size: 18px; font-weight: 600; }
@@ -191,7 +193,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=20"></script>
-<script src="app.js?v=20"></script>
+<script src="../apps-script/Logic.js?v=21"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

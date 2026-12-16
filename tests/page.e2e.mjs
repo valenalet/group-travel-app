@@ -117,7 +117,7 @@ assert.equal(await page.locator('.head .title').innerText(), 'Тестовая �
 assert.match(await page.locator('.head .hint').innerText(), YEARS);
 assert.equal(await page.locator('.head [data-act=editTrip]').count(), 0, 'поездку правят со стартового экрана, не из шапки');
 // что ждёт Аню в разделах: вписать сумму «Рыбного ресторана», подтвердить возврат Дины — сразу под плитками
-assert.equal(flat([await page.locator('.head + .days').innerText()])[0], 'День 4 из 14, до конца 10 дней 29%', 'сразу под названием, над плитками');
+assert.equal(flat([await page.locator('.head + .days').innerText()])[0], '4 день из 14 29%', 'сразу под названием, над плитками');
 assert.deepEqual(flat(await page.locator('main > .card').allInnerTexts()), ['Рыбный ресторан платил: Борис 2 400 000 VND',
   'Дина отдала 320 000 VND Да, получила', '9:00 Завтрак Отель 14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис']);
 assert.doesNotMatch(await main(), /Потрачено|Мой баланс/, 'итоги в обзоре ничего не дают сделать');
@@ -677,7 +677,7 @@ assert.equal(await page.locator('nav').isHidden(), true, '«Закрыть» —
 /* ---------- вторая поездка: «Привязать чат», правка поездки ---------- */
 
 await enter(2);
-assert.match(flat([await page.locator('.days').innerText()])[0], /^До поездки \d+ (день|дня|дней)$/, 'на полосе — сколько осталось, а не «0%»');
+assert.match(flat([await page.locator('.days').innerText()])[0], /^\d+ (день|дня|дней) до поездки$/, 'до поездки — сколько осталось, без полосы');
 if (OUT) await shot('09b-before-trip');
 assert.equal(await page.locator('main > .card').count(), 0, 'ничего не ждёт');
 await tab('plan');
@@ -863,7 +863,7 @@ assert.equal(await page.locator('nav').isHidden(), true);
 await btn('Мои поездки').click();
 await page.locator('text=Поездок пока нет').waitFor();
 await open('?empty&tgWebAppStartParam=1');
-assert.match(await main(), /День 4 из 14/, 'ссылка без экрана — обзор');
+assert.match(await main(), /4 день из 14/, 'ссылка без экрана — обзор');
 await tab('plan');
 assert.match(await main(), /в плане пусто/);
 await tab('history');
