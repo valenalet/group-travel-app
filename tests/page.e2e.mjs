@@ -771,6 +771,7 @@ if (OUT) {
 
 /* ---------- обзор: ＋ у «Сегодня» ---------- */
 
+await page.goto(SITE + '/app/'); // со снимками и без них страница до этого стоит на разных экранах
 await fresh();
 await page.click('[data-act=editTrip][data-v="2"]');
 await tf('start').fill('2020-01-01'); // поездка уже идёт, на сегодня пусто
