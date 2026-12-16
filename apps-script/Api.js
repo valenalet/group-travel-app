@@ -133,16 +133,16 @@ const API = {
     saveTripRow_(Object.assign(o, { id, curs: o.curs.join(', ') }));
     return Object.assign({ id }, apiLoad_(tripById_(id), user, write));
   },
-  // Событие «Плана»: новое или правка той же строки. poll — опрос «Пойду / Не пойду» в чат поездки, один раз на событие.
+  // Событие «Плана»: новое или правка той же строки. poll — опрос «Пойду / Не пойду» в чат поездки, один раз на событие; участников зовёт ответ на него.
   // Не ушёл — событие всё равно сохранено, странице — warning
   savePlan: (req, user, write) => {
     const trip = reqTrip_(req, user), me = access_(trip, user, write), d = req.data || {};
     write();
-    const names = going_(readRows_('people', 'name')).map(p => p.name), text = v => String(v == null ? '' : v).trim().slice(0, 200);
+    const people = going_(readRows_('people', 'name')), names = people.map(p => p.name), text = v => String(v == null ? '' : v).trim().slice(0, 200);
     const link = String(d.link == null ? '' : d.link).trim();
     const o = { date: isoDate_(d.date), time: timeIn_(d.time, 'Время'), what: text(d.what) || bad_('Что'), where: text(d.where),
       link: !link || /^https?:\/\/\S+$/i.test(link) ? link : bad_('Ссылка'),
-      tag: [].concat(d.tag || []).map(n => (names.includes(n) ? n : bad_('Кого тегнуть'))).join(', '),
+      tag: [].concat(d.tag || []).map(n => (names.includes(n) ? n : bad_('Участники'))).join(', '),
       note: String(d.note == null ? '' : d.note).trim().slice(0, 500) };
     const old = req.id ? record_('plan', req.id) : null;
     if (old && norm_(old.status) === 'отменено') throw new Error('Событие отменено: его уже не исправить');
@@ -160,6 +160,10 @@ const API = {
       else {
         writeRow_('plan', { row: record_('plan', id).row, poll: res.poll.id });
         setProp_('POLL_' + res.poll.id, trip.id + ':' + id); // по нему ответ на опрос находит событие
+        // в самом опросе упоминания не работают. Не ушло — опрос уже в чате, событие записано: только в журнал
+        const who = tagged_(o.tag, people), ask = name => 'Ждём ответ: ' + who.map(name).join(', ');
+        try { if (who.length) sendSafe_({ chat_id: trip.chat, text: ask(mention_), reply_parameters: { message_id: res.message_id, allow_sending_without_reply: true } }, ask(p => p.name)); }
+        catch (err) { console.error('Участники опроса: ' + err.message); }
       }
     }
     return Object.assign({ id }, apiLoad_(trip, user, write), warning ? { warning } : {});

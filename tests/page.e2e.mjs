@@ -511,14 +511,14 @@ assert.equal(await page.locator('[data-act=editEv]').count(), 0);
 await row('Экскурсия на острова').click();
 assert.equal(await page.locator('h2').innerText(), 'Экскурсия на острова');
 assert.equal(await page.locator('[data-e]').count(), 0, 'в карточке полей нет');
-assert.match(await main(), /Дата\s+Завтра, \d\d\.\d\d\s+Время\s+10:30\s+Где\s+Пристань\s+Ссылка на карту\s+https:\/\/maps\.google\.com\/\?q=islands\s+Кого тегнуть\s+Все\s+Комментарий\s+Взять купальники и наличные/);
+assert.match(await main(), /Дата\s+Завтра, \d\d\.\d\d\s+Время\s+10:30\s+Где\s+Пристань\s+Ссылка на карту\s+https:\/\/maps\.google\.com\/\?q=islands\s+Участники\s+Все\s+Комментарий\s+Взять купальники и наличные/);
 assert.equal(await page.locator('a.btn', { hasText: 'Открыть карту' }).getAttribute('href'), 'https://maps.google.com/?q=islands');
 if (OUT) await shot('08-card');
 // «Изменить» — форма; «Закрыть» формы — снова карточка, «Закрыть» карточки — список
 await btn('Изменить').click();
 assert.equal(await page.locator('h2').innerText(), 'Событие');
 assert.equal(await ev('note').inputValue(), 'Взять купальники и наличные');
-assert.equal(await page.locator('[data-act=tagAll].on').count(), 1, 'тегнуты все — «Все» горит');
+assert.equal(await page.locator('[data-act=tagAll].on').count(), 1, 'выбраны все — «Все» горит');
 await btn('Закрыть').click();
 assert.equal(await page.locator('h2').innerText(), 'Экскурсия на острова');
 await btn('Закрыть').click();
@@ -1045,7 +1045,7 @@ await toast(/^Событие записано\. Опрос не отправле
 assert.deepEqual([bodies()[0].action, bodies()[0].trip, bodies()[0].data], ['savePlan', '1',
   { date: LOAD.today, time: '', what: 'Пикник', where: '', link: '', tag: ['Аня', 'Борис', 'Вера', 'Глеб', 'Дина'], poll: true, note: '' }], '«Все» — имена, сервер их понимает');
 assert.equal(await p2.locator('#toast.err').count(), 1);
-// «Кого тегнуть» и «Идут» без повторов и без «Не идут»; больше пяти — четыре кружка и сколько ещё
+// «Участники» и «Идут» без повторов и без «Не идут»; больше пяти — четыре кружка и сколько ещё
 assert.equal(await p2.locator('.item .faces').getAttribute('aria-label'), 'Аня, Борис, Вера, Дина, Ева, Жора');
 assert.equal(flat([await p2.locator('.item .faces').innerText()])[0], 'А Б В Д +2');
 if (OUT) await shot('02b-plan-six', p2);

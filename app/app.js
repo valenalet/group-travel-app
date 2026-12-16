@@ -589,7 +589,7 @@
   // «Где» — название места, «Ссылка» — любая карта. Вписанное в таблицу не ссылкой остаётся текстом
   const mapUrl = p => (isUrl(p.link) ? p.link : '');
 
-  // «Кого тегнуть»: отмечены все участники — «Все», а не список имён. Хранятся всё равно имена: их понимают сервер и таблица
+  // «Участники» события (в таблице — «Кого тегнуть»): отмечены все — «Все», а не список имён. Хранятся всё равно имена: их понимают сервер и таблица
   const tags = p => (names().every(n => p.tag.map(known).includes(n)) ? 'Все' : p.tag.join(', '));
 
   // Метка контуром, в стиле ✎ и ✓: такого символа в шрифтах нет
@@ -600,7 +600,7 @@
 
   const SEND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 2.5 11 13M21.5 2.5l-6.5 19-4-8.5-8.5-4z"/></svg>';
 
-  // Кто идёт: «Кого тегнуть» и ответившие «Пойду» (их же зовёт напоминание) без ответивших «Не пойду»
+  // Кто идёт: «Участники» и ответившие «Пойду» (их же зовёт напоминание) без ответивших «Не пойду»
   const crew = p => [...new Set([...p.tag.map(n => known(n) || n), ...p.going])].filter(n => !p.notGoing.includes(n));
 
   // Строка плана: название, место (есть ссылка — со стрелкой и открывает карту) и кружки тех, кто идёт. Ссылка, опрос и «Не идут» — в карточке
@@ -619,7 +619,7 @@
     return `<div class="row head"><h2 class="grow">${esc(p.what)}${p.poll ? ' <span class="poll" title="Опрос в чате">📊</span>' : ''}</h2>` +
       '<button class="btn small ghost" data-act="close">Закрыть</button></div><div class="card">' +
       `<div class="two"><div>${row('Дата', esc(dayTitle(p.date)))}</div><div>${row('Время', esc(p.time))}</div></div>` + row('Где', esc(p.where)) + row('Ссылка на карту', map ? web(map, esc(map)) : esc(p.link)) +
-      row('Кого тегнуть', esc(tags(p))) + row('Идут', esc(p.going.join(', '))) +
+      row('Участники', esc(tags(p))) + row('Идут', esc(p.going.join(', '))) +
       row('Не идут', esc(p.notGoing.join(', '))) + row('Комментарий', esc(p.note)) +
       (by ? `<div class="hint" style="margin-top:12px">${by}</div>` : '') + '</div>' +
       (map ? web(map, 'Открыть карту', ' class="btn"') : '') + '<button class="btn ghost" data-act="editEv">Изменить</button>';
@@ -667,12 +667,12 @@
       `<div class="card"><div class="two"><div><label>Дата</label><input type="date" data-e="date" value="${esc(e.date)}"></div>` +
       `<div><label>Время</label>${done(`<input type="time" data-e="time" value="${esc(e.time)}">`)}</div></div>` +
       '<label>Что</label>' + text('what', 'Ужин, экскурсия, выезд', ' maxlength="200"') + '<label>Где</label>' + text('where', 'Лобби отеля, ресторан', ' maxlength="200"') +
-      '<label>Ссылка на карту</label>' + text('link', 'https://', ' type="url" inputmode="url"') + '<label>Кого тегнуть</label>' + people('tag', n => !!e.tag[n], '', 'tagAll') +
+      '<label>Ссылка на карту</label>' + text('link', 'https://', ' type="url" inputmode="url"') + '<label>Участники</label>' + people('tag', n => !!e.tag[n], '', 'tagAll') +
       '<label>Комментарий</label>' + done(`<textarea data-e="note" rows="3" maxlength="500" placeholder="Что взять, о чём договорились">${esc(e.note)}</textarea>`);
     // опрос — один на событие: второй раз сервер его не шлёт
     h += e.polled ? '<div class="check">📊 Опрос уже в чате</div>'
-      : `<label class="check"><input type="checkbox" data-e="poll"${e.poll ? ' checked' : ''}${S.d.trip.chat ? '' : ' disabled'}>Спросить в чате, кто пойдёт</label>` +
-        (S.d.trip.chat ? '' : '<div class="hint">У поездки нет чата: опрос некуда прислать</div>');
+      : `<label class="check"><input type="checkbox" data-e="poll"${e.poll ? ' checked' : ''}${S.d.trip.chat ? '' : ' disabled'}>Создать опрос в чате</label>` +
+        `<div class="hint">${S.d.trip.chat ? 'Пойду / Не пойду, участников бот тегнет' : 'У поездки нет чата: опрос некуда прислать'}</div>`;
     h += '</div><div id="calc" class="calc"></div><button id="save" class="btn" data-act="saveEv">Сохранить</button>';
     return h + (e.id ? '<button class="btn danger" data-act="cancelEv">Отменить событие</button>' : '');
   }

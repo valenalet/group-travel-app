@@ -733,7 +733,7 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   for (const [action, req, re] of [
     ['save', { kind: 'expense', data: { date: '2027-01-10', what: 'Ужин', amount: 100, cur: 'RUB', payers: [{ name: 'Аня' }], shares: [{ name: 'Глеб' }] } }, /«Платил»/],
     ['save', { kind: 'expense', data: { date: '2027-01-10', what: 'Ужин', amount: 100, cur: 'RUB', payers: [{ name: 'Глеб' }], shares: [{ name: 'Аня' }] } }, /«Участвовал»/],
-    ['savePlan', { data: { date: '2027-01-10', what: 'Вылет', tag: ['Аня'] } }, /«Кого тегнуть»/],
+    ['savePlan', { data: { date: '2027-01-10', what: 'Вылет', tag: ['Аня'] } }, /«Участники»/],
   ]) assert.throws(() => api(fake, ANYA, action, Object.assign({ trip: away.id }, req)), re, action);
   assert.equal(books(), was5);
 
@@ -855,6 +855,11 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   assert.deepEqual(polls(), [{ method: 'sendPoll', chat_id: '-101', question: '20.12.2026 9:30 — Музей, Центр',
     options: [{ text: 'Пойду' }, { text: 'Не пойду' }], is_anonymous: false }]);
   assert.equal(fake.props['POLL_' + poll], '1:2');
+  // участников зовёт ответ на опрос: в самом опросе упоминания не работают
+  const calls = () => fake.sent.filter(m => m.method === 'sendMessage' && /^Ждём ответ/.test(m.text));
+  assert.deepEqual(calls(), [{ method: 'sendMessage', parse_mode: 'HTML', chat_id: '-101', text: 'Ждём ответ: <a href="tg://user?id=1">Аня</a>, @boris',
+    reply_parameters: { message_id: calls()[0].reply_parameters.message_id, allow_sending_without_reply: true } }]);
+  assert.ok(calls()[0].reply_parameters.message_id > 0);
   assert.deepEqual(r.plan[1], { row: 3, id: 2, date: '2026-12-20', time: '9:30', what: 'Музей', where: 'Центр', link: 'https://example.com/museum',
     tag: ['Аня', 'Борис'], going: [], notGoing: [], poll: true, status: 'Активно', by: 'Аня', editedBy: 'Аня', edited: r.plan[1].edited, note: 'Взять студенческие\nи наличные' });
   // Правка той же строки: опрос второй раз не шлётся
@@ -864,12 +869,13 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   // Длинный вопрос обрезан до 300 знаков, комментарий — до 500
   r = api(fake, ANYA, 'savePlan', { trip: '1', data: { date: '2026-12-21', what: 'М'.repeat(200), where: 'Г'.repeat(200), poll: true, note: 'К'.repeat(600) } });
   assert.equal(polls().at(-1).question.length, 300);
+  assert.equal(calls().length, 1, 'участников не выбрали — звать некого');
   assert.deepEqual([cells('main', 4).Комментарий.length, r.plan.find(p => p.id === 3).note.length], [500, 500]);
 
   // Ошибки формы: ничего не записано
   const was = JSON.stringify(fake.books);
   for (const [d, re] of [[{ what: ' ' }, /«Что»/], [{ date: '' }, /«Дата»/], [{ time: '25:00' }, /«Время»/], [{ time: '9' }, /«Время»/],
-    [{ link: 'javascript:alert(1)' }, /«Ссылка»/], [{ tag: ['Петя'] }, /«Кого тегнуть»/]]) {
+    [{ link: 'javascript:alert(1)' }, /«Ссылка»/], [{ tag: ['Петя'] }, /«Участники»/]]) {
     assert.throws(() => api(fake, ANYA, 'savePlan', { trip: '1', data: Object.assign({}, ev, d) }), re, JSON.stringify(d));
   }
   assert.throws(() => api(fake, ANYA, 'savePlan', { trip: '1', id: 99, data: ev }), /Этой записи уже нет/);
@@ -883,6 +889,11 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   delete fake.fail.sendPoll;
   r = api(fake, ANYA, 'savePlan', { trip: '1', id: 4, data: Object.assign({}, ev, { what: 'Ужин' }) });
   assert.deepEqual([r.warning, cells('main', 5).Опрос, fake.props['POLL_' + pollId(3)]], [undefined, pollId(3), '1:4']);
+  // Упоминания не ушли: опрос в чате и записан, событие сохранено, повтора со страницы нет
+  fake.fail.sendMessage = 'Bad Request';
+  r = api(fake, ANYA, 'savePlan', { trip: '1', id: 1, data: Object.assign({}, ev, { what: 'Руками' }) });
+  assert.deepEqual([r.warning, cells('main', 2).Опрос, fake.props['POLL_' + pollId(4)]], [undefined, pollId(4), '1:1']);
+  delete fake.fail.sendMessage;
   // Сеть упала на опросе: событие сохранено, warning, а не ошибка (повтор со страницы завёл бы второе событие)
   const fetchAll = fake.globals.UrlFetchApp.fetchAll;
   fake.globals.UrlFetchApp.fetchAll = () => { throw new Error('Address unavailable'); };
