@@ -13,9 +13,9 @@
   // preview — текст «кто кому» перед отправкой; ev — форма события; card — ID события в карточке; past — видны прошедшие дни плана; tf — форма поездки;
   // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — форма «Моя часть» {id, amount};
   // pair — раскрытая строка «Кто кому переводит» («от→кому»); man — форма человека компании {key, name, nick, sex}, key пустой — новый;
-  // fix — компания в режиме «Изменить»: нажатие на человека открывает его форму
+  // crew — открыт экран «Компания»
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', ren: null, preview: false,
-    ev: null, card: null, past: false, tf: null, busy: false, stale: false, fill: null, pair: '', man: null, fix: false };
+    ev: null, card: null, past: false, tf: null, busy: false, stale: false, fill: null, pair: '', man: null, crew: false };
   const $app = document.getElementById('app'), BOOT = $app.innerHTML;
   let nav = 0; // номер перехода: ответ сервера, пришедший после следующего перехода, экран не трогает
 
@@ -51,7 +51,7 @@
   const keep = d => store('trip-' + d.trip.id, JSON.stringify(d));
   // Пока данные прошлого запуска: дата и всё, что пишет в таблицу, неактивны — их «Сегодня» могло быть вчерашним
   // ✎ и ＋ стартового экрана — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера
-  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave], [data-act=confirm], [data-act=editTrip], [data-act=man], [data-act=fix]';
+  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave], [data-act=confirm], [data-act=editTrip], [data-act=man], [data-act=crew]';
 
   const pause = i => new Promise(ok => setTimeout(ok, 1000 * 2 ** i));
   // Ответ сервера {ok, result} или {ok: false, error, busy?}; тестовый режим отвечает так же
@@ -119,10 +119,9 @@
     list.slice(0, 7).map(p => ava(p.name)).join('') + (list.length > 7 ? `<span class="ava more">+${list.length - 7}</span>` : '') + '</div>';
 
   // Значок-кнопка: ✎ и ＋, как у списков finance-app
-  const tool = (act, v, icon, aria, on) => `<button class="tool${on ? ' on' : ''}" data-act="${act}" data-v="${esc(v)}" aria-label="${esc(aria)}"${on == null ? '' : ` aria-pressed="${on}"`}>${icon}</button>`;
-  const plus = () => tool('man', '', '＋', 'Добавить человека в компанию');
+  const tool = (act, v, icon, aria) => `<button class="tool" data-act="${act}" data-v="${esc(v)}" aria-label="${esc(aria)}">${icon}</button>`;
 
-  /* ---------- стартовый экран, форма человека и форма поездки ---------- */
+  /* ---------- стартовый экран, компания, форма человека и форма поездки ---------- */
 
   function homeHtml() {
     const h = S.h;
@@ -132,13 +131,18 @@
       tool('editTrip', t.id, '✎', 'Изменить поездку «' + t.name + '»') + '</div>').join('')
       : '<div class="card hint">Поездок пока нет. ' + (h.canCreate ? 'Создай первую' : 'Попроси, чтобы тебя добавили в поездку, — она появится здесь') + '</div>');
     if (h.canCreate) out += '<button class="btn" data-act="newTrip">Создать поездку</button>';
-    // ✎ включает режим «Изменить»: нажатие на человека открывает его форму
     if (h.canCreate) {
-      out += '<div class="row tools"><h3 class="day grow">Компания</h3>' + plus() + tool('fix', '', '✎', 'Изменить', S.fix) + `</div><div class="card crowd${S.fix ? ' fixing' : ''}">` +
-        h.company.map(p => who(p.name, S.fix ? 'man' : '', p.key, null, p.me)).join('') + '</div>';
+      out += '<h3 class="day">Компания</h3><div class="trip"><div class="card crowd">' + h.company.map(p => who(p.name, '', '', null, p.me)).join('') + '</div>' +
+        tool('crew', '', '✎', 'Изменить компанию') + '</div>';
     }
     return out + '</div>';
   }
+
+  // Компания: новый человек — кнопкой, остальные — списком; строка открывает форму человека
+  const crewHtml = () => '<div class="row head"><h2 class="grow">Компания</h2><button class="btn small ghost" data-act="close">Закрыть</button></div>' +
+    '<button class="btn mb" data-act="man" data-v="">Добавить нового</button><div class="card">' +
+    S.h.company.map(p => `<button class="item" data-act="man" data-v="${esc(p.key)}">${ava(p.name)}<span class="grow">${esc(p.name)}${p.me ? '<span class="hint"> · я</span>' : ''}</span>` +
+      '<span class="tool" aria-hidden="true">✎</span></button>').join('') + '</div>';
 
   // Те же правила, что у сервера (savePerson, freeName_). Занятое имя и ник проверит он
   function manCheck() {
@@ -206,7 +210,7 @@
     if (t.id) h += S.d.trip.chat ? '<div class="card hint">Чат привязан</div>' : bindHtml(); // о чате спрашивают в настройках поездки
     // создатель — кружок-переключатель: может создать поездку и не ехать сам
     h += '<div class="card"><h3>Участники</h3><div class="crowd">' + (t.id ? S.d.people.map(p => who(p.name)).join('') : who(S.h.me, 'self', '', !!t.self)) + '</div>';
-    h += '<div class="row tools"><label class="grow">Из компании</label>' + plus() + '</div>' +
+    h += '<div class="row tools"><label class="grow">Из компании</label>' + tool('man', '', '＋', 'Добавить человека в компанию') + '</div>' +
       (list.length ? '<div class="crowd">' + list.map(p => who(p.name, 'pick', p.key, !!t.pick[p.key])).join('') + '</div>'
         : '<div class="hint">Все из компании уже здесь. ＋ добавит нового человека</div>') + '</div>';
     return h + `<div id="calc" class="calc"></div><button id="save" class="btn" data-act="saveTrip">${t.id ? 'Сохранить' : S.busy ? 'Создаю поездку…' : 'Создать поездку'}</button>`;
@@ -663,10 +667,10 @@
 
   /* ---------- действия и запуск ---------- */
 
-  // Что закроет «назад»: форма человека (из формы поездки — обратно в неё), форма поездки, «Моя часть», события, карточка события, открытая запись или возврат; иначе — раздел (ACT.back)
+  // Что закроет «назад»: форма человека (обратно в форму поездки или в «Компанию»), форма поездки, «Компания», «Моя часть», события, карточка события, открытая запись или возврат; иначе — раздел (ACT.back)
   // событие открывают и из «Сегодня» обзора: там же его карточка и форма, «назад» — снова обзор
   const planLike = () => !S.tab || S.tab === 'plan';
-  const sub = () => (S.man ? 'man' : S.tf ? 'tf' : S.fill ? 'fill' : planLike() && S.ev ? 'ev' : planLike() && S.card && evOf(S.card) ? 'card'
+  const sub = () => (S.man ? 'man' : S.tf ? 'tf' : S.crew ? 'crew' : S.fill ? 'fill' : planLike() && S.ev ? 'ev' : planLike() && S.card && evOf(S.card) ? 'card'
     : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : '');
 
   const ACT = {
@@ -702,6 +706,7 @@
       const s = sub(), back = S.back;
       if (s === 'man') S.man = null;
       else if (s === 'tf') return ACT.home(); // форму поездки открывают со стартового экрана — на него и возвращаемся, со свежим списком
+      else if (s === 'crew') S.crew = false;
       else if (s === 'ev') S.ev = null; // у события из карточки — обратно в карточку
       else if (s === 'card') S.card = null;
       else if (s === 'fill') S.fill = null;
@@ -762,7 +767,7 @@
       return 'Событие отменено';
     })),
     // компания
-    fix: () => { S.fix = !S.fix; render(); },
+    crew: () => { S.crew = true; render(); scrollTo(0, 0); },
     man: key => {
       const p = S.h.company.find(x => x.key === key) || { name: '', nick: '', sex: '' };
       S.man = { key, name: p.name, nick: p.nick && '@' + cleanNick_(p.nick), sex: p.sex };
@@ -775,7 +780,7 @@
       const m = S.man, r = await api('savePerson', { key: m.key || undefined, data: manCheck().data });
       setHome(r);
       if (S.tf && !m.key) S.tf.pick[r.key] = true;
-      Object.assign(S, { man: null, fix: false });
+      S.man = null;
       return m.key ? 'Сохранено' : '«' + m.name.trim() + '» — в компании';
     }),
     // поездка
@@ -810,11 +815,11 @@
     if (inTrip && S.fill && !mine().some(o => String(o.id) === String(S.fill.id))) S.fill = null; // уже вписали (правкой расхода)
     document.querySelector('nav').hidden = !inTrip || !S.tab; // в обзоре разделы — плитками
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === S.tab));
-    $app.innerHTML = S.man ? manHtml() : S.tf ? tripFormHtml() : !inTrip ? homeHtml() : headHtml() + (S.fill ? fillHtml()
+    $app.innerHTML = S.man ? manHtml() : S.tf ? tripFormHtml() : S.crew ? crewHtml() : !inTrip ? homeHtml() : headHtml() + (S.fill ? fillHtml()
       : (S.tab === 'expense' && !sub() ? waitHtml() : '') + { '': overHtml, plan: planHtml, expense: formHtml, balance: balanceHtml, history: histHtml }[S.tab]());
     if (S.busy) $app.querySelectorAll('button').forEach(b => (b.disabled = true));
     else if (S.stale) $app.querySelectorAll(STALE).forEach(b => (b.disabled = true));
-    if (BB) BB[S.view === 'trip' || S.tf || S.man ? 'show' : 'hide']();
+    if (BB) BB[S.view === 'trip' || S.tf || S.man || S.crew ? 'show' : 'hide']();
     refresh();
   }
 
@@ -888,7 +893,7 @@
   // Стартовый экран: сразу прошлый список (этого запуска или с телефона), свежий — с сервера
   async function goHome() {
     const my = ++nav, old = S.h || cached('home');
-    Object.assign(S, { view: 'home', tf: null, man: null, fix: false, h: old, stale: !!old });
+    Object.assign(S, { view: 'home', tf: null, man: null, crew: false, h: old, stale: !!old });
     document.body.classList.add('stale');
     if (old) render();
     else { $app.innerHTML = BOOT; document.querySelector('nav').hidden = true; if (BB) BB.hide(); }
@@ -939,7 +944,7 @@
   function show(d) {
     setData(d);
     if (!d.trip.curs.includes(S.cur)) S.cur = d.trip.curs[0];
-    Object.assign(S, { view: 'trip', tf: null, fix: false, ev: null, card: null, past: false, ren: null, preview: false, fill: null, pair: '' });
+    Object.assign(S, { view: 'trip', tf: null, ev: null, card: null, past: false, ren: null, preview: false, fill: null, pair: '' });
     blank();
     render();
   }

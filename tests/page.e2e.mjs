@@ -103,7 +103,7 @@ assert.equal(await btn('Создать поездку').isVisible(), true);
 const mid = await page.evaluate(() => { const l = document.querySelector('.home').children, top = l[0].getBoundingClientRect().top; return { top, bottom: innerHeight - l[l.length - 1].getBoundingClientRect().bottom }; });
 assert.ok(mid.top > 60 && mid.bottom > 60, 'поездки — посередине экрана, а не у верхнего края: ' + JSON.stringify(mid));
 const off = await page.locator('.trip').evaluateAll(l => l.map(t => [...t.children].map(x => x.getBoundingClientRect()).map(r => (r.top + r.bottom) / 2)).map(([card, edit]) => Math.abs(card - edit)));
-assert.ok(off.length === 2 && off.every(x => x < 1), '✎ — посередине высоты карточки: ' + off);
+assert.ok(off.length === 3 && off.every(x => x < 1), '✎ — посередине высоты карточек поездок и «Компании»: ' + off);
 if (OUT) await shot('01-home');
 
 /* ---------- вход в поездку: обзор с плитками разделов, затем «План» ---------- */
@@ -536,17 +536,19 @@ await save.click();
 await toast(/^Запись отменена: её уже не исправить$/);
 assert.equal(await page.locator('h2').innerText(), 'Расход #8', 'форма осталась открытой');
 
-/* ---------- компания: ＋ и ✎ ---------- */
+/* ---------- компания: ✎ — экран со списком ---------- */
 
 await page.click('[data-act=back]'); // первое «назад» закрывает запись
 await back();
 const mf = k => page.locator(`[data-m="${k}"]`), sex = v => page.click(`[data-act=sex][data-v="${v}"]`);
 assert.deepEqual(await crew(), ['Аня · я', 'Борис', 'Вероника', 'Глеб', 'Дина', 'Ева'], 'переименованная — под новым именем');
-assert.equal(await page.locator('.crowd button').count(), 0, 'без ✎ люди не нажимаются');
-await page.click('[data-act=fix]');
-assert.equal(await page.locator('[data-act=fix]').getAttribute('aria-pressed'), 'true');
-if (OUT) await shot('01a-company-fix');
-await page.locator('.crowd button', { hasText: 'Ева' }).click();
+assert.equal(await page.locator('.crowd button').count(), 0, 'на стартовом экране люди не нажимаются');
+const staff = () => page.locator('.item[data-act=man] .grow').allInnerTexts();
+await page.click('[data-act=crew]');
+assert.equal(await page.locator('h2').innerText(), 'Компания');
+assert.deepEqual(await staff(), ['Аня · я', 'Борис', 'Вероника', 'Глеб', 'Дина', 'Ева']);
+if (OUT) await shot('01a-company');
+await page.locator('.item', { hasText: 'Ева' }).click();
 assert.deepEqual([await page.locator('h2').innerText(), await mf('name').inputValue(), await mf('nick').inputValue()], ['Изменить', 'Ева', '@eva_trip']);
 await wrong(/^Выбери пол$/, 'пол обязателен');
 await sex('Ж');
@@ -556,8 +558,8 @@ await wrong(/^Ник — от 5 до 32/, 'короткий ник');
 await mf('nick').fill('@eva_trip');
 await save.click();
 await toast(/^Сохранено$/);
-assert.deepEqual([await page.locator('.crowd button').count(), await page.locator('[data-act=fix]').getAttribute('aria-pressed')], [0, 'false'], 'после сохранения ✎ выключен');
-await page.locator('.tools [data-act=man]').click();
+assert.equal(await page.locator('h2').innerText(), 'Компания', 'после сохранения — снова список');
+await btn('Добавить нового').click();
 assert.deepEqual([await page.locator('h2').innerText(), await save.isDisabled()], ['Новый человек', true]);
 await mf('name').fill('борис');
 await sex('М');
@@ -565,7 +567,9 @@ await save.click();
 await toast(/^Имя «Борис» уже занято$/);
 assert.equal(await mf('name').inputValue(), 'борис', 'ошибка сервера — форма на месте');
 await btn('Закрыть').click();
-assert.equal((await crew()).length, 6, '«Закрыть» — на стартовый экран, никого не добавили');
+assert.equal((await staff()).length, 6, '«Закрыть» — обратно в список, никого не добавили');
+await btn('Закрыть').click();
+assert.equal((await crew()).length, 6, 'ещё раз «Закрыть» — стартовый экран');
 
 /* ---------- новая поездка: люди — из компании ---------- */
 
