@@ -146,6 +146,15 @@ assert.equal(await page.locator('nav .on').getAttribute('data-v'), 'plan');
 assert.match(await page.locator('h3.day').first().innerText(), /^Сегодня, \d\d\.\d\d$/);
 assert.match(await page.locator('h3.day').nth(1).innerText(), /^Завтра, /);
 const evs = () => page.locator('[data-act=ev]').allInnerTexts().then(flat);
+// Текст строки — посередине между краем карточки и линией: и у первой строки, и у последней
+const level = async (where, n) => {
+  const gaps = await page.locator('.day + .card > .item').evaluateAll(l => l.map(x => {
+    const c = x.parentNode.getBoundingClientRect(), r = x.getBoundingClientRect(), g = x.querySelector('.grow').getBoundingClientRect();
+    return (g.top - (x.previousElementSibling ? r.top : c.top)) - ((x.nextElementSibling ? r.bottom : c.bottom) - g.bottom);
+  }));
+  assert.ok(gaps.length >= n && gaps.every(x => Math.abs(x) <= 1), where + ': текст не посередине строки: ' + gaps);
+};
+await level('План', 5);
 assert.deepEqual((await evs()).slice(0, 3), ['9:00 Завтрак Отель', '14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис',
   '10:30 Экскурсия на острова Пристань · Ссылка · 👥 Все'], 'тегнуты все участники — «Все»');
 assert.equal(await page.locator('a', { hasText: 'Ссылка' }).first().getAttribute('href'), 'https://example.com/beach');
@@ -297,6 +306,7 @@ assert.equal(await banner().count(), 0, 'Аня свою сумму вписал
 
 await tab('history');
 assert.ok((await page.locator('h3.day').allInnerTexts()).every(s => /^\d\d\.\d\d\.\d{4}$/.test(s)), 'даты «Истории» — с годом');
+await level('История', 5);
 if (OUT) await shot('05-history');
 const item = text => page.locator('.item', { hasText: text });
 assert.match(await item('Ужин в порту').innerText(), /платила: Аня · записала: Аня · изменила: Вера/, 'кто платил, записал и изменил');

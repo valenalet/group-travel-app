@@ -87,6 +87,10 @@
   .item { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .item:last-child { border-bottom: 0; }
   .item.tap { cursor: pointer; }
+  /* список под заголовком дня: отступ карточки не складывается с отступом крайней строки, иначе её текст — не посередине */
+  .day + .card > .item { padding: 12px 0; }
+  .day + .card > .item:first-child { margin-top: -12px; }
+  .day + .card > .item:last-child { margin-bottom: -12px; }
   .off .t, .off .sum { opacity: .5; text-decoration: line-through; } /* отменённая запись; под формой расхода — часть, которую человек покрыл сам */
   .note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-line; } /* комментарий — не больше двух строк */
   .sum { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -108,7 +112,6 @@
   /* карточка события: текст людей как вписан — с переносами строк, длинная ссылка не вылезает за карточку */
   .val { white-space: pre-line; overflow-wrap: anywhere; }
   /* строка плана: время, название и метка карты — посередине высоты (.item); метка — палец попадает в 44px, а строку она не раздвигает */
-  .item[data-act=ev] { padding: 12px 0; }
   .map { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -12px -8px -12px 0; color: var(--btn); }
   .map svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
   /* шапка поездки: ‹ (в браузере; в Telegram — его кнопка «назад»), название и даты */
@@ -188,7 +191,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=18"></script>
-<script src="app.js?v=18"></script>
+<script src="../apps-script/Logic.js?v=19"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>
