@@ -17,6 +17,7 @@
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', ren: null, preview: false,
     ev: null, card: null, past: false, tf: null, busy: false, stale: false, fill: null, pair: '', man: null, one: '' };
   const $app = document.getElementById('app'), BOOT = $app.innerHTML;
+  let hit = {}; // data-* нажатой кнопки: бледнеет, пока идёт запись (render)
   let nav = 0; // номер перехода: ответ сервера, пришедший после следующего перехода, экран не трогает
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -52,7 +53,7 @@
   const keep = d => store('trip-' + d.trip.id, JSON.stringify(d));
   // Пока данные прошлого запуска: дата и всё, что пишет в таблицу, неактивны — их «Сегодня» могло быть вчерашним
   // ✎ и ＋ стартового экрана — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера
-  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave], [data-act=confirm], [data-act=editTrip], [data-act=man]';
+  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave], [data-act=confirm], [data-act=late], [data-act=editTrip], [data-act=man]';
 
   const pause = i => new Promise(ok => setTimeout(ok, 1000 * 2 ** i));
   // Ответ сервера {ok, result} или {ok: false, error, busy?}; тестовый режим отвечает так же
@@ -91,7 +92,7 @@
 
   const ask = text => new Promise(ok => (tg && tg.isVersionAtLeast('6.2') ? tg.showConfirm(text, ok) : ok(confirm(text))));
 
-  // Запрос с записью: кнопки гаснут до ответа, ошибка видна внизу. fn возвращает текст подсказки
+  // Запрос с записью: до ответа нажатая кнопка бледнеет, остальные не нажимаются (render), ошибка видна внизу. fn возвращает текст подсказки
   async function run(fn) {
     if (S.busy) return;
     S.busy = true;
@@ -344,7 +345,7 @@
     const calc = document.getElementById('calc'), save = document.getElementById('save');
     if (!save) return;
     const c = S.man ? manCheck() : S.tf ? tripCheck() : S.fill ? fillCheck() : planLike() && S.ev ? evCheck() : check();
-    save.disabled = S.busy || S.stale || !c.data;
+    save.disabled = S.stale || !c.data;
     calc.className = 'calc' + (c.error ? ' err' : ' hint');
     calc.innerHTML = c.error ? esc(c.error) : c.parts ? owesHtml(c) : '';
     // пустое поле с остатком (rest) — по мере ввода; поле, где сейчас печатают, не трогаем
@@ -845,10 +846,14 @@
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === S.tab));
     $app.innerHTML = S.man ? manHtml() : S.tf ? tripFormHtml() : one() ? oneHtml(one()) : !inTrip ? homeHtml() : headHtml() + (S.fill ? fillHtml()
       : (S.tab === 'expense' && !sub() ? waitHtml() : '') + { '': overHtml, plan: planHtml, expense: formHtml, balance: balanceHtml, history: histHtml }[S.tab]());
-    if (S.busy) $app.querySelectorAll('button').forEach(b => (b.disabled = true));
-    else if (S.stale) $app.querySelectorAll(STALE).forEach(b => (b.disabled = true));
+    if (S.stale) $app.querySelectorAll(STALE).forEach(b => (b.disabled = true));
     if (BB) BB[S.view === 'trip' || S.tf || S.man || one() ? 'show' : 'hide']();
     refresh();
+    // идёт запись: бледнеет только нажатая кнопка, остальные ждут с прежним видом (.hold); плитки разделов работают, как меню снизу
+    if (S.busy) $app.querySelectorAll('button:enabled:not([data-act=tab])').forEach(b => {
+      b.disabled = true;
+      b.classList.toggle('hold', b.dataset.act !== hit.act || b.dataset.v !== hit.v);
+    });
   }
 
   function headHtml() {
@@ -867,6 +872,7 @@
     }
     const b = e.target.closest('[data-act]');
     if (!b || b.disabled || (S.busy && b.dataset.act !== 'tab')) return;
+    if (!S.busy) hit = b.dataset;
     ACT[b.dataset.act](b.dataset.v, b.dataset.k);
   });
   // Поля форм события (data-e), поездки (data-t) и человека (data-m): без перерисовки
@@ -946,7 +952,7 @@
     const my = ++nav, fresh = api('load', { trip }), old = cached('trip-' + trip);
     document.body.classList.add('stale'); // полоска сверху, пока идут свежие
     if (old) { S.stale = true; show(old); }
-    else if (S.view) { S.busy = true; render(); } // со стартового экрана без кэша: кнопки гаснут до ответа
+    else if (S.view) { S.busy = true; render(); } // со стартового экрана без кэша: до ответа кнопки не нажимаются
     let d;
     try {
       d = await fresh;

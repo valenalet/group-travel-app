@@ -414,7 +414,10 @@ const got = page.locator('h3:text-is("Вернули?") + .card'), late = page.l
 assert.equal(flat([await got.innerText()])[0], 'Дина отдала 320 000 VND Да Ещё нет');
 assert.equal(await under('Дина→Аня').innerText(), 'ждём, что Аня подтвердит: 320 000 VND');
 const owed = await pair('Дина→Аня').locator('.sum').innerText();
-await got.locator('[data-act=late]').click();
+assert.deepEqual(await page.evaluate(() => {
+  document.querySelector('[data-act=late]').click();
+  return [...document.querySelectorAll('main button')].filter(b => getComputedStyle(b).opacity < 1).map(b => b.innerText);
+}), ['Ещё нет'], 'пока идёт запись, бледнеет только нажатая кнопка');
 await late.waitFor();
 assert.equal(flat([await late.innerText()])[0], 'Дина 320 000 VND Получила');
 assert.deepEqual([await got.count(), await under('Дина→Аня').innerText(), await pair('Дина→Аня').locator('.sum').innerText()],
@@ -1005,6 +1008,11 @@ await p2.locator('body:not(.stale)').waitFor();
 assert.equal(await p2.evaluate(() => document.activeElement.dataset.k), 'amount', 'ответ сервера не закрыл ввод');
 assert.equal(await p2.inputValue('input[data-k="amount"]'), '150 000');
 assert.equal(await p2.locator('#save').isDisabled(), false, '«Сохранить» ожила');
+await p2.reload();
+await p2.evaluate(() => document.querySelector('nav [data-v=balance]').click());
+assert.deepEqual(await p2.locator('body.stale [data-act=confirm], body.stale [data-act=late]').evaluateAll(b => b.map(x => x.disabled)), [true, true], '«Вернули?» ждёт свежие данные');
+await p2.locator('body:not(.stale)').waitFor();
+await p2.evaluate(() => document.querySelector('nav [data-v=expense]').click());
 wait = 0;
 
 // опрос не ушёл: событие сохранено, предупреждение — красным

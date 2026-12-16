@@ -92,7 +92,7 @@
 
   // Страница шлёт тот же запрос, что серверу, только без подписи: apiRun_ идёт мимо checkInit_. Ответ — как у apiPost_
   window.MockApi = async req => {
-    await new Promise(ok => setTimeout(ok, 300)); // как сеть: видно, что кнопки гаснут на время запроса
+    await new Promise(ok => setTimeout(ok, 300)); // как сеть: видно, что нажатая кнопка бледнеет на время запроса
     try {
       const { fake, run } = await ready, result = run(req);
       if (/^send/.test(req.action)) console.info('[тест] в чат поездки ушло:\n' + fake.sent.filter(m => m.method === 'sendMessage').pop().text);
