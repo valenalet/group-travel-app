@@ -684,8 +684,8 @@
 
   // Курсы, по которым считаются долги: 1 дорогой валюты в дешёвой, какая бы ни была основной, — «1 RUB = 320 VND», а не «1 VND = 0 RUB»
   function ratesHtml() {
-    const [main, ...rest] = S.d.trip.curs, one = (a, b, v) => `<div class="nw">1 ${esc(a)} = <b>${esc(money(round_(v, v < 100 ? 2 : 0), b))}</b></div>`;
-    return !rest.length ? '' : '<div class="card rates">' + rest.map(c => { const r = S.d.rates[c]; return r < 1 ? one(main, c, 1 / r) : one(c, main, r); }).join('') + '</div>';
+    const [main, ...rest] = S.d.trip.curs, one = (a, b, v) => `<div class="card"><div class="hint">1 ${esc(a)}</div><b>${esc(money(round_(v, v < 100 ? 2 : 0), b))}</b></div>`;
+    return !rest.length ? '' : '<h3 class="day">Курс</h3><div class="rates">' + rest.map(c => { const r = S.d.rates[c]; return r < 1 ? one(main, c, 1 / r) : one(c, main, r); }).join('') + '</div>';
   }
 
   // Первый экран поездки: под названием — день поездки, плитки разделов, курсы и план на сегодня. Событие из него открывается здесь же
