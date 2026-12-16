@@ -128,7 +128,7 @@ assert.equal(await page.locator('.head [data-act=editTrip]').count(), 0, 'пое
 // что ждёт Аню в разделах: вписать сумму «Рыбного ресторана», подтвердить возврат Дины — сразу под плитками
 assert.equal(flat([await page.locator('.head + .days').innerText()])[0], '4 день из 14 29%', 'сразу под названием, над плитками');
 assert.deepEqual(flat(await page.locator('main > .card').allInnerTexts()), ['Рыбный ресторан платил: Борис 2 400 000 VND',
-  'Дина отдала 320 000 VND Да, получила', '9:00 Завтрак Отель 14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис']);
+  'Дина отдала 320 000 VND Да, получила', '9:00 Завтрак Отель 14:00 Выезд на пляж Холл отеля А Б']);
 assert.doesNotMatch(await main(), /Потрачено|Мой баланс/, 'итоги в обзоре ничего не дают сделать');
 // «Моя часть» из обзора: «назад» — снова обзор
 await page.click('main > .card [data-act=fill]');
@@ -158,10 +158,12 @@ assert.match(await page.locator('h3.day').first().innerText(), /^Сегодня,
 assert.match(await page.locator('h3.day').nth(1).innerText(), /^Завтра, /);
 const evs = () => page.locator('[data-act=ev]').allInnerTexts().then(flat);
 await level('План', 5);
-assert.deepEqual((await evs()).slice(0, 3), ['9:00 Завтрак Отель', '14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис',
-  '10:30 Экскурсия на острова Пристань · Ссылка · 👥 Все'], 'тегнуты все участники — «Все»');
-assert.equal(await page.locator('a', { hasText: 'Ссылка' }).first().getAttribute('href'), 'https://example.com/beach');
-assert.ok((await evs()).includes('20:00 Караоке 📊 Бар у моря Идут (2): Борис, Вера · Не идут (1): Глеб'), 'опрос и голоса');
+assert.deepEqual((await evs()).slice(0, 3), ['9:00 Завтрак Отель', '14:00 Выезд на пляж Холл отеля А Б',
+  '10:30 Экскурсия на острова Пристань А Б В Г Д'], 'название, место и кружки — без ссылки');
+assert.ok((await evs()).includes('20:00 Караоке Бар у моря Б В'), 'из опроса — кто идёт, без «Не идут»');
+assert.deepEqual(await page.locator('.item .faces').evaluateAll(l => l.map(x => x.getAttribute('aria-label'))), ['Аня, Борис', 'Аня, Борис, Вера, Глеб, Дина', 'Борис, Вера']);
+const cols = await page.locator('main > .tools .tool, .item .ava:last-child').evaluateAll(l => l.map(x => x.getBoundingClientRect()).map(r => Math.round((r.left + r.right) / 2)));
+assert.equal(new Set(cols).size, 1, 'самолётик и последний кружок — одним столбиком: ' + cols);
 assert.equal(await page.locator('text=Привязать чат').count(), 0, 'у поездки с чатом карточки нет');
 assert.ok(!(await main()).includes('Прогулка по старому городу'), 'вчерашнее — свёрнуто');
 if (OUT) await shot('02-plan');
@@ -175,7 +177,7 @@ await plane(0).click();
 assert.equal(await page.locator('.preview').count(), 0);
 await plane(1).click();
 await btn('Отмена').click();
-assert.equal((await evs())[2], '10:30 Экскурсия на острова Пристань · Ссылка · 👥 Все');
+assert.equal((await evs())[2], '10:30 Экскурсия на острова Пристань А Б В Г Д');
 await plane(1).click();
 const planned = page.waitForEvent('console', m => m.text().startsWith('[тест] в чат'));
 await page.click('[data-act=send]');
@@ -473,10 +475,10 @@ assert.ok(!hist.includes('Вера'), 'старого имени в «Истор
 await tab('plan');
 const ev = k => page.locator(`[data-e="${k}"]`), row = text => page.locator('[data-act=ev]', { hasText: text });
 const SEARCH = 'https://www.google.com/maps/search/?api=1&query=';
-// Метка карты — только у события с местом: ссылка на Google Карты как есть, иначе поиск по «Где»
+// Место — ссылка на карту: ссылка на Google Карты как есть, иначе поиск по «Где»
 assert.equal(await row('Завтрак').locator('a.map').getAttribute('href'), SEARCH + encodeURIComponent('Отель'));
 assert.equal(await row('Прощальный ужин').locator('a.map').getAttribute('href'), 'https://maps.google.com/?q=seafood+restaurant');
-// Метка открывает карту, а не карточку (переход здесь гасим: в тесте в сеть не ходим)
+// Место открывает карту, а не карточку (переход здесь гасим: в тесте в сеть не ходим)
 await row('Завтрак').locator('a.map').evaluate(a => { a.addEventListener('click', e => e.preventDefault(), { once: true }); a.click(); });
 assert.equal(await page.locator('[data-act=editEv]').count(), 0);
 // нажатие на строку — карточка, а не форма
@@ -527,8 +529,8 @@ if (OUT) await shot('08-event');
 await save.click();
 await toast(/^Событие записано$/);
 const coffee = row('Кофе на рынке');
-assert.equal(flat([await coffee.innerText()])[0], '11:15 Кофе на рынке 📊 Ссылка · 👥 Борис', 'в списке — со значком опроса');
-assert.equal(await coffee.locator('a.map').count(), 0, 'места нет — нет и метки карты');
+assert.equal(flat([await coffee.innerText()])[0], '11:15 Кофе на рынке Б');
+assert.equal(await coffee.locator('a.map').count(), 0, 'места нет — нет и ссылки на карту');
 // в карточке комментарий как вписан: с переносом строки, «<» — текстом; кнопки карты нет
 await coffee.click();
 if (OUT) await shot('08-card-note');
@@ -546,13 +548,14 @@ assert.deepEqual(await page.locator('.chip.on[data-act=tag]').allInnerTexts(), [
 assert.equal(await ev('poll').count(), 0);
 assert.match(await main(), /Опрос уже в чате/);
 await ev('what').fill('Кофе и рынок');
+await ev('link').fill('https://maps.app.goo.gl/market');
 await ev('time').fill('');
 await save.click();
 await toast(/^Событие сохранено$/);
 assert.equal(await page.locator('h2').innerText(), 'Кофе и рынок 📊', 'после правки — снова карточка');
 await page.click('[data-act=back]');
 const edited = row('Кофе и рынок');
-assert.equal(flat([await edited.innerText()])[0], 'Кофе и рынок 📊 Ссылка · 👥 Борис', 'без времени');
+assert.equal(flat([await edited.innerText()])[0], 'Кофе и рынок На карте Б', 'без времени; места нет, но ссылка — на карту');
 assert.match((await evs())[0], /^Кофе и рынок/, 'без времени — сверху дня');
 // отмена с подтверждением: из списка пропало
 await edited.click();
@@ -792,8 +795,6 @@ await save.click();
 await toast(/^Событие записано$/);
 await page.locator('.tiles').waitFor();
 assert.deepEqual(flat(await page.locator('[data-act=ev]').allInnerTexts()), ['Прогулка Набережная'], 'сохранило — снова обзор, событие в нём');
-const cols = await page.locator('.tiles ~ .tools .tool, a.map').evaluateAll(l => l.map(x => x.getBoundingClientRect()).map(r => Math.round((r.left + r.right) / 2)));
-assert.ok(cols.length === 2 && cols[0] === cols[1], '＋ и метка карты — одним столбиком: ' + cols);
 
 /* ---------- несколько плательщиков: суммы, ошибки, баланс ---------- */
 
@@ -997,7 +998,8 @@ wait = 0;
 
 // опрос не ушёл: событие сохранено, предупреждение — красным
 seen.length = 0;
-reply = { ok: true, result: Object.assign({ id: 9, warning: 'Опрос не отправлен: Telegram его не принял, попробуй сохранить ещё раз' }, LOAD) };
+reply = { ok: true, result: Object.assign({ id: 9, warning: 'Опрос не отправлен: Telegram его не принял, попробуй сохранить ещё раз' }, LOAD,
+  { plan: [{ ...LOAD.plan[1], date: LOAD.today, tag: ['Аня', 'Борис', 'Вера', 'Глеб', 'Дина'], going: ['Ева', 'Жора', 'Аня'], notGoing: ['Глеб'] }] }) };
 await p2.evaluate(() => document.activeElement.blur()); // пока печатают, меню спрятано
 await p2.click('nav [data-v=plan]');
 await p2.click('[data-act=newEv]');
@@ -1009,6 +1011,10 @@ await toast(/^Событие записано\. Опрос не отправле
 assert.deepEqual([bodies()[0].action, bodies()[0].trip, bodies()[0].data], ['savePlan', '1',
   { date: LOAD.today, time: '', what: 'Пикник', where: '', link: '', tag: ['Аня', 'Борис', 'Вера', 'Глеб', 'Дина'], poll: true, note: '' }], '«Все» — имена, сервер их понимает');
 assert.equal(await p2.locator('#toast.err').count(), 1);
+// «Кого тегнуть» и «Идут» без повторов и без «Не идут»; больше пяти — четыре кружка и сколько ещё
+assert.equal(await p2.locator('.item .faces').getAttribute('aria-label'), 'Аня, Борис, Вера, Дина, Ева, Жора');
+assert.equal(flat([await p2.locator('.item .faces').innerText()])[0], 'А Б В Д +2');
+if (OUT) await shot('02b-plan-six', p2);
 reply = { ok: true, result: LOAD };
 
 // стартовый экран: свежий с сервера, при следующем открытии — сразу из памяти телефона, пока идёт свежий

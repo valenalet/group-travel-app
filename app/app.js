@@ -116,8 +116,8 @@
   // С именем под кружком; act — кружок-кнопка, с on — переключатель
   const who = (name, act, v, on, me) => (act ? `<button class="who${on ? ' on' : ''}" data-act="${act}" data-v="${esc(v)}"${on == null ? '' : ` aria-pressed="${!!on}"`}>` : '<span class="who">') +
     ava(name) + `<span class="nm">${esc(name)}${me ? '<span class="hint"> · я</span>' : ''}</span>` + (act ? '</button>' : '</span>');
-  const faces = list => `<div class="faces" role="img" aria-label="${esc(list.map(p => p.name).join(', '))}">` +
-    list.slice(0, 7).map(p => ava(p.name)).join('') + (list.length > 7 ? `<span class="ava more">+${list.length - 7}</span>` : '') + '</div>';
+  const faces = (list, max = 7) => `<div class="faces" role="img" aria-label="${esc(list.map(p => p.name).join(', '))}">` +
+    list.slice(0, max).map(p => ava(p.name)).join('') + (list.length > max ? `<span class="ava more">+${list.length - max}</span>` : '') + '</div>';
 
   // Значок-кнопка: ✎ и ＋, как у списков finance-app
   const tool = (act, v, icon, aria) => `<button class="tool" data-act="${act}" data-v="${esc(v)}" aria-label="${esc(aria)}">${icon}</button>`;
@@ -577,13 +577,15 @@
 
   const SEND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 2.5 11 13M21.5 2.5l-6.5 19-4-8.5-8.5-4z"/></svg>';
 
+  // Кто идёт: «Кого тегнуть» и ответившие «Пойду» (их же зовёт напоминание) без ответивших «Не пойду»
+  const crew = p => [...new Set([...p.tag.map(n => known(n) || n), ...p.going])].filter(n => !p.notGoing.includes(n));
+
+  // Строка плана: название, место — ссылка на карту — и кружки тех, кто идёт. Ссылка, опрос и «Не идут» — в карточке
   function evItem(p) {
-    const sub = [esc(p.where), linkHtml(p, 'Ссылка'), p.tag.length ? '👥 ' + esc(tags(p)) : ''].filter(Boolean).join(' · ');
-    const votes = [p.going.length && `Идут (${p.going.length}): ${p.going.join(', ')}`, p.notGoing.length && `Не идут (${p.notGoing.length}): ${p.notGoing.join(', ')}`]
-      .filter(Boolean).join(' · '), map = mapUrl(p);
+    const map = mapUrl(p), who = crew(p);
     return `<div class="item tap" data-act="ev" data-v="${esc(p.id)}"><div class="time">${esc(p.time)}</div><div class="grow">${esc(p.what)}` +
-      (p.poll ? ' <span class="poll" title="Опрос в чате">📊</span>' : '') + (sub ? `<div class="hint">${sub}</div>` : '') + (votes ? `<div class="hint">${esc(votes)}</div>` : '') + '</div>' +
-      (map ? web(map, PIN, ' class="map" aria-label="Открыть в Google Картах"') : '') + '</div>';
+      (map ? web(map, PIN + `<span>${esc(String(p.where).trim() || 'На карте')}</span>`, ' class="map" title="Открыть в Google Картах"') : '') + '</div>' +
+      (who.length ? faces(who.map(name => ({ name })), who.length > 5 ? 4 : 5) : '') + '</div>';
   }
 
   // Карточка события: всё о нём без правки; «Изменить» — форма, её «Закрыть» вернёт сюда
