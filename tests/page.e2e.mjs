@@ -99,6 +99,8 @@ const YEARS = /^\d\d\.\d\d\.\d{4} – \d\d\.\d\d\.\d{4}$/;
 for (const r of await page.locator('[data-act=trip] .hint').allInnerTexts()) assert.match(r, YEARS, 'даты поездки — с годом, и в этом году тоже');
 assert.equal(await page.locator('nav').isHidden(), true, 'на стартовом экране вкладок нет');
 assert.equal(await btn('Создать поездку').isVisible(), true);
+const mid = await page.evaluate(() => { const l = document.querySelector('.home').children, top = l[0].getBoundingClientRect().top; return { top, bottom: innerHeight - l[l.length - 1].getBoundingClientRect().bottom }; });
+assert.ok(mid.top > 60 && mid.bottom > 60, 'поездки — посередине экрана, а не у верхнего края: ' + JSON.stringify(mid));
 if (OUT) await shot('01-home');
 
 /* ---------- вход в поездку: обзор с плитками разделов, затем «План» ---------- */
@@ -110,16 +112,16 @@ assert.equal(await page.locator('.head .title').innerText(), 'Тестовая �
 assert.match(await page.locator('.head .hint').innerText(), YEARS);
 assert.equal(await page.locator('.head [data-act=editTrip]').count(), 0, 'поездку правят со стартового экрана, не из шапки');
 // что ждёт Аню в разделах: вписать сумму «Рыбного ресторана», подтвердить возврат Дины — сразу под плитками
-assert.equal(await page.locator('.head + .days').innerText(), 'День 4 из 14, до конца 10 дней', 'сразу под названием, над плитками');
-assert.deepEqual(flat(await page.locator('main > .card').allInnerTexts()), ['Укажи свою часть Рыбный ресторан платил: Борис 2 400 000 VND',
-  'Тебе вернули? Дина отдал 320 000 VND Да, получил', '9:00 Завтрак Отель 🗺️ 14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис 🗺️']);
+assert.equal(flat([await page.locator('.head + .days').innerText()])[0], 'День 4 из 14, до конца 10 дней 29%', 'сразу под названием, над плитками');
+assert.deepEqual(flat(await page.locator('main > .card').allInnerTexts()), ['Рыбный ресторан платил: Борис 2 400 000 VND',
+  'Дина отдал 320 000 VND Да, получил', '9:00 Завтрак Отель 🗺️ 14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис 🗺️']);
 assert.doesNotMatch(await main(), /Потрачено|Мой баланс/, 'итоги в обзоре ничего не дают сделать');
 // «Моя часть» из обзора: «назад» — снова обзор
 await page.click('main > .card [data-act=fill]');
 assert.equal(await page.locator('h2').innerText(), 'Моя часть');
 await page.click('[data-act=back]');
 await page.locator('.tiles').waitFor();
-assert.match(await page.locator('h3.day').first().innerText(), /^Сегодня, \d\d\.\d\d$/, 'план на сегодня');
+assert.match((await page.locator('h3.day').allInnerTexts()).join('|'), /^Укажи свою часть\|Тебе вернули\?\|Сегодня, \d\d\.\d\d$/, 'заголовки — над карточками');
 assert.deepEqual(flat(await page.locator('[data-act=ev]').allInnerTexts()).map(s => s.split(' ')[0]), ['9:00', '14:00'], 'только сегодняшнее');
 if (OUT) await shot('02-overview');
 // событие из обзора — его карточка там же, без меню снизу; «Изменить» и «Закрыть» — снова карточка, «назад» — обзор
@@ -157,12 +159,12 @@ await enter(1);
 
 /* ---------- «Укажи свою часть»: в «Рыбном ресторане» ждут сумм от Ани и Глеба ---------- */
 
-const banner = () => page.locator('.card', { hasText: 'Укажи свою часть' });
+const banner = () => page.locator('h3:text-is("Укажи свою часть") + .card');
 assert.equal(await banner().count(), 1, 'карточка — в обзоре');
 await tab('plan');
 assert.equal(await banner().count(), 0, 'над планом её нет');
 await tab('expense');
-assert.equal(flat([await banner().innerText()])[0], 'Укажи свою часть Рыбный ресторан платил: Борис 2 400 000 VND');
+assert.equal(flat([await banner().innerText()])[0], 'Рыбный ресторан платил: Борис 2 400 000 VND');
 await banner().locator('[data-act=fill]').click();
 assert.equal(await page.locator('h2').innerText(), 'Моя часть');
 assert.match(flat([await main()])[0], /Рыбный ресторан \d\d\.\d\d · платил: Борис Всего 2 400 000 VND Борис 900 000 VND Дина 500 000 VND Осталось 1 000 000 VND Ещё не вписали: Глеб Моя часть/);
@@ -369,8 +371,8 @@ assert.deepEqual([await under('Аня→Глеб').count(), await page.locator('
 await pair('Дина→Борис').locator('.grow').click();
 assert.equal(await page.locator('.why', { hasText: 'Итого' }).count(), 0, 'второе нажатие сворачивает');
 // возврат Дины записала Вера: под строкой — ждём Аню, в сумме его нет. Аня подтверждает в карточке сверху
-const got = page.locator('.card', { hasText: 'Тебе вернули?' });
-assert.equal(flat([await got.innerText()])[0], 'Тебе вернули? Дина отдал 320 000 VND Да, получил');
+const got = page.locator('h3:text-is("Тебе вернули?") + .card');
+assert.equal(flat([await got.innerText()])[0], 'Дина отдал 320 000 VND Да, получил');
 assert.equal(await under('Дина→Аня').innerText(), 'ждём, что Аня подтвердит: 320 000 VND');
 await got.locator('[data-act=confirm]').click();
 await toast(/^Возврат #2 подтверждён$/);

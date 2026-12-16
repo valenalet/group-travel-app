@@ -115,16 +115,19 @@
   .back { flex: none; width: 32px; height: 40px; margin-left: -6px; color: var(--btn); font-size: 34px; line-height: 34px; }
   .title { display: block; font-size: 17px; line-height: 22px; }
   button.card { display: block; width: 100%; text-align: left; }
+  /* стартовый экран: поездки посередине экрана — до верхнего края тянуться неудобно. 96px — отступы main */
+  .home { display: grid; align-content: center; min-height: calc(100vh - 96px - env(safe-area-inset-bottom)); }
   /* карточка поездки на стартовом экране: вся — вход в поездку, ✏️ — поверх справа, посередине высоты */
   .trip { position: relative; }
   .trip .card { padding-right: 70px; }
   .trip .edit { position: absolute; top: 50%; right: 14px; transform: translateY(-50%); background: var(--field); }
-  /* обзор поездки: под названием — день поездки и полоска, сколько прошло; разделы плитками 2×2 */
+  /* обзор поездки: под названием — день поездки и полоска с процентами, сколько прошло; разделы плитками 2×2 */
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
   .tile { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 92px; padding: 10px; border-radius: 14px; background: var(--card); font-weight: 600; }
   .tile span { font-size: 28px; line-height: 32px; }
   .days { margin: 0 4px 14px; }
-  .bar { height: 6px; margin-top: 8px; border-radius: 3px; background: var(--field); overflow: hidden; }
+  .days .row { margin-top: 6px; gap: 10px; }
+  .bar { flex: 1; height: 10px; border-radius: 5px; background: var(--field); overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--btn); }
   /* люди: кружок с первой буквой, цвет — от имени (app.js, ava) */
   .ava { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #fff; font-size: 18px; font-weight: 600; }
@@ -176,7 +179,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="../apps-script/Logic.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

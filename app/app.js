@@ -119,13 +119,13 @@
   function homeHtml() {
     const h = S.h;
     // ✏️ — рядом с кнопкой карточки, а не в ней: кнопку в кнопку не вложить
-    let out = '<h3 class="day">Поездки</h3>' + (h.trips.length ? h.trips.map(t => `<div class="trip"><button class="card" data-act="trip" data-v="${esc(t.id)}">` +
+    let out = '<div class="home"><h3 class="day">Поездки</h3>' + (h.trips.length ? h.trips.map(t => `<div class="trip"><button class="card" data-act="trip" data-v="${esc(t.id)}">` +
       `<b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div>${faces(t.people)}</button>` +
       `<button class="btn small ghost edit" data-act="editTrip" data-v="${esc(t.id)}" aria-label="Изменить поездку «${esc(t.name)}»">✏️</button></div>`).join('')
       : '<div class="card hint">Поездок пока нет. ' + (h.canCreate ? 'Создай первую' : 'Попроси, чтобы тебя добавили в поездку, — она появится здесь') + '</div>');
     if (h.canCreate) out += '<button class="btn" data-act="newTrip">Создать поездку</button>';
     if (h.company.length) out += '<h3 class="day">Компания</h3><div class="card crowd">' + h.company.map(p => who(p.name)).join('') + '</div>';
-    return out;
+    return out + '</div>';
   }
 
   // Новая поездка (t нет) или правка: старые валюты остаются на местах, участники только добавляются
@@ -408,7 +408,7 @@
   // Карточка — в обзоре и во вкладке «Расход», где записывают суммы: над планом и балансом она мешала. Над открытой формой её нет (render)
   function waitHtml() {
     const list = mine();
-    return !list.length ? '' : '<div class="card"><h3>Укажи свою часть</h3>' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
+    return !list.length ? '' : '<h3 class="day">Укажи свою часть</h3><div class="card">' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
       `<div class="grow"><div class="t">${esc(o.what || 'Без названия')}</div><div class="hint">${esc(paidBy(o))}</div></div>` +
       `<div class="sum">${esc(money(num_(o.amount), o.cur))}</div></div>`).join('') + '</div>';
   }
@@ -464,7 +464,7 @@
   // Возвраты мне, которые ждут моего подтверждения: в обзоре и над «Балансом»
   function confirmHtml() {
     const list = pending().filter(r => known(r.to) === S.d.me);
-    return !list.length ? '' : '<div class="card"><h3>Тебе вернули?</h3>' + list.map(r => `<div class="item"><div class="grow">${esc(r.from)} отдал ` +
+    return !list.length ? '' : '<h3 class="day">Тебе вернули?</h3><div class="card">' + list.map(r => `<div class="item"><div class="grow">${esc(r.from)} отдал ` +
       `${esc(money(num_(r.amount), r.cur))}</div><button class="btn small" data-act="confirm" data-v="${esc(r.id)}">Да, получил</button></div>`).join('') + '</div>';
   }
 
@@ -618,9 +618,10 @@
     let h = '';
     if (iso(t.start) && iso(t.end)) {
       const all = gap(t.start, t.end) + 1, k = gap(t.start, d.today) + 1, days = n => plural(n, 'день', 'дня', 'дней');
+      const pct = Math.round(100 * Math.min(Math.max(k / all, 0), 1)) + '%';
       h += '<div class="days">' + (k === 0 ? 'Поездка завтра' : k < 0 ? 'До поездки ' + days(1 - k) : k > all ? 'Поездка закончилась'
         : `День ${k} из ${all}` + (k === all ? ' — последний' : ', до конца ' + days(all - k))) +
-        `<div class="bar"><i style="width:${Math.round(100 * Math.min(Math.max(k / all, 0), 1))}%"></i></div></div>`;
+        `<div class="row"><div class="bar"><i style="width:${pct}"></i></div><b>${pct}</b></div></div>`;
     }
     h += '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход') + tile('balance', '⚖️', 'Баланс') +
       tile('history', '🧾', 'История') + '</div>' + waitHtml() + confirmHtml();
