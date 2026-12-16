@@ -135,7 +135,7 @@ await page.click('main > .card [data-act=fill]');
 assert.equal(await page.locator('h2').innerText(), 'Моя часть');
 await page.click('[data-act=back]');
 await page.locator('.tiles').waitFor();
-assert.match((await page.locator('h3.day').allInnerTexts()).join('|'), /^Укажи свою часть\|Тебе вернули\?\|Сегодня, \d\d\.\d\d$/, 'заголовки — над карточками');
+assert.match((await page.locator('h3.day').allInnerTexts()).join('|'), /^Запиши свою часть\|Тебе вернули\?\|Сегодня, \d\d\.\d\d$/, 'заголовки — над карточками');
 assert.deepEqual(flat(await page.locator('[data-act=ev]').allInnerTexts()).map(s => s.split(' ')[0]), ['9:00', '14:00'], 'только сегодняшнее');
 await level('Обзор', 4);
 assert.deepEqual(await page.locator('main > .tools .tool').evaluateAll(b => b.map(x => x.dataset.act)), ['preview', 'newEv'], 'самолётик — слева от ＋');
@@ -193,9 +193,9 @@ await back();
 assert.equal(await page.locator('nav').isHidden(), true);
 await enter(1);
 
-/* ---------- «Укажи свою часть»: в «Рыбном ресторане» ждут сумм от Ани и Глеба ---------- */
+/* ---------- «Запиши свою часть»: в «Рыбном ресторане» ждут сумм от Ани и Глеба ---------- */
 
-const banner = () => page.locator('h3:text-is("Укажи свою часть") + .card');
+const banner = () => page.locator('h3:text-is("Запиши свою часть") + .card');
 assert.equal(await banner().count(), 1, 'карточка — в обзоре');
 await tab('plan');
 assert.equal(await banner().count(), 0, 'над планом её нет');

@@ -448,7 +448,7 @@
     return h + '</div>';
   }
 
-  /* ---------- «укажи свою часть» ---------- */
+  /* ---------- «запиши свою часть» ---------- */
 
   // Расходы, где ждут мою сумму. Кто не едет, того нет в people: вписывать ему нечего, fillShare не примет
   const mine = () => (known(S.d.me) ? S.d.expenses.filter(o => o.status !== 'Отменена' && waits(o).some(n => norm_(n) === norm_(S.d.me))) : []);
@@ -456,7 +456,7 @@
   // Карточка — в обзоре и во вкладке «Расход», где записывают суммы: над планом и балансом она мешала. Над открытой формой её нет (render)
   function waitHtml() {
     const list = mine();
-    return !list.length ? '' : '<h3 class="day">Укажи свою часть</h3><div class="card">' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
+    return !list.length ? '' : '<h3 class="day">Запиши свою часть</h3><div class="card">' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
       `<div class="grow"><div class="t">${esc(o.what || 'Без названия')}</div><div class="hint">${esc(paidBy(o))}</div></div>` +
       `<div class="sum">${esc(money(num_(o.amount), o.cur))}</div></div>`).join('') + '</div>';
   }
@@ -661,7 +661,7 @@
   const plural = (n, one, few, many) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
   const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5); // дней от a до b (ISO)
 
-  // Первый экран поездки: под названием — день поездки, плитки разделов, что ждёт меня в разделах (указать свою часть,
+  // Первый экран поездки: под названием — день поездки, плитки разделов, что ждёт меня в разделах (записать свою часть,
   // подтвердить возврат) и план на сегодня. Событие из него открывается здесь же (planHtml), без меню снизу
   function overHtml() {
     if (S.ev || (S.card && evOf(S.card))) return planHtml();
