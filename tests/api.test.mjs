@@ -973,6 +973,16 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   assert.equal(debts(), 'Кто кому переводит:\n' + ANYA_A + ' → Борис: 300 000 VND');
 }
 
+// ---------- «Где» ссылкой на карту: сохранена целиком, в вопросе опроса её нет ----------
+{
+  const fake = world();
+  setupTrips(fake);
+  const where = 'https://www.google.com/maps/place/' + 'a'.repeat(400);
+  api(fake, ANYA, 'savePlan', { trip: '1', data: { date: '2026-12-20', time: '19:00', what: 'Ужин', where, poll: true } });
+  assert.equal(api(fake, ANYA, 'load', { trip: '1' }).plan.at(-1).where, where);
+  assert.equal(fake.sent.find(m => m.method === 'sendPoll').question, '20.12.2026 19:00 — Ужин');
+}
+
 // ---------- sendPlan: план дня — в чат поездки, по времени, без отменённых. В таблицу не пишет, утренний план не отменяет ----------
 {
   const fake = world();

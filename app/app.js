@@ -564,10 +564,11 @@
 
   // ссылку вписывают в таблицу люди: только http(s), иначе javascript: сработал бы по нажатию
   const web = (url, text, more) => `<a${more || ''} href="${esc(url)}" target="_blank" rel="noopener">${text}</a>`;
-  const linkHtml = (p, text) => (/^https?:\/\//i.test(p.link) ? web(p.link, text) : esc(p.link));
-  // Ссылка на Google Карты — как есть, иначе поиск по «Где»; нет ни того ни другого — кнопки карты нет
-  const mapUrl = p => (/^https?:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl\/maps)([/?#]|$)/i.test(p.link) ? String(p.link)
-    : String(p.where).trim() ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(String(p.where).trim()) : '');
+  const isUrl = v => /^https?:\/\/\S+$/i.test(String(v).trim());
+  const linkHtml = v => (isUrl(v) ? web(v, esc(v)) : esc(v));
+  // Карта места: ссылка в «Где» — любая, в «Ссылка» — только на Google Карты (там бывают сайты и билеты). Нет её — место просто текст
+  const GMAPS = /^https?:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl\/maps)([/?#]|$)/i;
+  const mapUrl = p => (isUrl(p.where) ? p.where : GMAPS.test(p.link) ? p.link : '');
 
   // «Кого тегнуть»: отмечены все участники — «Все», а не список имён. Хранятся всё равно имена: их понимают сервер и таблица
   const tags = p => (names().every(n => p.tag.map(known).includes(n)) ? 'Все' : p.tag.join(', '));
@@ -580,11 +581,11 @@
   // Кто идёт: «Кого тегнуть» и ответившие «Пойду» (их же зовёт напоминание) без ответивших «Не пойду»
   const crew = p => [...new Set([...p.tag.map(n => known(n) || n), ...p.going])].filter(n => !p.notGoing.includes(n));
 
-  // Строка плана: название, место — ссылка на карту — и кружки тех, кто идёт. Ссылка, опрос и «Не идут» — в карточке
+  // Строка плана: название, место (есть ссылка — открывает карту) и кружки тех, кто идёт. Ссылка, опрос и «Не идут» — в карточке
   function evItem(p) {
-    const map = mapUrl(p), who = crew(p);
+    const map = mapUrl(p), who = crew(p), where = isUrl(p.where) ? '' : esc(String(p.where).trim());
     return `<div class="item tap" data-act="ev" data-v="${esc(p.id)}"><div class="time">${esc(p.time)}</div><div class="grow">${esc(p.what)}` +
-      (map ? web(map, PIN + `<span>${esc(String(p.where).trim() || 'На карте')}</span>`, ' class="map" title="Открыть в Google Картах"') : '') + '</div>' +
+      (map ? web(map, PIN + `<span>${where || 'На карте'}</span>`, ' class="map" title="Открыть карту"') : where && `<div class="hint">${where}</div>`) + '</div>' +
       (who.length ? faces(who.map(name => ({ name })), who.length > 5 ? 4 : 5) : '') + '</div>';
   }
 
@@ -595,11 +596,11 @@
       (p.edited ? ', ' + day(p.edited.slice(0, 10)) + ' ' + p.edited.slice(11) : '')].filter(Boolean).join(' · ');
     return `<div class="row head"><h2 class="grow">${esc(p.what)}${p.poll ? ' <span class="poll" title="Опрос в чате">📊</span>' : ''}</h2>` +
       '<button class="btn small ghost" data-act="close">Закрыть</button></div><div class="card">' +
-      row('Когда', esc(dayTitle(p.date) + (p.time ? ' · ' + p.time : ''))) + row('Где', esc(p.where)) + row('Ссылка', linkHtml(p, esc(p.link))) +
+      row('Когда', esc(dayTitle(p.date) + (p.time ? ' · ' + p.time : ''))) + row('Где', linkHtml(p.where)) + row('Ссылка', linkHtml(p.link)) +
       row('Кого тегнуть', esc(tags(p))) + row(`Идут (${p.going.length})`, esc(p.going.join(', '))) +
       row(`Не идут (${p.notGoing.length})`, esc(p.notGoing.join(', '))) + row('Комментарий', esc(p.note)) +
       (by ? `<div class="hint" style="margin-top:12px">${esc(by)}</div>` : '') + '</div>' +
-      (map ? web(map, 'Открыть в Google Картах', ' class="btn"') : '') + '<button class="btn ghost" data-act="editEv">Изменить</button>';
+      (map ? web(map, 'Открыть карту', ' class="btn"') : '') + '<button class="btn ghost" data-act="editEv">Изменить</button>';
   }
 
   // День плана: в заголовке — самолётик (план на день в чат; нет чата или событий — нет и его) и plus, в карточке — события или,
@@ -634,7 +635,7 @@
     const e = S.ev, link = e.link.trim();
     if (!/^\d{4}-\d\d-\d\d$/.test(e.date) || !e.what.trim()) return { error: '' };
     if (e.time && minutes_(e.time) === null) return { error: 'Время — как 9:30' };
-    if (link && !/^https?:\/\/\S+$/i.test(link)) return { error: 'Ссылка — начинается с http:// или https://' };
+    if (link && !isUrl(link)) return { error: 'Ссылка — начинается с http:// или https://' };
     return { data: { date: e.date, time: e.time, what: e.what.trim(), where: e.where.trim(), link, tag: names().filter(n => e.tag[n]), poll: !!e.poll, note: e.note.trim() } };
   }
 
@@ -643,8 +644,8 @@
     let h = `<div class="row head"><h2 class="grow">${e.id ? 'Событие' : 'Новое событие'}</h2><button class="btn small ghost" data-act="close">Закрыть</button></div>` +
       `<div class="card"><div class="two"><div><label>Дата</label><input type="date" data-e="date" value="${esc(e.date)}"></div>` +
       `<div><label>Время</label>${done(`<input type="time" data-e="time" value="${esc(e.time)}">`)}</div></div>` +
-      '<label>Что</label>' + text('what', 'Ужин, экскурсия, выезд', ' maxlength="200"') + '<label>Где</label>' + text('where', 'Адрес или место', ' maxlength="200"') +
-      '<label>Ссылка</label>' + text('link', 'https://', ' type="url" inputmode="url"') + '<label>Кого тегнуть</label>' + people('tag', n => !!e.tag[n], '', 'tagAll') +
+      '<label>Что</label>' + text('what', 'Ужин, экскурсия, выезд', ' maxlength="200"') + '<label>Где</label>' + text('where', 'Место или ссылка на карту', ' maxlength="2000"') +
+      '<label>Ссылка</label>' + text('link', 'Карта, сайт, билеты', ' type="url" inputmode="url"') + '<label>Кого тегнуть</label>' + people('tag', n => !!e.tag[n], '', 'tagAll') +
       `<label>Комментарий</label><textarea data-e="note" rows="3" maxlength="500" placeholder="Что взять, о чём договорились">${esc(e.note)}</textarea>`;
     // опрос — один на событие: второй раз сервер его не шлёт
     h += e.polled ? '<div class="check">📊 Опрос уже в чате</div>'
