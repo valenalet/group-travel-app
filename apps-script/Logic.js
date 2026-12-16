@@ -226,3 +226,12 @@ function debtText_(transfers, people, cur, rates, html) {
   return 'Кто кому переводит:\n' + transfers.map(t =>
     debtor(t.from) + ' → ' + (html ? html_(t.to) : t.to) + ': ' + fmt_(convert_(t.amount, cur, rates)) + ' ' + cur).join('\n');
 }
+
+// «14:00 — Выезд, Аэропорт, ссылка»; без времени — только текст. html — текст экранирован для parse_mode HTML
+function eventLine_(e, html) {
+  const text = [e.what, e.where, e.link].map(v => String(v).trim()).filter(Boolean).map(html ? html_ : String).join(', ');
+  return minutes_(e.time) === null ? text : hhmm_(e.time) + ' — ' + text;
+}
+
+// План на день — в чат: утром (Tick.js), по кнопке (sendPlan) и странице перед отправкой. rows — события дня по порядку
+function planText_(rows, day) { return 'План на ' + dmy_(day) + ':\n' + rows.map(e => eventLine_(e, false)).join('\n'); }

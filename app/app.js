@@ -10,7 +10,7 @@
   const NO_TRIP = 'Нет доступа к поездке';
   // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки ('' — обзор с плитками разделов); kind — форма расхода ('expense') или возврата ('return');
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса; ren — переименование {old, name};
-  // preview — текст «кто кому» перед отправкой; ev — форма события; card — ID события в карточке; past — видны прошедшие дни плана; tf — форма поездки;
+  // preview — видно, что уйдёт в чат: true — «кто кому», дата — план на этот день; ev — форма события; card — ID события в карточке; past — видны прошедшие дни плана; tf — форма поездки;
   // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — форма «Моя часть» {id, amount};
   // pair — раскрытая строка «Кто кому переводит» («от→кому»); man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
   // one — key человека, чья страница открыта
@@ -121,7 +121,10 @@
 
   // Значок-кнопка: ✎ и ＋, как у списков finance-app
   const tool = (act, v, icon, aria) => `<button class="tool" data-act="${act}" data-v="${esc(v)}" aria-label="${esc(aria)}">${icon}</button>`;
-  const head = (title, plus) => `<div class="row tools"><h3 class="day grow">${title}</h3>${plus}</div>`; // заголовок с ＋ справа
+  const head = (title, plus) => `<div class="row tools"><h3 class="day grow">${title}</h3>${plus}</div>`; // заголовок со значками справа
+  // Что уйдёт в чат — до отправки; day — план на этот день, '' — долги
+  const askSend = (text, day) => `<div class="preview">${esc(text)}</div><div class="row"><button class="btn small" data-act="send" data-v="${day}">Отправить</button>` +
+    `<button class="btn small ghost" data-act="preview" data-v="${day}">Отмена</button></div>`;
 
   /* ---------- стартовый экран, страница и форма человека, форма поездки ---------- */
 
@@ -529,8 +532,7 @@
     h += d.expenses.filter(o => o.status !== 'Отменена' && waits(o).length).map(o => `<div class="hint" style="margin-top:6px">#${esc(o.id)} ` +
       `${esc(o.what || 'Без названия')} — ждём сумму: ${esc(waits(o).join(', '))}. Пока их части поровну</div>`).join('');
     // текст — как уйдёт в чат, только без упоминаний: окно Telegram showConfirm длинный текст не принимает
-    h += S.preview ? `<div class="preview">${esc(debtText_(b.moves, d.people, c, d.rates, false))}</div>` +
-      '<div class="row"><button class="btn small" data-act="send">Отправить</button><button class="btn small ghost" data-act="preview">Отмена</button></div>'
+    h += S.preview ? askSend(debtText_(b.moves, d.people, c, d.rates, false), '')
       : '<button class="btn small ghost send" data-act="preview">Отправить в чат</button>';
     h += '</div><div class="card"><h3>По людям</h3>' + names().map(n => {
       if (S.ren && S.ren.old === n) {
@@ -573,6 +575,8 @@
   // Метка контуром, в стиле ✎ и ✓: такого символа в шрифтах нет
   const PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5s7-6.6 7-12a7 7 0 0 0-14 0c0 5.4 7 12 7 12z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 
+  const SEND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 2.5 11 13M21.5 2.5l-6.5 19-4-8.5-8.5-4z"/></svg>';
+
   function evItem(p) {
     const sub = [esc(p.where), linkHtml(p, 'Ссылка'), p.tag.length ? '👥 ' + esc(tags(p)) : ''].filter(Boolean).join(' · ');
     const votes = [p.going.length && `Идут (${p.going.length}): ${p.going.join(', ')}`, p.notGoing.length && `Не идут (${p.notGoing.length}): ${p.notGoing.join(', ')}`]
@@ -596,15 +600,11 @@
       (map ? web(map, 'Открыть в Google Картах', ' class="btn"') : '') + '<button class="btn ghost" data-act="editEv">Изменить</button>';
   }
 
-  function daysHtml(rows) {
-    let h = '', last = null;
-    rows.forEach(p => {
-      if (p.date !== last) h += (last === null ? '' : '</div>') + `<h3 class="day">${esc(dayTitle(p.date))}</h3><div class="card">`;
-      last = p.date;
-      h += evItem(p);
-    });
-    return h + '</div>';
-  }
+  // День плана: в заголовке — самолётик (план на день в чат; нет чата или событий — нет и его) и plus, в карточке — события или,
+  // после самолётика, текст, который уйдёт
+  const dayHtml = (iso, rows, plus) => head(dayTitle(iso), (rows.length && S.d.trip.chat ? tool('preview', iso, SEND, 'Отправить в чат план на ' + dmy_(iso)) : '') + plus) +
+    (!rows.length ? '<div class="card hint">На сегодня планов нет' : '<div class="card">' + (S.preview === iso ? askSend(planText_(rows, iso), iso) : rows.map(evItem).join(''))) + '</div>';
+  const daysHtml = rows => [...new Set(rows.map(p => p.date))].map(iso => dayHtml(iso, rows.filter(p => p.date === iso), '')).join('');
 
   // Чата нет — ссылка, по которой бот добавится в выбранную группу и запомнит её (/start trip<ID>, Bot.js)
   const bindHtml = () => (S.d.trip.chat || !S.d.bot ? '' : '<div class="card"><h3>Привязать чат</h3><div class="hint">Выбери группу поездки: бот добавится в неё ' +
@@ -673,10 +673,8 @@
     h += '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход') + tile('balance', '⚖️', 'Баланс') +
       tile('history', '🧾', 'История') + '</div>' + waitHtml() + confirmHtml();
     const today = planRows().filter(p => p.date === d.today);
-    if (!(t.start <= d.today && d.today <= t.end)) return h + (today.length ? daysHtml(today) : '');
-    // во время поездки блок есть и в пустой день: в нём ＋
-    return h + head(dayTitle(d.today), tool('newEv', '', '＋', 'Добавить событие на сегодня')) +
-      (today.length ? '<div class="card">' + today.map(evItem).join('') : '<div class="card hint">На сегодня планов нет') + '</div>';
+    if (!(t.start <= d.today && d.today <= t.end)) return h + daysHtml(today);
+    return h + dayHtml(d.today, today, tool('newEv', '', '＋', 'Добавить событие на сегодня')); // в поездке — и в пустой день
   }
 
   /* ---------- действия и запуск ---------- */
@@ -738,9 +736,9 @@
     cur: c => { S.cur = c; render(); },
     pair: k => { S.pair = S.pair === k ? '' : k; render(); },
     confirm: id => run(async () => { setData(await api('confirmReturn', { id })); return 'Возврат #' + id + ' подтверждён'; }),
-    preview: () => { S.preview = !S.preview; render(); },
-    send: () => run(async () => {
-      await api('sendDebts', { cur: S.cur });
+    preview: day => { S.preview = S.preview !== (day || true) && (day || true); render(); },
+    send: day => run(async () => {
+      await (day ? api('sendPlan', { date: day }) : api('sendDebts', { cur: S.cur }));
       S.preview = false;
       return 'Отправлено в чат';
     }),

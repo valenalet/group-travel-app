@@ -146,6 +146,8 @@ assert.equal(L.debtText_(tr, people, 'VND', RATES, true),
   'Кто кому переводит:\n@boris → Аня: 300 000 VND\n<a href="tg://user?id=3">Вера</a> → Аня: 150 000 VND');
 assert.equal(L.debtText_(tr, people, 'USD', RATES, false), 'Кто кому переводит:\nБорис → Аня: 11,81 USD\nВера → Аня: 5,91 USD');
 assert.equal(L.debtText_([], people, 'VND', RATES, true), 'Все в расчёте');
+assert.equal(L.planText_([{ what: 'Сим-карта', where: ' ', link: '', time: '' }, { what: 'Обед', where: 'Кафе <А>', link: 'https://example.com', time: 0.5 }], '2026-12-20'),
+  'План на 20.12.2026:\nСим-карта\n12:00 — Обед, Кафе <А>, https://example.com');
 
 // несколько плательщиков: «Платил» — как «Доли»; поровну, суммами, процентом, имя без учёта регистра
 {

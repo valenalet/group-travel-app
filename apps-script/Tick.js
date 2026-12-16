@@ -10,11 +10,9 @@ function tick_(now) {
     try {
       const [day, hm] = stamp_(trip, now).split(' '), min = minutes_(hm);
       if (trip.start && day < trip.start || trip.end && day > trip.end) return;
-      // Без времени — в начале: это дела на весь день
-      const plan = readTab_(trip.sheet, SHEETS.plan, 'date').filter(e => isoOf_(e.date) === day && norm_(e.status) !== 'отменено')
-        .map(e => Object.assign(e, { min: minutes_(e.time) })).sort((a, b) => (a.min == null ? -1 : a.min) - (b.min == null ? -1 : b.min));
+      const plan = dayPlan_(readTab_(trip.sheet, SHEETS.plan, 'date'), day);
       if (trip.morning != null && min >= trip.morning && prop_('PLAN_DAY_' + trip.id) !== day) {
-        if (plan.length) tg_('sendMessage', { chat_id: trip.chat, text: 'План на ' + dmy_(day) + ':\n' + plan.map(e => eventLine_(e, false)).join('\n') });
+        if (plan.length) tg_('sendMessage', { chat_id: trip.chat, text: planText_(plan, day) });
         setProp_('PLAN_DAY_' + trip.id, day);
       }
       // shortcut: полночь — по часам поездки без перевода часов, и смотрим только события сегодня: событие в последние минуты
@@ -35,10 +33,10 @@ function tick_(now) {
   });
 }
 
-// «14:00 — Выезд, Аэропорт, ссылка»; без времени (e.min — null) — только текст. html — текст экранирован для parse_mode HTML
-function eventLine_(e, html) {
-  const text = [e.what, e.where, e.link].map(v => String(v).trim()).filter(Boolean).map(html ? html_ : String).join(', ');
-  return e.min == null ? text : hhmm_(e.time) + ' — ' + text;
+// Строки «Плана» на день: без отменённых, по времени; без времени — в начале: это дела на весь день. min — минуты или null
+function dayPlan_(rows, day) {
+  return rows.filter(e => isoOf_(e.date) === day && norm_(e.status) !== 'отменено')
+    .map(e => Object.assign(e, { min: minutes_(e.time) })).sort((a, b) => (a.min == null ? -1 : a.min) - (b.min == null ? -1 : b.min));
 }
 
 // «Кого тегнуть» и «Идут»: имена или @ники через запятую → люди из «Участников» без повторов; незнакомый — {name} как написан

@@ -185,6 +185,16 @@ const API = {
     if (!sendSafe_(msg, text(false))) throw new Error('Telegram не принял сообщение, попробуй ещё раз');
     return {};
   },
+  // План на день — в чат по кнопке, тем же текстом, что утром; утренний план это не отменяет
+  sendPlan: (req, user, write) => {
+    const trip = reqTrip_(req, user), day = isoDate_(req.date);
+    access_(trip, user, write);
+    if (!trip.chat) throw new Error('У поездки нет чата: впиши его ID в «Поездки»');
+    const plan = dayPlan_(readRows_('plan', 'what'), day);
+    if (!plan.length) throw new Error('На ' + dmy_(day) + ' планов нет');
+    if (!tg_('sendMessage', { chat_id: trip.chat, text: planText_(plan, day) })) throw new Error('Telegram не принял сообщение, попробуй ещё раз');
+    return {};
+  },
 };
 
 function apiPost_(e) {

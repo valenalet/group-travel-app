@@ -138,6 +138,7 @@ await page.locator('.tiles').waitFor();
 assert.match((await page.locator('h3.day').allInnerTexts()).join('|'), /^Укажи свою часть\|Тебе вернули\?\|Сегодня, \d\d\.\d\d$/, 'заголовки — над карточками');
 assert.deepEqual(flat(await page.locator('[data-act=ev]').allInnerTexts()).map(s => s.split(' ')[0]), ['9:00', '14:00'], 'только сегодняшнее');
 await level('Обзор', 4);
+assert.deepEqual(await page.locator('main > .tools .tool').evaluateAll(b => b.map(x => x.dataset.act)), ['preview', 'newEv'], 'самолётик — слева от ＋');
 if (OUT) await shot('02-overview');
 // событие из обзора — его карточка там же, без меню снизу; «Изменить» и «Закрыть» — снова карточка, «назад» — обзор
 await page.click('[data-act=ev]');
@@ -164,6 +165,23 @@ assert.ok((await evs()).includes('20:00 Караоке 📊 Бар у моря �
 assert.equal(await page.locator('text=Привязать чат').count(), 0, 'у поездки с чатом карточки нет');
 assert.ok(!(await main()).includes('Прогулка по старому городу'), 'вчерашнее — свёрнуто');
 if (OUT) await shot('02-plan');
+// самолётик у каждого дня: сначала текст, как уйдёт, потом отправка; повторное нажатие и «Отмена» — снова события
+const days = await page.locator('h3.day').count(), plane = n => page.locator('main > .tools [data-act=preview]').nth(n);
+assert.equal(await page.locator('main > .tools [data-act=preview]').count(), days, 'у каждого дня');
+await plane(0).click();
+assert.match(await page.locator('.preview').innerText(), /^План на \d\d\.\d\d\.\d{4}:\n9:00 — Завтрак, Отель\n14:00 — Выезд на пляж, Холл отеля, https:\/\/example\.com\/beach$/);
+if (OUT) await shot('02a-plan-send');
+await plane(0).click();
+assert.equal(await page.locator('.preview').count(), 0);
+await plane(1).click();
+await btn('Отмена').click();
+assert.equal((await evs())[2], '10:30 Экскурсия на острова Пристань · Ссылка · 👥 Все');
+await plane(1).click();
+const planned = page.waitForEvent('console', m => m.text().startsWith('[тест] в чат'));
+await page.click('[data-act=send]');
+await toast(/^Отправлено в чат$/);
+assert.match((await planned).text(), /План на \d\d\.\d\d\.\d{4}:\n10:30 — Экскурсия на острова, Пристань, https:/);
+assert.equal(await page.locator('.preview').count(), 0, 'отправлено — снова события');
 assert.equal(await page.locator('[data-act=past]').innerText(), 'Прошедшие дни', 'без числа');
 await page.click('[data-act=past]');
 assert.equal(await page.locator('[data-act=past]').innerText(), 'Скрыть прошедшие дни');
@@ -685,6 +703,7 @@ if (OUT) await shot('09b-before-trip');
 assert.equal(await page.locator('main > .card').count(), 0, 'ничего не ждёт');
 await tab('plan');
 assert.match(await main(), /Вылет/);
+assert.equal(await page.locator('[data-act=preview]').count(), 0, 'чата нет — отправлять некуда');
 assert.match(await main(), /Привязать чат\s+Выбери группу поездки/);
 assert.equal(await page.locator('a', { hasText: 'Выбрать группу' }).getAttribute('href'), 'https://t.me/example_trip_bot?startgroup=trip2');
 // событие без чата: опрос не предложить

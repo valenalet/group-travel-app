@@ -95,7 +95,7 @@
     await new Promise(ok => setTimeout(ok, 300)); // как сеть: видно, что кнопки гаснут на время запроса
     try {
       const { fake, run } = await ready, result = run(req);
-      if (req.action === 'sendDebts') console.info('[тест] в чат поездки ушло:\n' + fake.sent.filter(m => m.method === 'sendMessage').pop().text);
+      if (/^send/.test(req.action)) console.info('[тест] в чат поездки ушло:\n' + fake.sent.filter(m => m.method === 'sendMessage').pop().text);
       return JSON.parse(JSON.stringify({ ok: true, result }));
     } catch (e) {
       return e.message === 'очередь на запись занята' ? { ok: false, error: 'Сервер занят, попробуй ещё раз', busy: true } : { ok: false, error: e.message || String(e) };
