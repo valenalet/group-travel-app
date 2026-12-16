@@ -88,9 +88,9 @@
   .item:last-child { border-bottom: 0; }
   .item.tap { cursor: pointer; }
   /* список под заголовком дня: отступ карточки не складывается с отступом крайней строки, иначе её текст — не посередине */
-  .day + .card > .item { padding: 12px 0; }
-  .day + .card > .item:first-child { margin-top: -12px; }
-  .day + .card > .item:last-child { margin-bottom: -12px; }
+  :is(.day, .tools) + .card > .item { padding: 12px 0; }
+  :is(.day, .tools) + .card > .item:first-child { margin-top: -12px; }
+  :is(.day, .tools) + .card > .item:last-child { margin-bottom: -12px; }
   .off .t, .off .sum { opacity: .5; text-decoration: line-through; } /* отменённая запись; под формой расхода — часть, которую человек покрыл сам */
   .note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-line; } /* комментарий — не больше двух строк */
   .sum { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -129,6 +129,7 @@
   /* заголовок с ＋ справа: на стартовом экране ＋ — в столбик с ✎ карточек, в форме поездки — «Из компании» */
   .tools { min-height: 44px; margin: 0 8px 0 0; }
   .tools h3.day { margin: 0 4px; }
+  .tiles ~ .tools { margin-right: 6px; } /* в обзоре ＋ — в столбик с метками карты */
   .card .tools { margin: 6px -6px 2px 0; }
   .card .tools label { margin: 0; }
   /* обзор поездки: под названием — день поездки и полоска с процентами, сколько прошло; разделы плитками 2×2 */
@@ -193,7 +194,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=21"></script>
-<script src="app.js?v=21"></script>
+<script src="../apps-script/Logic.js?v=22"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>

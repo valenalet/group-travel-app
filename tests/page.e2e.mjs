@@ -110,6 +110,15 @@ if (OUT) await shot('01-home');
 
 /* ---------- вход в поездку: обзор с плитками разделов, затем «План» ---------- */
 
+// Текст строки — посередине между краем карточки и линией: и у первой строки, и у последней
+const level = async (where, n) => {
+  const gaps = await page.locator(':is(.day, .tools) + .card > .item').evaluateAll(l => l.map(x => {
+    const c = x.parentNode.getBoundingClientRect(), r = x.getBoundingClientRect(), g = x.querySelector('.grow').getBoundingClientRect();
+    return (g.top - (x.previousElementSibling ? r.top : c.top)) - ((x.nextElementSibling ? r.bottom : c.bottom) - g.bottom);
+  }));
+  assert.ok(gaps.length >= n && gaps.every(x => Math.abs(x) <= 1), where + ': текст не посередине строки: ' + gaps);
+};
+
 await enter(1);
 assert.equal(await page.locator('nav').isHidden(), true, 'в обзоре меню нет — разделы плитками');
 assert.deepEqual(flat(await page.locator('.tile').allInnerTexts()), ['🗓️ План', '✏️ Расход', '⚖️ Баланс', '🧾 История']);
@@ -128,6 +137,7 @@ await page.click('[data-act=back]');
 await page.locator('.tiles').waitFor();
 assert.match((await page.locator('h3.day').allInnerTexts()).join('|'), /^Укажи свою часть\|Тебе вернули\?\|Сегодня, \d\d\.\d\d$/, 'заголовки — над карточками');
 assert.deepEqual(flat(await page.locator('[data-act=ev]').allInnerTexts()).map(s => s.split(' ')[0]), ['9:00', '14:00'], 'только сегодняшнее');
+await level('Обзор', 4);
 if (OUT) await shot('02-overview');
 // событие из обзора — его карточка там же, без меню снизу; «Изменить» и «Закрыть» — снова карточка, «назад» — обзор
 await page.click('[data-act=ev]');
@@ -146,14 +156,6 @@ assert.equal(await page.locator('nav .on').getAttribute('data-v'), 'plan');
 assert.match(await page.locator('h3.day').first().innerText(), /^Сегодня, \d\d\.\d\d$/);
 assert.match(await page.locator('h3.day').nth(1).innerText(), /^Завтра, /);
 const evs = () => page.locator('[data-act=ev]').allInnerTexts().then(flat);
-// Текст строки — посередине между краем карточки и линией: и у первой строки, и у последней
-const level = async (where, n) => {
-  const gaps = await page.locator('.day + .card > .item').evaluateAll(l => l.map(x => {
-    const c = x.parentNode.getBoundingClientRect(), r = x.getBoundingClientRect(), g = x.querySelector('.grow').getBoundingClientRect();
-    return (g.top - (x.previousElementSibling ? r.top : c.top)) - ((x.nextElementSibling ? r.bottom : c.bottom) - g.bottom);
-  }));
-  assert.ok(gaps.length >= n && gaps.every(x => Math.abs(x) <= 1), where + ': текст не посередине строки: ' + gaps);
-};
 await level('План', 5);
 assert.deepEqual((await evs()).slice(0, 3), ['9:00 Завтрак Отель', '14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис',
   '10:30 Экскурсия на острова Пристань · Ссылка · 👥 Все'], 'тегнуты все участники — «Все»');
@@ -678,6 +680,7 @@ assert.equal(await page.locator('nav').isHidden(), true, '«Закрыть» —
 
 await enter(2);
 assert.match(flat([await page.locator('.days').innerText()])[0], /^\d+ (день|дня|дней) до поездки$/, 'до поездки — сколько осталось, без полосы');
+assert.equal(await page.locator('[data-act=newEv]').count(), 0, 'до поездки «Сегодня» и ＋ в обзоре нет');
 if (OUT) await shot('09b-before-trip');
 assert.equal(await page.locator('main > .card').count(), 0, 'ничего не ждёт');
 await tab('plan');
@@ -746,6 +749,31 @@ if (OUT) {
   await shot('14-dark-home');
   await page.emulateMedia({ colorScheme: 'light' });
 }
+
+/* ---------- обзор: ＋ у «Сегодня» ---------- */
+
+await fresh();
+await page.click('[data-act=editTrip][data-v="2"]');
+await tf('start').fill('2020-01-01'); // поездка уже идёт, на сегодня пусто
+await save.click();
+await toast(/^Поездка сохранена$/);
+await fresh();
+await enter(2);
+assert.match(await main(), /Сегодня, \d\d\.\d\d\s+＋\s+На сегодня планов нет/, 'пустой день: блок и ＋ на месте');
+if (OUT) await shot('09c-today-empty');
+const add = page.locator('.tiles ~ .tools [data-act=newEv]');
+await add.click();
+assert.equal(await ev('date').inputValue(), await page.evaluate(() => MockApi({ action: 'load', v: 6, trip: '2' }).then(r => r.result.today)), 'дата — сегодня');
+await btn('Закрыть').click();
+await add.click(); // «Закрыть» вернуло в обзор
+await ev('what').fill('Прогулка');
+await ev('where').fill('Набережная');
+await save.click();
+await toast(/^Событие записано$/);
+await page.locator('.tiles').waitFor();
+assert.deepEqual(flat(await page.locator('[data-act=ev]').allInnerTexts()), ['Прогулка Набережная'], 'сохранило — снова обзор, событие в нём');
+const cols = await page.locator('.tiles ~ .tools .tool, a.map').evaluateAll(l => l.map(x => x.getBoundingClientRect()).map(r => Math.round((r.left + r.right) / 2)));
+assert.ok(cols.length === 2 && cols[0] === cols[1], '＋ и метка карты — одним столбиком: ' + cols);
 
 /* ---------- несколько плательщиков: суммы, ошибки, баланс ---------- */
 

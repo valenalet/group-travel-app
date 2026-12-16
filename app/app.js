@@ -121,11 +121,12 @@
 
   // Значок-кнопка: ✎ и ＋, как у списков finance-app
   const tool = (act, v, icon, aria) => `<button class="tool" data-act="${act}" data-v="${esc(v)}" aria-label="${esc(aria)}">${icon}</button>`;
+  const head = (title, plus) => `<div class="row tools"><h3 class="day grow">${title}</h3>${plus}</div>`; // заголовок с ＋ справа
 
   /* ---------- стартовый экран, страница и форма человека, форма поездки ---------- */
 
   function homeHtml() {
-    const h = S.h, head = (title, plus) => `<div class="row tools"><h3 class="day grow">${title}</h3>${plus}</div>`;
+    const h = S.h;
     // без единой поездки ＋ можно не заметить — вместо него большая кнопка
     const big = h.canCreate && !h.trips.length;
     // ✎ — рядом с кнопкой карточки, а не в ней: кнопку в кнопку не вложить
@@ -672,7 +673,10 @@
     h += '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход') + tile('balance', '⚖️', 'Баланс') +
       tile('history', '🧾', 'История') + '</div>' + waitHtml() + confirmHtml();
     const today = planRows().filter(p => p.date === d.today);
-    return h + (today.length ? daysHtml(today) : '');
+    if (!(t.start <= d.today && d.today <= t.end)) return h + (today.length ? daysHtml(today) : '');
+    // во время поездки блок есть и в пустой день: в нём ＋
+    return h + head(dayTitle(d.today), tool('newEv', '', '＋', 'Добавить событие на сегодня')) +
+      (today.length ? '<div class="card">' + today.map(evItem).join('') : '<div class="card hint">На сегодня планов нет') + '</div>';
   }
 
   /* ---------- действия и запуск ---------- */
