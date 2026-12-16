@@ -78,7 +78,7 @@ const num = s => Number(s.replace(/[^\d,-]/g, '').replace(',', '.')); // «+500 
 // ошибка формы: «Сохранить» неактивна, под формой — почему
 const wrong = async (re, why) => { assert.match(await calc(), re, why); assert.equal(await save.isDisabled(), true, why); };
 // «Доли» расхода, как в таблице
-const shares = id => page.evaluate(id => MockApi({ action: 'load', v: 7, trip: '1' }).then(r => r.result.expenses.find(e => e.id === id).shares), id);
+const shares = id => page.evaluate(id => MockApi({ action: 'load', v: 8, trip: '1' }).then(r => r.result.expenses.find(e => e.id === id).shares), id);
 
 /* ---------- тестовый режим: стартовый экран ---------- */
 
@@ -121,7 +121,7 @@ const level = async (where, n) => {
 
 await enter(1);
 assert.equal(await page.locator('nav').isHidden(), true, 'в обзоре меню нет — разделы плитками');
-assert.deepEqual(flat(await page.locator('.tile').allInnerTexts()), ['🗓️ План', '✏️ Расход', '⚖️ Баланс', '🧾 История']);
+assert.deepEqual(flat(await page.locator('.tile').allInnerTexts()), ['🗓️ План', '✏️ Расход 1', '⚖️ Баланс 1', '🧾 История'], 'числа — сколько ждёт ответа');
 assert.equal(await page.locator('.head .title').innerText(), 'Тестовая поездка');
 assert.match(await page.locator('.head .hint').innerText(), YEARS);
 assert.equal(await page.locator('.head [data-act=editTrip]').count(), 0, 'поездку правят со стартового экрана, не из шапки');
@@ -167,23 +167,38 @@ assert.equal(new Set(cols).size, 1, 'самолётик и последний к
 assert.equal(await page.locator('text=Привязать чат').count(), 0, 'у поездки с чатом карточки нет');
 assert.ok(!(await main()).includes('Прогулка по старому городу'), 'вчерашнее — свёрнуто');
 if (OUT) await shot('02-plan');
-// самолётик у каждого дня: сначала текст, как уйдёт, потом отправка; повторное нажатие и «Отмена» — снова события
+// самолётик у каждого дня: сначала текст, как уйдёт, его можно поправить, потом отправка; повторное нажатие и «Отмена» — снова события, правка забыта
 const days = await page.locator('h3.day').count(), plane = n => page.locator('main > .tools [data-act=preview]').nth(n);
 assert.equal(await page.locator('main > .tools [data-act=preview]').count(), days, 'у каждого дня');
 await plane(0).click();
-assert.match(await page.locator('.preview').innerText(), /^План на \d\d\.\d\d\.\d{4}:\n9:00 — Завтрак, Отель\n14:00 — Выезд на пляж, Холл отеля, https:\/\/maps\.google\.com\/\?q=beach$/);
+const text = page.locator('[data-x]');
+assert.match(await text.inputValue(), /^План на \d\d\.\d\d\.\d{4}:\n9:00 — Завтрак, Отель\n14:00 — Выезд на пляж, Холл отеля, https:\/\/maps\.google\.com\/\?q=beach$/);
 if (OUT) await shot('02a-plan-send');
+// весь текст виден, ✓ — посередине его высоты
+const fits = () => text.evaluate(t => { const a = t.getBoundingClientRect(), b = t.nextElementSibling.getBoundingClientRect();
+  return [t.scrollHeight <= t.clientHeight, Math.round(a.top + a.height / 2 - b.top - b.height / 2)]; });
+assert.deepEqual(await fits(), [true, 0]);
 await plane(0).click();
-assert.equal(await page.locator('.preview').count(), 0);
+assert.equal(await text.count(), 0);
 await plane(1).click();
+await text.fill('Другое');
 await btn('Отмена').click();
 assert.equal((await evs())[2], '10:30 Экскурсия на острова Пристань А Б В Г Д');
 await plane(1).click();
+const planText = await text.inputValue();
+assert.match(planText, /^План на \d\d\.\d\d\.\d{4}:\n10:30 — Экскурсия на острова, Пристань, https:/, 'после «Отмены» — текст по плану');
+await text.fill('  ');
+await page.click('[data-act=send]');
+await toast(/^Текст пустой — отправлять нечего$/);
+await text.fill(planText + '\nБерём:\nкрем\nводу\nполотенца');
+assert.deepEqual(await fits(), [true, 0], 'поле выросло вместе с текстом');
+if (OUT) await shot('02c-plan-edit');
 const planned = page.waitForEvent('console', m => m.text().startsWith('[тест] в чат'));
 await page.click('[data-act=send]');
 await toast(/^Отправлено в чат$/);
-assert.match((await planned).text(), /План на \d\d\.\d\d\.\d{4}:\n10:30 — Экскурсия на острова, Пристань, https:/);
-assert.equal(await page.locator('.preview').count(), 0, 'отправлено — снова события');
+assert.ok((await planned).text().includes(planText + '\nБерём:\nкрем\nводу\nполотенца'), 'ушёл поправленный текст');
+assert.equal(await text.count(), 0, 'отправлено — снова события');
+assert.equal((await evs())[2], '10:30 Экскурсия на острова Пристань А Б В Г Д', 'сам план прежний');
 assert.equal(await page.locator('[data-act=past]').innerText(), 'Прошедшие дни', 'без числа');
 await page.click('[data-act=past]');
 assert.equal(await page.locator('[data-act=past]').innerText(), 'Скрыть прошедшие дни');
@@ -496,7 +511,7 @@ assert.equal(await page.locator('[data-act=editEv]').count(), 0);
 await row('Экскурсия на острова').click();
 assert.equal(await page.locator('h2').innerText(), 'Экскурсия на острова');
 assert.equal(await page.locator('[data-e]').count(), 0, 'в карточке полей нет');
-assert.match(await main(), /Когда\s+Завтра, \d\d\.\d\d · 10:30\s+Где\s+Пристань\s+Ссылка на карту\s+https:\/\/maps\.google\.com\/\?q=islands\s+Кого тегнуть\s+Все\s+Комментарий\s+Взять купальники и наличные/);
+assert.match(await main(), /Дата\s+Завтра, \d\d\.\d\d\s+Время\s+10:30\s+Где\s+Пристань\s+Ссылка на карту\s+https:\/\/maps\.google\.com\/\?q=islands\s+Кого тегнуть\s+Все\s+Комментарий\s+Взять купальники и наличные/);
 assert.equal(await page.locator('a.btn', { hasText: 'Открыть карту' }).getAttribute('href'), 'https://maps.google.com/?q=islands');
 if (OUT) await shot('08-card');
 // «Изменить» — форма; «Закрыть» формы — снова карточка, «Закрыть» карточки — список
@@ -510,7 +525,7 @@ await btn('Закрыть').click();
 assert.equal(await page.locator('[data-act=newEv]').count(), 1);
 // голоса опроса и кто записал; переименованная Вера — новым именем
 await row('Караоке').click();
-assert.match(await main(), /Идут \(2\)\s+Борис, Вероника\s+Не идут \(1\)\s+Глеб/);
+assert.match(await main(), /Идут\s+Борис, Вероника\s+Не идут\s+Глеб/);
 assert.match(await main(), /записала: Аня/);
 await btn('Закрыть').click();
 
@@ -581,7 +596,7 @@ assert.equal(await page.locator('[data-act=ev]', { hasText: 'Кофе' }).count(
 // ошибка сервера — как есть: пока правил, запись отменил другой
 await tab('history');
 await item('Обед').click();
-await page.evaluate(() => MockApi({ action: 'cancel', v: 7, trip: '1', kind: 'expense', id: 8 }));
+await page.evaluate(() => MockApi({ action: 'cancel', v: 8, trip: '1', kind: 'expense', id: 8 }));
 await save.click();
 await toast(/^Запись отменена: её уже не исправить$/);
 assert.equal(await page.locator('h2').innerText(), 'Расход #8', 'форма осталась открытой');
@@ -800,7 +815,7 @@ assert.match(await main(), /Сегодня, \d\d\.\d\d\s+＋\s+На сегодн
 if (OUT) await shot('09c-today-empty');
 const add = page.locator('.tiles ~ .tools [data-act=newEv]');
 await add.click();
-assert.equal(await ev('date').inputValue(), await page.evaluate(() => MockApi({ action: 'load', v: 7, trip: '2' }).then(r => r.result.today)), 'дата — сегодня');
+assert.equal(await ev('date').inputValue(), await page.evaluate(() => MockApi({ action: 'load', v: 8, trip: '2' }).then(r => r.result.today)), 'дата — сегодня');
 await btn('Закрыть').click();
 await add.click(); // «Закрыть» вернуло в обзор
 await ev('what').fill('Прогулка');
@@ -945,12 +960,12 @@ await p2.goto(API);
 await p2.locator('text=Не загрузилось: Открой приложение кнопкой в боте').waitFor({ timeout: 8000 });
 assert.ok(!seen.some(s => s.startsWith('OPTIONS')), 'браузер не слал предварительный запрос');
 assert.ok(seen.some(s => /^POST \/exec text\/plain/.test(s)), 'тело ушло как text/plain');
-assert.deepEqual(bodies().at(-1), { action: 'home', v: 7, initData: '' }, 'без ссылки на поездку — стартовый экран');
+assert.deepEqual(bodies().at(-1), { action: 'home', v: 8, initData: '' }, 'без ссылки на поездку — стартовый экран');
 
 // busy: повтор через 1 и 2 секунды, пока не дождались очереди
 await open('');
-const LOAD = (await page.evaluate(() => MockApi({ action: 'load', v: 7, trip: '1' }))).result;
-const HOME = (await page.evaluate(() => MockApi({ action: 'home', v: 7 }))).result;
+const LOAD = (await page.evaluate(() => MockApi({ action: 'load', v: 8, trip: '1' }))).result;
+const HOME = (await page.evaluate(() => MockApi({ action: 'home', v: 8 }))).result;
 const BUSY = { ok: false, error: 'Сервер занят, попробуй ещё раз', busy: true };
 seen.length = 0;
 replies = [BUSY, BUSY];

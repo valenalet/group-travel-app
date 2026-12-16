@@ -6,15 +6,15 @@
   const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData ? Telegram.WebApp : null;
   const BB = tg && tg.isVersionAtLeast('6.1') ? tg.BackButton : null; // нет её — «назад» стрелкой в шапке поездки
   const Q = new URLSearchParams(location.search), API = Q.get('api') || '';
-  const V = 7; // API_VERSION в Api.js
+  const V = 8; // API_VERSION в Api.js
   const NO_TRIP = 'Нет доступа к поездке';
   // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки ('' — обзор с плитками разделов); kind — форма расхода ('expense') или возврата ('return');
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса; ren — переименование {old, name};
-  // preview — видно, что уйдёт в чат: true — «кто кому», дата — план на этот день; ev — форма события; card — ID события в карточке; past — видны прошедшие дни плана; tf — форма поездки;
+  // preview — видно, что уйдёт в чат: true — «кто кому», дата — план на этот день; text — он же, если его поправили (null — как есть); ev — форма события; card — ID события в карточке; past — видны прошедшие дни плана; tf — форма поездки;
   // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — форма «Моя часть» {id, amount};
   // pair — раскрытая строка «Кто кому переводит» («от→кому»); man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
   // one — key человека, чья страница открыта
-  const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', ren: null, preview: false,
+  const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', ren: null, preview: false, text: null,
     ev: null, card: null, past: false, tf: null, busy: false, stale: false, fill: null, pair: '', man: null, one: '' };
   const $app = document.getElementById('app'), BOOT = $app.innerHTML;
   let hit = {}; // data-* нажатой кнопки: бледнеет, пока идёт запись (render)
@@ -123,8 +123,9 @@
   // Значок-кнопка: ✎ и ＋, как у списков finance-app
   const tool = (act, v, icon, aria) => `<button class="tool" data-act="${act}" data-v="${esc(v)}" aria-label="${esc(aria)}">${icon}</button>`;
   const head = (title, plus) => `<div class="row tools"><h3 class="day grow">${title}</h3>${plus}</div>`; // заголовок со значками справа
-  // Что уйдёт в чат — до отправки; day — план на этот день, '' — долги
-  const askSend = (text, day) => `<div class="preview">${esc(text)}</div><div class="row"><button class="btn small" data-act="send" data-v="${day}">Отправить</button>` +
+  // Что уйдёт в чат — до отправки; day — план на этот день, его текст можно поправить; '' — долги: только посмотреть, в чате там упоминания
+  const askSend = (text, day) => (day ? done(`<textarea data-x rows="1" maxlength="4096" aria-label="Текст для чата">${esc(S.text ?? text)}</textarea>`)
+    : `<div class="preview">${esc(text)}</div>`) + `<div class="row" style="margin-top:8px"><button class="btn small" data-act="send" data-v="${day}">Отправить</button>` +
     `<button class="btn small ghost" data-act="preview" data-v="${day}">Отмена</button></div>`;
 
   /* ---------- стартовый экран, страница и форма человека, форма поездки ---------- */
@@ -356,6 +357,12 @@
     });
   }
 
+  // Поле с текстом для чата — по высоте текста: видно всё, что уйдёт
+  function fit() {
+    const el = $app.querySelector('[data-x]');
+    if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
+  }
+
   // Ответ сервера после записи — на экран; печатают в поле — не перерисовываем, иначе закроется клавиатура
   function settle() {
     if (!document.activeElement.matches('input, textarea')) return render();
@@ -510,9 +517,11 @@
     }).join('') + row('Итого: ' + t.from + ' → ' + t.to, cv(t.amount));
   }
 
+  const toMe = () => pending().filter(r => known(r.to) === S.d.me);
+
   // Возвраты мне, которые ждут моего ответа, и те, где я ответил «Ещё нет»: в обзоре и над «Балансом»
   function confirmHtml() {
-    const list = pending().filter(r => known(r.to) === S.d.me), sum = r => esc(money(num_(r.amount), r.cur));
+    const list = toMe(), sum = r => esc(money(num_(r.amount), r.cur));
     const block = (title, rows, html) => (!rows.length ? '' : `<h3 class="day">${title}</h3><div class="card">` + rows.map(r => `<div class="item">${html(r)}</div>`).join('') + '</div>');
     return block('Вернули?', list.filter(r => !isLate(r)), r => `<div class="grow">${esc(r.from + ' ' + did(r.from, 'отдал'))} <span class="nw">${sum(r)}</span></div>` +
       `<button class="btn small" data-act="confirm" data-v="${esc(r.id)}">Да</button><button class="btn small ghost" data-act="late" data-v="${esc(r.id)}">Ещё нет</button>`) +
@@ -606,13 +615,13 @@
   function cardHtml(p) {
     const row = (label, v) => (v ? `<label>${label}</label><div class="val">${v}</div>` : ''), map = mapUrl(p);
     const by = [p.by && did(p.by, 'записал') + ': ' + p.by, p.editedBy && p.editedBy !== p.by && did(p.editedBy, 'изменил') + ': ' + p.editedBy +
-      (p.edited ? ', ' + day(p.edited.slice(0, 10)) + ' ' + p.edited.slice(11) : '')].filter(Boolean).join(' · ');
+      (p.edited ? ', ' + day(p.edited.slice(0, 10)) + ' ' + p.edited.slice(11) : '')].filter(Boolean).map(esc).join('<br>');
     return `<div class="row head"><h2 class="grow">${esc(p.what)}${p.poll ? ' <span class="poll" title="Опрос в чате">📊</span>' : ''}</h2>` +
       '<button class="btn small ghost" data-act="close">Закрыть</button></div><div class="card">' +
-      row('Когда', esc(dayTitle(p.date) + (p.time ? ' · ' + p.time : ''))) + row('Где', esc(p.where)) + row('Ссылка на карту', map ? web(map, esc(map)) : esc(p.link)) +
-      row('Кого тегнуть', esc(tags(p))) + row(`Идут (${p.going.length})`, esc(p.going.join(', '))) +
-      row(`Не идут (${p.notGoing.length})`, esc(p.notGoing.join(', '))) + row('Комментарий', esc(p.note)) +
-      (by ? `<div class="hint" style="margin-top:12px">${esc(by)}</div>` : '') + '</div>' +
+      `<div class="two"><div>${row('Дата', esc(dayTitle(p.date)))}</div><div>${row('Время', esc(p.time))}</div></div>` + row('Где', esc(p.where)) + row('Ссылка на карту', map ? web(map, esc(map)) : esc(p.link)) +
+      row('Кого тегнуть', esc(tags(p))) + row('Идут', esc(p.going.join(', '))) +
+      row('Не идут', esc(p.notGoing.join(', '))) + row('Комментарий', esc(p.note)) +
+      (by ? `<div class="hint" style="margin-top:12px">${by}</div>` : '') + '</div>' +
       (map ? web(map, 'Открыть карту', ' class="btn"') : '') + '<button class="btn ghost" data-act="editEv">Изменить</button>';
   }
 
@@ -659,7 +668,7 @@
       `<div><label>Время</label>${done(`<input type="time" data-e="time" value="${esc(e.time)}">`)}</div></div>` +
       '<label>Что</label>' + text('what', 'Ужин, экскурсия, выезд', ' maxlength="200"') + '<label>Где</label>' + text('where', 'Лобби отеля, ресторан', ' maxlength="200"') +
       '<label>Ссылка на карту</label>' + text('link', 'https://', ' type="url" inputmode="url"') + '<label>Кого тегнуть</label>' + people('tag', n => !!e.tag[n], '', 'tagAll') +
-      `<label>Комментарий</label><textarea data-e="note" rows="3" maxlength="500" placeholder="Что взять, о чём договорились">${esc(e.note)}</textarea>`;
+      '<label>Комментарий</label>' + done(`<textarea data-e="note" rows="3" maxlength="500" placeholder="Что взять, о чём договорились">${esc(e.note)}</textarea>`);
     // опрос — один на событие: второй раз сервер его не шлёт
     h += e.polled ? '<div class="check">📊 Опрос уже в чате</div>'
       : `<label class="check"><input type="checkbox" data-e="poll"${e.poll ? ' checked' : ''}${S.d.trip.chat ? '' : ' disabled'}>Спросить в чате, кто пойдёт</label>` +
@@ -678,7 +687,8 @@
   function overHtml() {
     if (S.ev || (S.card && evOf(S.card))) return planHtml();
     const d = S.d, t = d.trip, iso = s => /^\d{4}-\d\d-\d\d$/.test(s || '');
-    const tile = (v, icon, name) => `<button class="tile" data-act="tab" data-v="${v}"><span>${icon}</span>${name}</button>`;
+    // n — сколько ждёт моего ответа в разделе: блоки с ними — под планом, при длинном дне их не видно
+    const tile = (v, icon, name, n) => `<button class="tile" data-act="tab" data-v="${v}"><span>${icon}</span>${name}${n ? `<b class="badge" aria-label="ждут ответа: ${n}">${n}</b>` : ''}</button>`;
     let h = '';
     if (iso(t.start) && iso(t.end)) {
       const all = gap(t.start, t.end) + 1, k = gap(t.start, d.today) + 1, days = n => plural(n, 'день', 'дня', 'дней');
@@ -686,7 +696,8 @@
       h += '<div class="days"><div class="big">' + (k < 1 ? days(1 - k).replace(/^\d+/, '<b>$&</b>') + ' до поездки' : k > all ? 'Поездка закончилась' : `<b>${k}</b> день из ${all}`) + '</div>' +
         (k < 1 ? '' : `<div class="row"><div class="bar"><i style="width:${pct}"></i></div><b>${pct}</b></div>`) + '</div>';
     }
-    h += '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход') + tile('balance', '⚖️', 'Баланс') +
+    h += '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход', mine().length) +
+      tile('balance', '⚖️', 'Баланс', toMe().filter(r => !isLate(r)).length) +
       tile('history', '🧾', 'История') + '</div>';
     const today = planRows().filter(p => p.date === d.today);
     return h + (t.start <= d.today && d.today <= t.end ? dayHtml(d.today, today, tool('newEv', '', '＋', 'Добавить событие на сегодня')) : daysHtml(today)) + // в поездке — и в пустой день
@@ -753,12 +764,16 @@
     pair: k => { S.pair = S.pair === k ? '' : k; render(); },
     confirm: id => run(async () => { setData(await api('confirmReturn', { id })); return afterReturn(S.d.returns.find(r => String(r.id) === String(id))); }),
     late: id => run(async () => setData(await api('confirmReturn', { id, got: false }))),
-    preview: day => { S.preview = S.preview !== (day || true) && (day || true); render(); },
-    send: day => run(async () => {
-      await (day ? api('sendPlan', { date: day }) : api('sendDebts', { cur: S.cur }));
-      S.preview = false;
-      return 'Отправлено в чат';
-    }),
+    preview: day => { S.preview = S.preview !== (day || true) && (day || true); S.text = null; render(); },
+    send: day => {
+      if (day) S.text = document.querySelector('[data-x]').value; // уйдёт ровно то, что на экране
+      if (day && !S.text.trim()) return toast('Текст пустой — отправлять нечего', true);
+      run(async () => {
+        await (day ? api('sendPlan', { text: S.text }) : api('sendDebts', { cur: S.cur }));
+        S.preview = false;
+        return 'Отправлено в чат';
+      });
+    },
     ren: n => { S.ren = { old: n, name: n }; render(); document.querySelector('[data-r]').focus(); },
     renCancel: () => { S.ren = null; render(); },
     // имена в форме устарели — форма заново
@@ -849,6 +864,7 @@
     if (S.stale) $app.querySelectorAll(STALE).forEach(b => (b.disabled = true));
     if (BB) BB[S.view === 'trip' || S.tf || S.man || one() ? 'show' : 'hide']();
     refresh();
+    fit();
     // идёт запись: бледнеет только нажатая кнопка, остальные ждут с прежним видом (.hold); плитки разделов работают, как меню снизу
     if (S.busy) $app.querySelectorAll('button:enabled:not([data-act=tab])').forEach(b => {
       b.disabled = true;
@@ -886,6 +902,7 @@
   document.addEventListener('input', e => {
     const el = e.target, k = el.dataset.k, s = el.dataset.s, p = el.dataset.p;
     if (el.dataset.r != null) { S.ren.name = el.value; return; }
+    if (el.dataset.x != null) { S.text = el.value; return fit(); }
     if (el.dataset.w != null) { spaced(el); S.fill.amount = el.value; return refresh(); }
     if (field(el) || (!k && s == null && p == null) || el.type === 'date') return;
     if (k === 'amount' || s != null || p != null) spaced(el);

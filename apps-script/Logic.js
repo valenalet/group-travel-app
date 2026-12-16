@@ -237,5 +237,5 @@ function eventLine_(e, html) {
   return minutes_(e.time) === null ? text : hhmm_(e.time) + ' — ' + text;
 }
 
-// План на день — в чат: утром (Tick.js), по кнопке (sendPlan) и странице перед отправкой. rows — события дня по порядку
+// План на день — в чат: утром (Tick.js) и странице — по кнопке, там его можно поправить перед отправкой (sendPlan). rows — события дня по порядку
 function planText_(rows, day) { return 'План на ' + dmy_(day) + ':\n' + rows.map(e => eventLine_(e, false)).join('\n'); }

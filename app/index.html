@@ -66,6 +66,7 @@
   .inp { position: relative; display: block; flex: 1; min-width: 0; } /* поле с ✓: серая, пока поле не активно, синяя — прячет клавиатуру */
   .inp input, .inp textarea { padding-right: 44px; }
   textarea { display: block; resize: vertical; }
+  [data-x] { resize: none; overflow: hidden; } /* высота — по тексту (fit) */
   .done { position: absolute; top: 0; right: 0; width: 44px; height: 100%; color: var(--hint); opacity: .5; font-size: 20px; }
   .inp:focus-within .done { color: var(--btn); opacity: 1; }
   .share { margin-top: 8px; }
@@ -140,8 +141,9 @@
   .card .tools label { margin: 0; }
   /* обзор поездки: под названием — день поездки и полоска с процентами, сколько прошло; разделы плитками 2×2 */
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-  .tile { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 92px; padding: 10px; border-radius: 14px; background: var(--card); font-weight: 600; }
+  .tile { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 92px; padding: 10px; border-radius: 14px; background: var(--card); font-weight: 600; }
   .tile span { font-size: 28px; line-height: 32px; }
+  .badge { position: absolute; top: 10px; right: 10px; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--btn); color: var(--btn-text); font-size: 13px; line-height: 22px; text-align: center; }
   .days { margin: 0 4px 14px; }
   .big { font-size: 17px; line-height: 24px; }
   .big b { margin-right: 4px; color: var(--btn); font-size: 40px; line-height: 44px; }
@@ -204,7 +206,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=30"></script>
-<script src="app.js?v=30"></script>
+<script src="../apps-script/Logic.js?v=31"></script>
+<script src="app.js?v=31"></script>
 </body>
 </html>

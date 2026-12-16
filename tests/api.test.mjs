@@ -983,27 +983,24 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   assert.equal(debts(), 'Кто кому переводит:\n' + ANYA_A + ' → Борис: 300 000 VND');
 }
 
-// ---------- sendPlan: план дня — в чат поездки, по времени, без отменённых. В таблицу не пишет, утренний план не отменяет ----------
+// ---------- sendPlan: текст плана со страницы — в чат поездки как есть. В таблицу не пишет, утренний план не отменяет ----------
 {
   const fake = world();
   setupTrips(fake);
   api(fake, VERA, 'load', { trip: '1' }); // курсы за сегодня записаны
-  fake.addRow('main', 'План', { Дата: new Date(2026, 11, 20), Время: '8:00', Что: 'Завтрак', Где: 'Кафе <А>' });
-  fake.addRow('main', 'План', { Дата: new Date(2026, 11, 20), Что: 'Музей', Ссылка: 'https://example.com/museum' });
-  fake.addRow('main', 'План', { Дата: new Date(2026, 11, 20), Время: '7:00', Что: 'Пробежка', Статус: 'отменено' });
   const before = JSON.stringify(fake.books), msgs = () => fake.sent.filter(m => m.method === 'sendMessage'), count = msgs().length;
+  const send = (who, text) => api(fake, who, 'sendPlan', { trip: '1', text });
   fake.lock.busy = true;
-  assert.deepEqual(api(fake, VERA, 'sendPlan', { trip: '1', date: '2026-12-20' }), {});
+  assert.deepEqual(send(VERA, ' План на 20.12.2026:\n8:00 — Завтрак, Кафе <А>\n'), {});
   fake.lock.busy = false;
-  assert.deepEqual(msgs().slice(count), [{ method: 'sendMessage', chat_id: '-101',
-    text: 'План на 20.12.2026:\nМузей, https://example.com/museum\n8:00 — Завтрак, Кафе <А>' }]);
+  assert.deepEqual(msgs().slice(count), [{ method: 'sendMessage', chat_id: '-101', text: 'План на 20.12.2026:\n8:00 — Завтрак, Кафе <А>' }]);
   assert.deepEqual([JSON.stringify(fake.books), fake.props.PLAN_DAY_1], [before, undefined]);
-  for (const [who, date, re] of [[ANYA, '2026-12-25', /На 25\.12\.2026 планов нет/], [ANYA, '20.12.2026', /«Дата»/], [STRANGER, '2026-12-20', /Нет доступа к поездке/]]) {
-    assert.throws(() => api(fake, who, 'sendPlan', { trip: '1', date }), re);
+  for (const [who, text, re] of [[ANYA, ' \n', /«Текст для чата»/], [ANYA, undefined, /«Текст для чата»/], [ANYA, 'я'.repeat(4097), /«Текст для чата»/], [STRANGER, 'План', /Нет доступа к поездке/]]) {
+    assert.throws(() => send(who, text), re);
   }
   assert.equal(msgs().length, count + 1, 'с ошибкой — в чат ничего');
   fake.fail.sendMessage = 'Forbidden: bot was kicked from the group chat';
-  assert.throws(() => api(fake, ANYA, 'sendPlan', { trip: '1', date: '2026-12-20' }), /Telegram не принял сообщение/);
+  assert.throws(() => send(ANYA, 'План'), /Telegram не принял сообщение/);
   delete fake.fail.sendMessage;
 }
 

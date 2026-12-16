@@ -2,7 +2,7 @@
 // Страница шлёт POST без ?s= телом-строкой {action, v, initData, trip, ...}; doPost (Main.js) передаёт его в apiPost_.
 // Ответ: {ok: true, result} или {ok: false, error, busy?}. Ответ ContentService уходит редиректом 302 — браузер проходит его сам.
 
-const API_VERSION = 7; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
+const API_VERSION = 8; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
 
 // Действие: (req, user, write) → result. Всё, что пишет в таблицу, сначала зовёт write()
 const API = {
@@ -186,14 +186,13 @@ const API = {
     if (!sendSafe_(msg, text(false))) throw new Error('Telegram не принял сообщение, попробуй ещё раз');
     return {};
   },
-  // План на день — в чат по кнопке, тем же текстом, что утром; утренний план это не отменяет
+  // План на день — в чат по кнопке: текст со страницы (planText_, как утром, или как его поправили). План в таблице и утренний он не меняет
   sendPlan: (req, user, write) => {
-    const trip = reqTrip_(req, user), day = isoDate_(req.date);
+    const trip = reqTrip_(req, user), text = String(req.text == null ? '' : req.text).trim();
     access_(trip, user, write);
     if (!trip.chat) throw new Error('У поездки нет чата: впиши его ID в «Поездки»');
-    const plan = dayPlan_(readRows_('plan', 'what'), day);
-    if (!plan.length) throw new Error('На ' + dmy_(day) + ' планов нет');
-    if (!tg_('sendMessage', { chat_id: trip.chat, text: planText_(plan, day) })) throw new Error('Telegram не принял сообщение, попробуй ещё раз');
+    if (!text || text.length > 4096) bad_('Текст для чата'); // длиннее Telegram не примет
+    if (!tg_('sendMessage', { chat_id: trip.chat, text })) throw new Error('Telegram не принял сообщение, попробуй ещё раз');
     return {};
   },
 };
