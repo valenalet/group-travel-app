@@ -644,7 +644,7 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
       card('2', 'Вторая поездка', who([['Аня'], ['Глеб'], ['Боря'], ['Динара', 'dina_trip'], ['вера']]))],
     // один человек из двух поездок — одна запись; сама Аня — первой; Telegram ID нет
     company: [['1:2', 'Аня'], ['1:3', 'Борис', 'boris'], ['1:4', 'Вера'], ['1:5', 'Дина', '@Dina_Trip'], ['2:3', 'Глеб']]
-      .map(([key, name, nick = ''], i) => ({ key, name, nick, sex: '', me: !i })),
+      .map(([key, name, nick = ''], i) => ({ key, name, nick, sex: '', bday: '', me: !i })),
     canCreate: true, me: 'Аня',
   });
   // Глеб — только во второй поездке: первой и людей из неё не видит
@@ -657,11 +657,11 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   fake.addRow('trip-old', 'Участники', { Имя: 'Дина', 'Telegram ID': 5 });
   fake.addRow('trip-old', 'Участники', { Имя: 'Глеб', 'Telegram ID': 4 });
   // Люди завершённой поездки остаются в компании: из них собирают следующую
-  assert.deepEqual(api(fake, DINA, 'home', {}), { trips: [], company: [{ key: '3:2', name: 'Дина', nick: '', sex: '', me: true }, { key: '3:3', name: 'Глеб', nick: '', sex: '', me: false }], canCreate: true, me: 'Дина' });
+  assert.deepEqual(api(fake, DINA, 'home', {}), { trips: [], company: [{ key: '3:2', name: 'Дина', nick: '', sex: '', bday: '', me: true }, { key: '3:3', name: 'Глеб', nick: '', sex: '', bday: '', me: false }], canCreate: true, me: 'Дина' });
   // Поездок нет совсем — создавать и собирать компанию может любой
   const empty = world();
   run(empty).setup();
-  assert.deepEqual(api(empty, STRANGER, 'home', {}), { trips: [], company: [{ key: 'me', name: 'Ира', nick: '', sex: '', me: true }], canCreate: true, me: 'Ира' });
+  assert.deepEqual(api(empty, STRANGER, 'home', {}), { trips: [], company: [{ key: 'me', name: 'Ира', nick: '', sex: '', bday: '', me: true }], canCreate: true, me: 'Ира' });
 }
 
 // ---------- новая поездка и правка поездки ----------
@@ -777,16 +777,26 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
 
   // Новый человек: строка «Компании», ни в одной таблице поездки его нет. Видит его только тот, кто добавил
   let h = put(ANYA, undefined, ' Ева ', 'Ж', 't.me/Eva_Trip');
-  assert.deepEqual([h.key, h.company.at(-1)], ['c:2', { key: 'c:2', name: 'Ева', nick: 'eva_trip', sex: 'Ж', me: false }]);
-  assert.deepEqual(company(), [['Ева', '', 'eva_trip', 'Ж', 1]]);
+  assert.deepEqual([h.key, h.company.at(-1)], ['c:2', { key: 'c:2', name: 'Ева', nick: 'eva_trip', sex: 'Ж', bday: '', me: false }]);
+  assert.deepEqual(company(), [['Ева', '', 'eva_trip', 'Ж', '', 1]]);
   assert.deepEqual([list(VERA).map(p => p[1]), list(GLEB).map(p => p[1])], [['Вера', 'Аня', 'Борис'], ['Глеб', 'Аня']]);
 
   // Правка: себя — в обеих поездках, с записями; имя, ник и пол — и в «Компании», чтобы пол знали в следующих поездках
   fake.addRow('trip-2', 'Расходы', { ID: 1, 'За что': 'Ужин', Сумма: 10, Валюта: 'VND', Курс: 1, Платил: 'Аня', Статус: 'Активна', Записал: 'Аня' });
   h = put(ANYA, '1:2', 'Анна', 'Ж');
   assert.deepEqual([h.me, people('main')[0], people('trip-2')[0], fake.rowsOf('trip-2', 'Расходы')[0].Платил], ['Анна', ['Анна', '', 'Ж'], ['Анна', '', 'Ж'], 'Анна']);
-  assert.deepEqual(company().at(-1), ['Анна', 1, '', 'Ж', 1]);
+  assert.deepEqual(company().at(-1), ['Анна', 1, '', 'Ж', '', 1]);
   assert.deepEqual(api(fake, ANYA, 'load', { trip: '2' }).sex, { анна: 'Ж' });
+
+  // День рождения — в «Компании», в поездках его нет; переименование его не трогает, пустой — стирает
+  const born = (user, key, name, bday) => api(fake, user, 'savePerson', { key, data: { name, sex: 'Ж', bday } }).company.find(p => p.key === key).bday;
+  assert.equal(born(ANYA, '1:2', 'Анна', '1994-05-03'), '1994-05-03');
+  assert.equal(born(VERA, '1:4', 'Вера', '2000-02-29'), '2000-02-29');
+  assert.equal(api(fake, ANYA, 'home', {}).company.find(p => p.name === 'Вера').bday, '2000-02-29', 'вписала Вера — видит и Анна');
+  api(fake, ANYA, 'rename', { trip: '1', old: 'Анна', name: 'Аня' });
+  assert.equal(api(fake, ANYA, 'home', {}).company[0].bday, '1994-05-03');
+  for (const bad of ['1994-02-30', '1899-12-31', '2999-01-01', '03.05.1994']) assert.throws(() => born(ANYA, '1:2', 'Анна', bad), /«День рождения»/, bad);
+  assert.equal(born(ANYA, '1:2', 'Анна', ''), '');
 
   // Ева без ника в поездке: Борис исправил — у Ани не появилась вторая Ева (строка «Компании» узнана по имени: Аня — из его поездки)
   put(ANYA, 'c:2', 'Ева', 'Ж');

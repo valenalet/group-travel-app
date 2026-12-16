@@ -78,7 +78,7 @@ const num = s => Number(s.replace(/[^\d,-]/g, '').replace(',', '.')); // «+500 
 // ошибка формы: «Сохранить» неактивна, под формой — почему
 const wrong = async (re, why) => { assert.match(await calc(), re, why); assert.equal(await save.isDisabled(), true, why); };
 // «Доли» расхода, как в таблице
-const shares = id => page.evaluate(id => MockApi({ action: 'load', v: 5, trip: '1' }).then(r => r.result.expenses.find(e => e.id === id).shares), id);
+const shares = id => page.evaluate(id => MockApi({ action: 'load', v: 6, trip: '1' }).then(r => r.result.expenses.find(e => e.id === id).shares), id);
 
 /* ---------- тестовый режим: стартовый экран ---------- */
 
@@ -101,11 +101,11 @@ for (const r of await page.locator('[data-act=trip] .hint').allInnerTexts()) ass
 assert.equal(await page.locator('nav').isHidden(), true, 'на стартовом экране вкладок нет');
 assert.equal(await btn('Создать поездку').count(), 0, 'поездки есть — вместо большой кнопки ＋');
 const signs = await page.locator('.home .tool').evaluateAll(l => l.map(x => x.getBoundingClientRect()).map(r => Math.round((r.left + r.right) / 2)));
-assert.ok(signs.length === 5 && new Set(signs).size === 1, '＋ и ✎ — одним столбиком: ' + signs);
+assert.ok(signs.length === 4 && new Set(signs).size === 1, '＋ и ✎ — одним столбиком: ' + signs);
 const mid = await page.evaluate(() => { const l = document.querySelector('.home').children, top = l[0].getBoundingClientRect().top; return { top, bottom: innerHeight - l[l.length - 1].getBoundingClientRect().bottom }; });
 assert.ok(mid.top > 60 && mid.bottom > 60, 'поездки — посередине экрана, а не у верхнего края: ' + JSON.stringify(mid));
 const off = await page.locator('.trip').evaluateAll(l => l.map(t => [...t.children].map(x => x.getBoundingClientRect()).map(r => (r.top + r.bottom) / 2)).map(([card, edit]) => Math.abs(card - edit)));
-assert.ok(off.length === 3 && off.every(x => x < 1), '✎ — посередине высоты карточек поездок и «Компании»: ' + off);
+assert.ok(off.length === 2 && off.every(x => x < 1), '✎ — посередине высоты карточки: ' + off);
 if (OUT) await shot('01-home');
 
 /* ---------- вход в поездку: обзор с плитками разделов, затем «План» ---------- */
@@ -533,35 +533,43 @@ assert.equal(await page.locator('[data-act=ev]', { hasText: 'Кофе' }).count(
 // ошибка сервера — как есть: пока правил, запись отменил другой
 await tab('history');
 await item('Обед').click();
-await page.evaluate(() => MockApi({ action: 'cancel', v: 5, trip: '1', kind: 'expense', id: 8 }));
+await page.evaluate(() => MockApi({ action: 'cancel', v: 6, trip: '1', kind: 'expense', id: 8 }));
 await save.click();
 await toast(/^Запись отменена: её уже не исправить$/);
 assert.equal(await page.locator('h2').innerText(), 'Расход #8', 'форма осталась открытой');
 
-/* ---------- компания: ✎ — экран со списком ---------- */
+/* ---------- компания: нажатие — страница человека, «Изменить» — форма ---------- */
 
 await page.click('[data-act=back]'); // первое «назад» закрывает запись
 await back();
 const mf = k => page.locator(`[data-m="${k}"]`), sex = v => page.click(`[data-act=sex][data-v="${v}"]`);
 assert.deepEqual(await crew(), ['Аня · я', 'Борис', 'Вероника', 'Глеб', 'Дина', 'Ева'], 'переименованная — под новым именем');
-assert.equal(await page.locator('.crowd button').count(), 0, 'на стартовом экране люди не нажимаются');
-const staff = () => page.locator('.item[data-act=man] .grow').allInnerTexts();
-await page.click('[data-act=crew]');
-assert.equal(await page.locator('h2').innerText(), 'Компания');
-assert.deepEqual(await staff(), ['Аня · я', 'Борис', 'Вероника', 'Глеб', 'Дина', 'Ева']);
-if (OUT) await shot('01a-company');
-await page.locator('.item', { hasText: 'Ева' }).click();
+const one = n => page.locator('[data-act=one]', { hasText: n }).click(), facts = async () => [await page.locator('h2').innerText(), ...await page.locator('.card .val').allInnerTexts()];
+await one('Аня');
+assert.deepEqual(await facts(), ['Аня · я', 'Женский', '03.05.1994', 'Не указан']);
+if (OUT) await shot('01a-me');
+await btn('Закрыть').click();
+await one('Ева');
+assert.deepEqual(await facts(), ['Ева', 'Не указан', 'Не указан', '@eva_trip']);
+await btn('Изменить').click();
 assert.deepEqual([await page.locator('h2').innerText(), await mf('name').inputValue(), await mf('nick').inputValue()], ['Изменить', 'Ева', '@eva_trip']);
 await wrong(/^Выбери пол$/, 'пол обязателен');
 await sex('Ж');
+await mf('bday').fill('2999-01-01');
+await wrong(/^Проверь день рождения$/, 'ещё не родилась');
+await mf('bday').fill('1996-02-29');
 if (OUT) await shot('01b-person');
 await mf('nick').fill('@ev');
 await wrong(/^Ник — от 5 до 32/, 'короткий ник');
 await mf('nick').fill('@eva_trip');
 await save.click();
 await toast(/^Сохранено$/);
-assert.equal(await page.locator('h2').innerText(), 'Компания', 'после сохранения — снова список');
-await btn('Добавить нового').click();
+assert.deepEqual(await facts(), ['Ева', 'Женский', '29.02.1996', '@eva_trip'], 'после сохранения — снова страница человека');
+await btn('Изменить').click();
+await btn('Закрыть').click();
+assert.equal((await facts())[0], 'Ева', '«Закрыть» в форме — тоже на его страницу');
+await btn('Закрыть').click();
+await page.click('.home [data-act=man]');
 assert.deepEqual([await page.locator('h2').innerText(), await save.isDisabled()], ['Новый человек', true]);
 await mf('name').fill('борис');
 await sex('М');
@@ -569,13 +577,7 @@ await save.click();
 await toast(/^Имя «Борис» уже занято$/);
 assert.equal(await mf('name').inputValue(), 'борис', 'ошибка сервера — форма на месте');
 await btn('Закрыть').click();
-assert.equal((await staff()).length, 6, '«Закрыть» — обратно в список, никого не добавили');
-await btn('Закрыть').click();
-assert.equal((await crew()).length, 6, 'ещё раз «Закрыть» — стартовый экран');
-await page.click('.home [data-act=man]');
-assert.equal(await page.locator('h2').innerText(), 'Новый человек', '＋ у «Компании» — сразу форма');
-await btn('Закрыть').click();
-assert.equal((await crew()).length, 6, 'из неё — на стартовый экран');
+assert.equal((await crew()).length, 6, '«Закрыть» у нового — стартовый экран, никого не добавили');
 
 /* ---------- новая поездка: люди — из компании ---------- */
 
@@ -868,12 +870,12 @@ await p2.goto(API);
 await p2.locator('text=Не загрузилось: Открой приложение кнопкой в боте').waitFor({ timeout: 8000 });
 assert.ok(!seen.some(s => s.startsWith('OPTIONS')), 'браузер не слал предварительный запрос');
 assert.ok(seen.some(s => /^POST \/exec text\/plain/.test(s)), 'тело ушло как text/plain');
-assert.deepEqual(bodies().at(-1), { action: 'home', v: 5, initData: '' }, 'без ссылки на поездку — стартовый экран');
+assert.deepEqual(bodies().at(-1), { action: 'home', v: 6, initData: '' }, 'без ссылки на поездку — стартовый экран');
 
 // busy: повтор через 1 и 2 секунды, пока не дождались очереди
 await open('');
-const LOAD = (await page.evaluate(() => MockApi({ action: 'load', v: 5, trip: '1' }))).result;
-const HOME = (await page.evaluate(() => MockApi({ action: 'home', v: 5 }))).result;
+const LOAD = (await page.evaluate(() => MockApi({ action: 'load', v: 6, trip: '1' }))).result;
+const HOME = (await page.evaluate(() => MockApi({ action: 'home', v: 6 }))).result;
 const BUSY = { ok: false, error: 'Сервер занят, попробуй ещё раз', busy: true };
 seen.length = 0;
 replies = [BUSY, BUSY];

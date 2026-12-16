@@ -142,7 +142,7 @@ function companyOf_(user) {
     : a.nick && b.nick ? cleanNick_(a.nick) === cleanNick_(b.nick) : norm_(a.name) === norm_(b.name));
   const find = p => (person_([p], user) ? all.find(x => x.me) : all.find(x => !x.me && same(x, p)));
   const add = (p, key) => {
-    const x = { key, name: p.name, id: p.id, nick: p.nick, sex: '', me: !!person_([p], user), at: [], rows: [] };
+    const x = { key, name: p.name, id: p.id, nick: p.nick, sex: '', bday: '', me: !!person_([p], user), at: [], rows: [] };
     all.push(x);
     return x;
   };
@@ -150,6 +150,7 @@ function companyOf_(user) {
     if (x.id === '') x.id = p.id;
     if (!x.nick) x.nick = p.nick;
     if (!x.sex) x.sex = sex_(p.sex);
+    if (!x.bday && p.bday) x.bday = isoOf_(p.bday);
   };
   trips.concat(past).forEach(t => t.people.forEach(p => {
     const x = find(p) || add(p, t.id + ':' + p.row);
@@ -169,7 +170,7 @@ function companyOf_(user) {
   return { trips, all, canCreate: trips.length + past.length > 0 || !trips_().length };
 }
 
-// Человек компании x (из all; нового там нет) → имя, ник, пол из o (нет поля — не меняем) сразу во всех его поездках и в «Компании».
+// Человек компании x (из all; нового там нет) → имя, ник, пол из o (нет поля — не меняем) сразу во всех его поездках и в «Компании», день рождения — только в ней.
 // Занятое имя и ник не пройдут до первой записи. Только под очередью → номер строки «Компании»
 // shortcut: таблицы пишутся по очереди; обрыв посередине оставит в части поездок старое имя — сохранить ещё раз
 function savePerson_(user, all, x, o) {
@@ -184,7 +185,7 @@ function savePerson_(user, all, x, o) {
     if (other) rename_(p.name, name);
     writeRow_('people', { row: p.row, nick, sex });
   });
-  const c = { name, id: x.id, nick: o.nick != null ? o.nick : cleanNick_(x.nick), sex: o.sex || x.sex };
+  const c = { name, id: x.id, nick: o.nick != null ? o.nick : cleanNick_(x.nick), sex: o.sex || x.sex, bday: o.bday };
   return (x.rows.length ? x.rows.map(row => ({ row })) : [{ by: user.id }]).map(r => saveMainRow_(COMPANY, Object.assign(r, c)))[0];
 }
 

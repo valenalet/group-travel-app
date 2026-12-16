@@ -87,7 +87,6 @@
   .item { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .item:last-child { border-bottom: 0; }
   .item.tap { cursor: pointer; }
-  button.item { width: 100%; text-align: left; }
   .off .t, .off .sum { opacity: .5; text-decoration: line-through; } /* отменённая запись; под формой расхода — часть, которую человек покрыл сам */
   .note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-line; } /* комментарий — не больше двух строк */
   .sum { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -117,11 +116,11 @@
   button.card { display: block; width: 100%; text-align: left; }
   /* стартовый экран: поездки посередине экрана — до верхнего края тянуться неудобно. 96px — отступы main */
   .home { display: grid; align-content: center; min-height: calc(100vh - 96px - env(safe-area-inset-bottom)); }
-  /* карточка поездки на стартовом экране: вся — вход в поездку, ✎ (как в finance-app) — поверх справа, посередине высоты. Так же — «Компания».
+  /* карточка поездки на стартовом экране: вся — вход в поездку, ✎ (как в finance-app) — поверх справа, посередине высоты.
      Отступ снизу — у .trip: отступ карточки в сетке .home вошёл бы в высоту .trip, и ✎ встал бы ниже середины */
   .trip { position: relative; margin-bottom: 12px; }
   .trip .card { margin-bottom: 0; padding-right: 64px; }
-  .tool { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; color: var(--btn); font-size: 24px; line-height: 44px; text-align: center; }
+  .tool { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; color: var(--btn); font-size: 24px; line-height: 44px; }
   .trip .tool { position: absolute; top: 0; bottom: 0; right: 8px; margin: auto 0; }
   /* заголовок с ＋ справа: на стартовом экране ＋ — в столбик с ✎ карточек, в форме поездки — «Из компании» */
   .tools { min-height: 44px; margin: 0 8px 0 0; }
@@ -188,7 +187,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=16"></script>
-<script src="app.js?v=16"></script>
+<script src="../apps-script/Logic.js?v=17"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

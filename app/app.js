@@ -6,16 +6,16 @@
   const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData ? Telegram.WebApp : null;
   const BB = tg && tg.isVersionAtLeast('6.1') ? tg.BackButton : null; // нет её — «назад» стрелкой в шапке поездки
   const Q = new URLSearchParams(location.search), API = Q.get('api') || '';
-  const V = 5; // API_VERSION в Api.js
+  const V = 6; // API_VERSION в Api.js
   const NO_TRIP = 'Нет доступа к поездке';
   // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки ('' — обзор с плитками разделов); kind — форма расхода ('expense') или возврата ('return');
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса; ren — переименование {old, name};
   // preview — текст «кто кому» перед отправкой; ev — форма события; card — ID события в карточке; past — видны прошедшие дни плана; tf — форма поездки;
   // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — форма «Моя часть» {id, amount};
-  // pair — раскрытая строка «Кто кому переводит» («от→кому»); man — форма человека компании {key, name, nick, sex}, key пустой — новый;
-  // crew — открыт экран «Компания»
+  // pair — раскрытая строка «Кто кому переводит» («от→кому»); man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
+  // one — key человека, чья страница открыта
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', ren: null, preview: false,
-    ev: null, card: null, past: false, tf: null, busy: false, stale: false, fill: null, pair: '', man: null, crew: false };
+    ev: null, card: null, past: false, tf: null, busy: false, stale: false, fill: null, pair: '', man: null, one: '' };
   const $app = document.getElementById('app'), BOOT = $app.innerHTML;
   let nav = 0; // номер перехода: ответ сервера, пришедший после следующего перехода, экран не трогает
 
@@ -27,7 +27,8 @@
   const known = n => names().find(x => norm_(x) === norm_(n == null ? '' : n)) || '';
   // Глагол по полу человека («Участники», «Пол»); пол не указан — «отдал(а)»
   const did = (n, verb) => verb + ({ М: '', Ж: 'а' }[(S.d.sex || {})[norm_(n)]] ?? '(а)');
-  const year = () => (S.d ? S.d.today : new Date().toISOString()).slice(0, 4);
+  const utcToday = () => new Date().toISOString().slice(0, 10); // как у сервера вне поездки
+  const year = () => (S.d ? S.d.today : utcToday()).slice(0, 4);
   const full = iso => (/^\d{4}-\d\d-\d\d$/.test(iso || '') ? dmy_(iso) : iso || '');
   const day = iso => (full(iso).slice(6) === year() ? full(iso).slice(0, 5) : full(iso)); // этот год не пишем; в «Истории» — full
   const range = t => [t.start, t.end].filter(Boolean).map(full).join(' – '); // поездки бывают в разные годы
@@ -51,7 +52,7 @@
   const keep = d => store('trip-' + d.trip.id, JSON.stringify(d));
   // Пока данные прошлого запуска: дата и всё, что пишет в таблицу, неактивны — их «Сегодня» могло быть вчерашним
   // ✎ и ＋ стартового экрана — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера
-  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave], [data-act=confirm], [data-act=editTrip], [data-act=man], [data-act=crew]';
+  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave], [data-act=confirm], [data-act=editTrip], [data-act=man]';
 
   const pause = i => new Promise(ok => setTimeout(ok, 1000 * 2 ** i));
   // Ответ сервера {ok, result} или {ok: false, error, busy?}; тестовый режим отвечает так же
@@ -121,7 +122,7 @@
   // Значок-кнопка: ✎ и ＋, как у списков finance-app
   const tool = (act, v, icon, aria) => `<button class="tool" data-act="${act}" data-v="${esc(v)}" aria-label="${esc(aria)}">${icon}</button>`;
 
-  /* ---------- стартовый экран, компания, форма человека и форма поездки ---------- */
+  /* ---------- стартовый экран, страница и форма человека, форма поездки ---------- */
 
   function homeHtml() {
     const h = S.h, head = (title, plus) => `<div class="row tools"><h3 class="day grow">${title}</h3>${plus}</div>`;
@@ -134,17 +135,20 @@
       : '<div class="card hint">Поездок пока нет. ' + (h.canCreate ? 'Создай первую' : 'Попроси, чтобы тебя добавили в поездку, — она появится здесь') + '</div>');
     if (big) out += '<button class="btn" data-act="newTrip">Создать поездку</button>';
     if (h.canCreate) {
-      out += head('Компания', tool('man', '', '＋', 'Добавить человека в компанию')) + '<div class="trip"><div class="card crowd">' + h.company.map(p => who(p.name, '', '', null, p.me)).join('') + '</div>' +
-        tool('crew', '', '✎', 'Изменить компанию') + '</div>';
+      out += head('Компания', tool('man', '', '＋', 'Добавить человека в компанию')) + '<div class="card crowd">' + h.company.map(p => who(p.name, 'one', p.key, null, p.me)).join('') + '</div>';
     }
     return out + '</div>';
   }
 
-  // Компания: новый человек — кнопкой, остальные — списком; строка открывает форму человека
-  const crewHtml = () => '<div class="row head"><h2 class="grow">Компания</h2><button class="btn small ghost" data-act="close">Закрыть</button></div>' +
-    '<button class="btn mb" data-act="man" data-v="">Добавить нового</button><div class="card">' +
-    S.h.company.map(p => `<button class="item" data-act="man" data-v="${esc(p.key)}">${ava(p.name)}<span class="grow">${esc(p.name)}${p.me ? '<span class="hint"> · я</span>' : ''}</span>` +
-      '<span class="tool" aria-hidden="true">✎</span></button>').join('') + '</div>';
+  const one = () => S.one && S.h.company.find(p => p.key === S.one);
+  // Страница человека компании; «Изменить» — форма, её «Закрыть» и «Сохранить» вернут сюда
+  function oneHtml(p) {
+    const row = (label, v) => `<label>${label}</label>` + (v ? `<div class="val">${esc(v)}</div>` : '<div class="val hint">Не указан</div>');
+    return `<div class="row head">${ava(p.name)}<h2 class="grow">${esc(p.name)}${p.me ? '<span class="hint"> · я</span>' : ''}</h2>` +
+      '<button class="btn small ghost" data-act="close">Закрыть</button></div><div class="card">' + row('Пол', { М: 'Мужской', Ж: 'Женский' }[p.sex]) +
+      row('День рождения', full(p.bday)) + row('Ник в Telegram', p.nick && '@' + cleanNick_(p.nick)) + '</div>' +
+      `<button class="btn ghost" data-act="man" data-v="${esc(p.key)}">Изменить</button>`;
+  }
 
   // Те же правила, что у сервера (savePerson, freeName_). Занятое имя и ник проверит он
   function manCheck() {
@@ -152,8 +156,9 @@
     if (!name) return { error: '' };
     if (/[:;,]/.test(name)) return { error: 'Имя — без «:», «;» и «,»' };
     if (!m.sex) return { error: 'Выбери пол' };
+    if (m.bday && (m.bday < '1900' || m.bday > utcToday())) return { error: 'Проверь день рождения' };
     if (nick && !/^[a-z0-9_]{5,32}$/.test(nick)) return { error: 'Ник — от 5 до 32 латинских букв, цифр и «_»' };
-    return { data: { name, nick, sex: m.sex } };
+    return { data: { name, nick, sex: m.sex, bday: m.bday } };
   }
 
   function manHtml() {
@@ -161,6 +166,7 @@
     return `<div class="row head"><h2 class="grow">${m.key ? 'Изменить' : 'Новый человек'}</h2><button class="btn small ghost" data-act="close">Закрыть</button></div>` +
       '<div class="card"><label>Имя</label>' + text('name', 'Имя', 'maxlength="30"') +
       '<label>Пол</label><div class="chips wide">' + chip('sex', 'М', 'Мужской', m.sex === 'М') + chip('sex', 'Ж', 'Женский', m.sex === 'Ж') + '</div>' +
+      `<label>День рождения</label><input type="date" data-m="bday" min="1900-01-01" max="${utcToday()}" value="${esc(m.bday)}">` +
       '<label>Ник в Telegram</label>' + text('nick', '@ник', 'autocapitalize="off" spellcheck="false"') +
       '<div class="hint" style="margin-top:6px">По нику бот узнает человека, когда тот откроет приложение</div>' +
       (m.key ? '<div class="hint" style="margin-top:6px">Имя и пол изменятся во всех поездках</div>' : '') + '</div>' +
@@ -669,10 +675,10 @@
 
   /* ---------- действия и запуск ---------- */
 
-  // Что закроет «назад»: форма человека (обратно в форму поездки или в «Компанию»), форма поездки, «Компания», «Моя часть», события, карточка события, открытая запись или возврат; иначе — раздел (ACT.back)
+  // Что закроет «назад»: форма человека (обратно в форму поездки или на его страницу), форма поездки, страница человека, «Моя часть», события, карточка события, открытая запись или возврат; иначе — раздел (ACT.back)
   // событие открывают и из «Сегодня» обзора: там же его карточка и форма, «назад» — снова обзор
   const planLike = () => !S.tab || S.tab === 'plan';
-  const sub = () => (S.man ? 'man' : S.tf ? 'tf' : S.crew ? 'crew' : S.fill ? 'fill' : planLike() && S.ev ? 'ev' : planLike() && S.card && evOf(S.card) ? 'card'
+  const sub = () => (S.man ? 'man' : S.tf ? 'tf' : one() ? 'one' : S.fill ? 'fill' : planLike() && S.ev ? 'ev' : planLike() && S.card && evOf(S.card) ? 'card'
     : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : '');
 
   const ACT = {
@@ -708,7 +714,7 @@
       const s = sub(), back = S.back;
       if (s === 'man') S.man = null;
       else if (s === 'tf') return ACT.home(); // форму поездки открывают со стартового экрана — на него и возвращаемся, со свежим списком
-      else if (s === 'crew') S.crew = false;
+      else if (s === 'one') S.one = '';
       else if (s === 'ev') S.ev = null; // у события из карточки — обратно в карточку
       else if (s === 'card') S.card = null;
       else if (s === 'fill') S.fill = null;
@@ -769,10 +775,10 @@
       return 'Событие отменено';
     })),
     // компания
-    crew: () => { S.crew = true; render(); scrollTo(0, 0); },
+    one: key => { S.one = key; render(); scrollTo(0, 0); },
     man: key => {
-      const p = S.h.company.find(x => x.key === key) || { name: '', nick: '', sex: '' };
-      S.man = { key, name: p.name, nick: p.nick && '@' + cleanNick_(p.nick), sex: p.sex };
+      const p = S.h.company.find(x => x.key === key) || { name: '', nick: '', sex: '', bday: '' };
+      S.man = { key, name: p.name, nick: p.nick && '@' + cleanNick_(p.nick), sex: p.sex, bday: p.bday };
       render();
       scrollTo(0, 0);
     },
@@ -782,7 +788,7 @@
       const m = S.man, r = await api('savePerson', { key: m.key || undefined, data: manCheck().data });
       setHome(r);
       if (S.tf && !m.key) S.tf.pick[r.key] = true;
-      S.man = null;
+      Object.assign(S, { man: null, one: m.key && r.key }); // свой key после первой правки — уже строка «Компании»
       return m.key ? 'Сохранено' : '«' + m.name.trim() + '» — в компании';
     }),
     // поездка
@@ -817,11 +823,11 @@
     if (inTrip && S.fill && !mine().some(o => String(o.id) === String(S.fill.id))) S.fill = null; // уже вписали (правкой расхода)
     document.querySelector('nav').hidden = !inTrip || !S.tab; // в обзоре разделы — плитками
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === S.tab));
-    $app.innerHTML = S.man ? manHtml() : S.tf ? tripFormHtml() : S.crew ? crewHtml() : !inTrip ? homeHtml() : headHtml() + (S.fill ? fillHtml()
+    $app.innerHTML = S.man ? manHtml() : S.tf ? tripFormHtml() : one() ? oneHtml(one()) : !inTrip ? homeHtml() : headHtml() + (S.fill ? fillHtml()
       : (S.tab === 'expense' && !sub() ? waitHtml() : '') + { '': overHtml, plan: planHtml, expense: formHtml, balance: balanceHtml, history: histHtml }[S.tab]());
     if (S.busy) $app.querySelectorAll('button').forEach(b => (b.disabled = true));
     else if (S.stale) $app.querySelectorAll(STALE).forEach(b => (b.disabled = true));
-    if (BB) BB[S.view === 'trip' || S.tf || S.man || S.crew ? 'show' : 'hide']();
+    if (BB) BB[S.view === 'trip' || S.tf || S.man || one() ? 'show' : 'hide']();
     refresh();
   }
 
@@ -895,7 +901,7 @@
   // Стартовый экран: сразу прошлый список (этого запуска или с телефона), свежий — с сервера
   async function goHome() {
     const my = ++nav, old = S.h || cached('home');
-    Object.assign(S, { view: 'home', tf: null, man: null, crew: false, h: old, stale: !!old });
+    Object.assign(S, { view: 'home', tf: null, man: null, one: '', h: old, stale: !!old });
     document.body.classList.add('stale');
     if (old) render();
     else { $app.innerHTML = BOOT; document.querySelector('nav').hidden = true; if (BB) BB.hide(); }

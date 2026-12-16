@@ -2,7 +2,7 @@
 // Страница шлёт POST без ?s= телом-строкой {action, v, initData, trip, ...}; doPost (Main.js) передаёт его в apiPost_.
 // Ответ: {ok: true, result} или {ok: false, error, busy?}. Ответ ContentService уходит редиректом 302 — браузер проходит его сам.
 
-const API_VERSION = 5; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
+const API_VERSION = 6; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
 
 // Действие: (req, user, write) → result. Всё, что пишет в таблицу, сначала зовёт write()
 const API = {
@@ -66,7 +66,7 @@ const API = {
     return {
       trips: trips.map(t => ({ id: t.id, name: t.name, start: t.start, end: t.end, curs: t.curs, chat: !!t.chat,
         people: going_(t.people).map(p => ({ name: p.name, nick: p.nick })) })),
-      company: canCreate ? all.map(p => ({ key: p.key, name: p.name, nick: p.nick, sex: p.sex, me: p.me })) : [],
+      company: canCreate ? all.map(p => ({ key: p.key, name: p.name, nick: p.nick, sex: p.sex, bday: p.bday, me: p.me })) : [],
       canCreate, me: all[0].name,
     };
   },
@@ -78,9 +78,10 @@ const API = {
     const x = req.key ? all.find(p => p.key === String(req.key)) : { name: '', id: '', nick: '', sex: '', at: [], rows: [] };
     if (!x) throw new Error('Этого человека уже нет в компании: обнови страницу');
     if (nick && !/^[a-z0-9_]{5,32}$/.test(nick) && nick !== cleanNick_(x.nick)) bad_('Ник');
-    const sex = sex_(d.sex) || bad_('Пол');
+    const sex = sex_(d.sex) || bad_('Пол'), bday = d.bday ? isoDate_(d.bday, 'День рождения') : '';
+    if (bday && (bday < '1900' || bday > new Date().toISOString().slice(0, 10))) bad_('День рождения');
     // имя не меняли — в поездках, где человек записан иначе, оно остаётся своим
-    const row = savePerson_(user, all, x, { name: name === x.name && name ? null : name, nick, sex });
+    const row = savePerson_(user, all, x, { name: name === x.name && name ? null : name, nick, sex, bday });
     return Object.assign({ key: req.key && req.key !== 'me' ? req.key : 'c:' + row }, API.home(req, user));
   },
   // Новая поездка (trip нет) или правка своей. Новая: таблица на Диске владельца, вкладки, строка «Поездок», «Участники» —

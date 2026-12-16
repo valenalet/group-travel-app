@@ -21,7 +21,8 @@ const SHEETS = {
 const TRIPS = { name: 'Поездки', cols: { id: 'ID', name: 'Название', sheet: 'Таблица', chat: 'Чат', start: 'Начало', end: 'Конец',
   tz: 'Часовой пояс', curs: 'Валюты', morning: 'Утренний план', done: 'Завершена' } };
 // «Компания»: люди, добавленные до поездок, и все, кого правили. Добавил — Telegram ID: кто видит человека, пока тот ни в одной поездке (companyOf_)
-const COMPANY = { name: 'Компания', cols: { name: 'Имя', id: 'Telegram ID', nick: 'Ник', sex: 'Пол', by: 'Добавил' } };
+// День рождения — только здесь: в поездке он не нужен
+const COMPANY = { name: 'Компания', cols: { name: 'Имя', id: 'Telegram ID', nick: 'Ник', sex: 'Пол', bday: 'День рождения', by: 'Добавил' } };
 // Даты приходят числом дней с 30.12.1899 (isoOf_): так пояс таблицы и скрипта не важен
 const RAW_ = { valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER' };
 
