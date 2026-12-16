@@ -137,9 +137,9 @@ const API = {
   savePlan: (req, user, write) => {
     const trip = reqTrip_(req, user), me = access_(trip, user, write), d = req.data || {};
     write();
-    const names = going_(readRows_('people', 'name')).map(p => p.name), text = (v, max) => String(v == null ? '' : v).trim().slice(0, max || 200);
+    const names = going_(readRows_('people', 'name')).map(p => p.name), text = v => String(v == null ? '' : v).trim().slice(0, 200);
     const link = String(d.link == null ? '' : d.link).trim();
-    const o = { date: isoDate_(d.date), time: timeIn_(d.time, 'Время'), what: text(d.what) || bad_('Что'), where: text(d.where, 2000), // и ссылкой на карту
+    const o = { date: isoDate_(d.date), time: timeIn_(d.time, 'Время'), what: text(d.what) || bad_('Что'), where: text(d.where),
       link: !link || /^https?:\/\/\S+$/i.test(link) ? link : bad_('Ссылка'),
       tag: [].concat(d.tag || []).map(n => (names.includes(n) ? n : bad_('Кого тегнуть'))).join(', '),
       note: String(d.note == null ? '' : d.note).trim().slice(0, 500) };
@@ -150,7 +150,7 @@ const API = {
     let warning;
     if (d.poll && !(old && String(old.poll).trim())) {
       // Под очередью, хоть это и Telegram: иначе два сохранения разом прислали бы в чат два опроса. Событие уже записано (tg_)
-      const question = (dmy_(o.date) + (o.time ? ' ' + o.time : '') + ' — ' + [o.what, /^https?:\/\/\S+$/i.test(o.where) ? '' : o.where].filter(Boolean).join(', ')).slice(0, 300);
+      const question = (dmy_(o.date) + (o.time ? ' ' + o.time : '') + ' — ' + [o.what, o.where].filter(Boolean).join(', ')).slice(0, 300);
       let res;
       try { res = trip.chat && tg_('sendPoll', { chat_id: trip.chat, question, options: [{ text: 'Пойду' }, { text: 'Не пойду' }], is_anonymous: false }); }
       catch (err) { console.error('Опрос: ' + err.message); } // сеть упала, а событие уже записано: ошибка странице дала бы повтор и второе событие

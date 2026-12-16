@@ -111,10 +111,11 @@
   textarea { display: block; width: 100%; min-height: 88px; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--field); color: var(--text); font-family: inherit; font-size: 17px; line-height: 22px; resize: vertical; }
   /* карточка события: текст людей как вписан — с переносами строк, длинная ссылка не вылезает за карточку */
   .val { white-space: pre-line; overflow-wrap: anywhere; }
-  /* строка плана: время, название с местом и кружки — посередине высоты (.item). Место открывает карту: нажимается и под ним, до края строки */
-  .map { display: flex; gap: 3px; width: fit-content; margin: 0 0 -12px -2px; padding: 0 12px 12px 0; font-size: 13px; line-height: 18px; text-decoration: none; }
+  /* строка плана: время, название с местом и кружки — посередине высоты (.item). Место со ссылкой открывает карту: нажимается и под ним, до края строки */
+  .map { display: flex; gap: 3px; width: fit-content; margin: 0 0 -12px -2px; padding: 0 12px 12px 0; color: var(--hint); font-size: 13px; line-height: 18px; text-decoration: none; }
   .map svg, .tool svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-linejoin: round; }
   .map svg { width: 16px; height: 16px; margin-top: 1px; stroke-width: 1.8; }
+  .map span svg { display: inline; width: 12px; height: 12px; margin: 0; vertical-align: -1px; stroke-width: 2.4; } /* стрелка — за последним словом */
   .tool svg { width: 18px; height: 18px; margin: auto; stroke-width: 1.7; }
   /* шапка поездки: ‹ (в браузере; в Telegram — его кнопка «назад»), название и даты */
   .back { flex: none; width: 32px; height: 40px; margin-left: -6px; color: var(--btn); font-size: 34px; line-height: 34px; }
@@ -202,7 +203,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=26"></script>
-<script src="app.js?v=26"></script>
+<script src="../apps-script/Logic.js?v=27"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

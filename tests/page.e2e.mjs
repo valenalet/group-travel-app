@@ -171,7 +171,7 @@ if (OUT) await shot('02-plan');
 const days = await page.locator('h3.day').count(), plane = n => page.locator('main > .tools [data-act=preview]').nth(n);
 assert.equal(await page.locator('main > .tools [data-act=preview]').count(), days, 'у каждого дня');
 await plane(0).click();
-assert.match(await page.locator('.preview').innerText(), /^План на \d\d\.\d\d\.\d{4}:\n9:00 — Завтрак, Отель\n14:00 — Выезд на пляж, Холл отеля, https:\/\/example\.com\/beach$/);
+assert.match(await page.locator('.preview').innerText(), /^План на \d\d\.\d\d\.\d{4}:\n9:00 — Завтрак, Отель\n14:00 — Выезд на пляж, Холл отеля, https:\/\/maps\.google\.com\/\?q=beach$/);
 if (OUT) await shot('02a-plan-send');
 await plane(0).click();
 assert.equal(await page.locator('.preview').count(), 0);
@@ -474,8 +474,9 @@ assert.ok(!hist.includes('Вера'), 'старого имени в «Истор
 
 await tab('plan');
 const ev = k => page.locator(`[data-e="${k}"]`), row = text => page.locator('[data-act=ev]', { hasText: text });
-// Есть ссылка на карту — место открывает её; нет ссылки или она на сайт — место просто текст
-assert.deepEqual([await row('Завтрак').locator('a').count(), await row('Экскурсия на острова').locator('a').count()], [0, 0]);
+// Метка — у любого места. Есть ссылка — ещё и стрелка, и место открывает карту; нет — просто текст
+const place = async text => [await row(text).locator('a.map').count(), await row(text).locator('.map svg').count()];
+assert.deepEqual([await place('Завтрак'), await place('Экскурсия на острова')], [[0, 1], [1, 2]], '[ссылка, значки]');
 assert.equal(await row('Прощальный ужин').locator('a.map').getAttribute('href'), 'https://maps.google.com/?q=seafood+restaurant');
 // Место открывает карту, а не карточку (переход здесь гасим: в тесте в сеть не ходим)
 await row('Прощальный ужин').locator('a.map').evaluate(a => { a.addEventListener('click', e => e.preventDefault(), { once: true }); a.click(); });
@@ -484,8 +485,8 @@ assert.equal(await page.locator('[data-act=editEv]').count(), 0);
 await row('Экскурсия на острова').click();
 assert.equal(await page.locator('h2').innerText(), 'Экскурсия на острова');
 assert.equal(await page.locator('[data-e]').count(), 0, 'в карточке полей нет');
-assert.match(await main(), /Когда\s+Завтра, \d\d\.\d\d · 10:30\s+Где\s+Пристань\s+Ссылка\s+https:\/\/example\.com\/islands\s+Кого тегнуть\s+Все\s+Комментарий\s+Взять купальники и наличные/);
-assert.equal(await page.locator('a.btn').count(), 0, 'ссылка — на сайт: карты нет');
+assert.match(await main(), /Когда\s+Завтра, \d\d\.\d\d · 10:30\s+Где\s+Пристань\s+Ссылка на карту\s+https:\/\/maps\.google\.com\/\?q=islands\s+Кого тегнуть\s+Все\s+Комментарий\s+Взять купальники и наличные/);
+assert.equal(await page.locator('a.btn', { hasText: 'Открыть карту' }).getAttribute('href'), 'https://maps.google.com/?q=islands');
 if (OUT) await shot('08-card');
 // «Изменить» — форма; «Закрыть» формы — снова карточка, «Закрыть» карточки — список
 await btn('Изменить').click();
@@ -509,8 +510,8 @@ assert.equal(await save.isDisabled(), true, 'без «Что» не сохран
 await ev('what').fill('Кофе на рынке');
 await ev('time').fill('11:15');
 await ev('link').fill('example.com');
-assert.equal(await calc(), 'Ссылка — начинается с http:// или https://');
-await ev('link').fill('https://example.com/market');
+assert.equal(await calc(), 'Ссылка на карту — начинается с http:// или https://');
+await ev('link').fill('');
 // «Все» отмечает всех, горит, только пока отмечены все; нажатие на горящее снимает всех
 const tagged = () => page.locator('.chip.on[data-act=tag]').count();
 await page.click('[data-act=tagAll]');
@@ -529,7 +530,7 @@ await save.click();
 await toast(/^Событие записано$/);
 const coffee = row('Кофе на рынке');
 assert.equal(flat([await coffee.innerText()])[0], '11:15 Кофе на рынке Б');
-assert.equal(await coffee.locator('a.map').count(), 0, 'места нет — нет и ссылки на карту');
+assert.equal(await coffee.locator('.map').count(), 0, 'ни места, ни ссылки — нет и метки');
 // в карточке комментарий как вписан: с переносом строки, «<» — текстом; кнопки карты нет
 await coffee.click();
 if (OUT) await shot('08-card-note');
@@ -547,16 +548,16 @@ assert.deepEqual(await page.locator('.chip.on[data-act=tag]').allInnerTexts(), [
 assert.equal(await ev('poll').count(), 0);
 assert.match(await main(), /Опрос уже в чате/);
 await ev('what').fill('Кофе и рынок');
-await ev('where').fill('https://maps.apple.com/?q=market'); // вместо названия места — сразу ссылка, любая карта
+await ev('link').fill('https://maps.apple.com/?q=market'); // карта любая, не только Google
 await ev('time').fill('');
 await save.click();
 await toast(/^Событие сохранено$/);
 assert.equal(await page.locator('h2').innerText(), 'Кофе и рынок 📊', 'после правки — снова карточка');
 assert.deepEqual(await page.locator('.val a, a.btn').evaluateAll(l => l.map(x => x.getAttribute('href'))),
-  ['https://maps.apple.com/?q=market', 'https://example.com/market', 'https://maps.apple.com/?q=market'], '«Где», «Ссылка», «Открыть карту»');
+  ['https://maps.apple.com/?q=market', 'https://maps.apple.com/?q=market'], '«Ссылка на карту» и «Открыть карту»');
 await page.click('[data-act=back]');
 const edited = row('Кофе и рынок');
-assert.equal(flat([await edited.innerText()])[0], 'Кофе и рынок На карте Б', 'без времени; место ссылкой — «На карте»');
+assert.equal(flat([await edited.innerText()])[0], 'Кофе и рынок На карте Б', 'без времени; названия места нет, есть ссылка — «На карте»');
 assert.equal(await edited.locator('a.map').getAttribute('href'), 'https://maps.apple.com/?q=market');
 assert.match((await evs())[0], /^Кофе и рынок/, 'без времени — сверху дня');
 // отмена с подтверждением: из списка пропало
