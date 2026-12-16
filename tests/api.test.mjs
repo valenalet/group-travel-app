@@ -493,15 +493,15 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
     [exp({ cur: 'USD', amount: 30, shares: [{ name: 'Аня', amount: 10.005 }, { name: 'Борис' }] }), /«Доля: Аня»/],
     [exp({ shares: [{ name: 'Аня', amount: 400000 }, { name: 'Борис' }] }), /Доли больше расхода/],
     [exp({ shares: [] }), /хотя бы одного/],
-    [exp({ shares: [{ name: 'Аня' }, { name: 'Петя' }] }), /«Кто участвовал»/],
-    [exp({ shares: 'Аня; Борис' }), /«Кто участвовал»/],
-    [exp({ payers: [{ name: 'Петя' }] }), /«Кто платил»/],
-    [exp({ payers: [] }), /«Кто платил»/],
-    [exp({ payers: 'Аня' }), /«Кто платил»/],
+    [exp({ shares: [{ name: 'Аня' }, { name: 'Петя' }] }), /«Участвовал»/],
+    [exp({ shares: 'Аня; Борис' }), /«Участвовал»/],
+    [exp({ payers: [{ name: 'Петя' }] }), /«Платил»/],
+    [exp({ payers: [] }), /«Платил»/],
+    [exp({ payers: 'Аня' }), /«Платил»/],
     [exp({ payers: [{ name: 'Аня', amount: 200000 }, { name: 'Борис', amount: 50000 }] }), /Суммы плательщиков дают 250 000 из 300 000/],
     [exp({ payers: [{ name: 'Аня', amount: 400000 }, { name: 'Борис' }] }), /Суммы плательщиков больше расхода/],
     [exp({ cur: 'USD', amount: 30, payers: [{ name: 'Аня', amount: 10.005 }, { name: 'Борис' }] }), /«Платил: Аня»/],
-    [exp({ payers: [{ name: 'Аня' }, { name: 'аня' }] }), /«Кто платил»/],
+    [exp({ payers: [{ name: 'Аня' }, { name: 'аня' }] }), /«Платил»/],
     [exp({ cur: 'EUR' }), /«Валюта»/],
     [exp({ date: '2026-02-31' }), /«Дата»/],
     [exp({ amount: 0 }), /«Сумма»/],
@@ -722,8 +722,8 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   assert.deepEqual(api(fake, ANYA, 'home', {}).trips.find(t => t.id === away.id).people.map(p => p.name), ['Глеб'], 'на карточке — кто едет');
   const was5 = books();
   for (const [action, req, re] of [
-    ['save', { kind: 'expense', data: { date: '2027-01-10', what: 'Ужин', amount: 100, cur: 'RUB', payers: [{ name: 'Аня' }], shares: [{ name: 'Глеб' }] } }, /«Кто платил»/],
-    ['save', { kind: 'expense', data: { date: '2027-01-10', what: 'Ужин', amount: 100, cur: 'RUB', payers: [{ name: 'Глеб' }], shares: [{ name: 'Аня' }] } }, /«Кто участвовал»/],
+    ['save', { kind: 'expense', data: { date: '2027-01-10', what: 'Ужин', amount: 100, cur: 'RUB', payers: [{ name: 'Аня' }], shares: [{ name: 'Глеб' }] } }, /«Платил»/],
+    ['save', { kind: 'expense', data: { date: '2027-01-10', what: 'Ужин', amount: 100, cur: 'RUB', payers: [{ name: 'Глеб' }], shares: [{ name: 'Аня' }] } }, /«Участвовал»/],
     ['savePlan', { data: { date: '2027-01-10', what: 'Вылет', tag: ['Аня'] } }, /«Кого тегнуть»/],
     ['rename', { old: 'Аня', name: 'Анна' }, /«Аня» нет в «Участниках»/],
   ]) assert.throws(() => api(fake, ANYA, action, Object.assign({ trip: away.id }, req)), re, action);

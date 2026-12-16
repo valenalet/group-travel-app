@@ -25,8 +25,9 @@
   // Имя из записи → как в «Участниках», даже если в таблице поправили регистр; незнакомое → ''
   const known = n => names().find(x => norm_(x) === norm_(n == null ? '' : n)) || '';
   const year = () => (S.d ? S.d.today : new Date().toISOString()).slice(0, 4);
-  const day = iso => (!/^\d{4}-\d\d-\d\d$/.test(iso || '') ? iso || '' : iso.slice(0, 4) === year() ? dmy_(iso).slice(0, 5) : dmy_(iso));
-  const range = t => [t.start, t.end].filter(Boolean).map(s => (/^\d{4}-\d\d-\d\d$/.test(s) ? dmy_(s) : s)).join(' – '); // поездки бывают в разные годы
+  const full = iso => (/^\d{4}-\d\d-\d\d$/.test(iso || '') ? dmy_(iso) : iso || '');
+  const day = iso => (full(iso).slice(6) === year() ? full(iso).slice(0, 5) : full(iso)); // этот год не пишем; в «Истории» — full
+  const range = t => [t.start, t.end].filter(Boolean).map(full).join(' – '); // поездки бывают в разные годы
   const hm = t => (minutes_(t) === null ? '' : hhmm_(t).padStart(5, '0')); // «8:00» → «08:00»: так его берёт поле времени
   const loadScript = src => new Promise((ok, fail) => {
     const s = document.createElement('script');
@@ -46,7 +47,7 @@
   const cached = k => { try { return JSON.parse(stored(k)); } catch (e) { return null; } };
   const keep = d => store('trip-' + d.trip.id, JSON.stringify(d));
   // Пока данные прошлого запуска: дата и всё, что пишет в таблицу, неактивны — их «Сегодня» могло быть вчерашним
-  // ✏️ поездки — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера
+  // ✎ поездки — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера
   const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave], [data-act=confirm], [data-act=editTrip]';
 
   const pause = i => new Promise(ok => setTimeout(ok, 1000 * 2 ** i));
@@ -118,10 +119,10 @@
 
   function homeHtml() {
     const h = S.h;
-    // ✏️ — рядом с кнопкой карточки, а не в ней: кнопку в кнопку не вложить
+    // ✎ — рядом с кнопкой карточки, а не в ней: кнопку в кнопку не вложить
     let out = '<div class="home"><h3 class="day">Поездки</h3>' + (h.trips.length ? h.trips.map(t => `<div class="trip"><button class="card" data-act="trip" data-v="${esc(t.id)}">` +
       `<b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div>${faces(t.people)}</button>` +
-      `<button class="btn small ghost edit" data-act="editTrip" data-v="${esc(t.id)}" aria-label="Изменить поездку «${esc(t.name)}»">✏️</button></div>`).join('')
+      `<button class="edit" data-act="editTrip" data-v="${esc(t.id)}" aria-label="Изменить поездку «${esc(t.name)}»">✎</button></div>`).join('')
       : '<div class="card hint">Поездок пока нет. ' + (h.canCreate ? 'Создай первую' : 'Попроси, чтобы тебя добавили в поездку, — она появится здесь') + '</div>');
     if (h.canCreate) out += '<button class="btn" data-act="newTrip">Создать поездку</button>';
     if (h.company.length) out += '<h3 class="day">Компания</h3><div class="card crowd">' + h.company.map(p => who(p.name)).join('') + '</div>';
@@ -271,13 +272,13 @@
       const pay = names().filter(n => f.pay[n]);
       h += '<label>За что</label>' + done(`<input data-k="what" autocomplete="off" enterkeyhint="done" maxlength="200" value="${esc(f.what)}" placeholder="Ужин, такси, отель">`) +
         '<label>Сумма</label>' + numInput('data-k="amount"', f.amount, '0') + curs() +
-        '<label>Кто платил</label>' + people('pay', n => !!f.pay[n]);
+        '<label>Платил</label>' + people('pay', n => !!f.pay[n]);
       // двое и больше: поровну или у каждого своя сумма; пустое поле — остаток
       if (pay.length > 1) {
         h += '<div class="chips wide mode">' + chip('payParts', '', 'Поровну', !f.payParts) + chip('payParts', '1', 'Суммы', f.payParts) + '</div>';
         if (f.payParts) h += pay.map(n => `<div class="row share"><span class="grow">${esc(n)}</span>` + numInput(`data-p="${esc(n)}"`, f.paid[n] || '', '') + '</div>').join('');
       }
-      h += '<label>Кто участвовал</label>' + people('on', n => !f.off[n], '', 'onAll') +
+      h += '<label>Участвовал</label>' + people('on', n => !f.off[n], '', 'onAll') +
         '<div class="chips wide mode">' + chip('parts', '', 'Поровну', !f.parts) + chip('parts', '1', 'Суммой', f.parts) + '</div>';
       // у каждого своя сумма; пустое поле — человек впишет сам (fillShare), одно пустое — остаток (rest)
       if (f.parts) {
@@ -386,11 +387,11 @@
     if (!rows.length) return '<div class="card hint">Записей пока нет</div>';
     let h = '', last = null;
     rows.forEach(o => {
-      if (o.date !== last) h += (last === null ? '' : '</div>') + `<h3 class="day">${esc(day(o.date))}</h3><div class="card">`;
+      if (o.date !== last) h += (last === null ? '' : '</div>') + `<h3 class="day">${esc(full(o.date))}</h3><div class="card">`;
       last = o.date;
       const exp = o.kind === 'expense', on = o.status !== 'Отменена';
       const sub = ['#' + o.id, exp ? paidBy(o) : 'возврат', o.status === 'Ждёт подтверждения' && 'ждёт подтверждения', exp && on && waits(o).length && 'ждём: ' + waits(o).join(', '), o.by && 'записал: ' + o.by,
-        o.editedBy && o.editedBy !== o.by && 'изменил: ' + o.editedBy + (o.edited ? ', ' + day(o.edited.slice(0, 10)) + ' ' + o.edited.slice(11) : ''),
+        o.editedBy && o.editedBy !== o.by && 'изменил: ' + o.editedBy + (o.edited ? ', ' + full(o.edited.slice(0, 10)) + ' ' + o.edited.slice(11) : ''),
         on ? '' : 'отменена'].filter(Boolean).join(' · ');
       h += `<div class="item${on ? ' tap' : ' off'}"${on ? ` data-act="open" data-v="${esc(o.id)}" data-k="${o.kind}"` : ''}>` +
         `<div class="grow"><div class="t">${esc(exp ? o.what || 'Без названия' : o.from + ' → ' + o.to)}</div><div class="hint">${esc(sub)}</div>` +
@@ -730,7 +731,7 @@
     })),
     // поездка
     newTrip: () => tripForm(null),
-    // ✏️ на карточке: поездка — тем же load, что при входе, и сразу её форма. Ответ, ещё идущий с сервера, экран уже не трогает
+    // ✎ на карточке: поездка — тем же load, что при входе, и сразу её форма. Ответ, ещё идущий с сервера, экран уже не трогает
     editTrip: id => run(async () => { nav++; setData(await api('load', { trip: id })); tripForm(S.d.trip); }),
     self: () => { S.tf.self = !S.tf.self; render(); },
     pick: k => { S.tf.pick[k] = !S.tf.pick[k]; render(); },

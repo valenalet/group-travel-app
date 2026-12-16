@@ -117,10 +117,11 @@
   button.card { display: block; width: 100%; text-align: left; }
   /* стартовый экран: поездки посередине экрана — до верхнего края тянуться неудобно. 96px — отступы main */
   .home { display: grid; align-content: center; min-height: calc(100vh - 96px - env(safe-area-inset-bottom)); }
-  /* карточка поездки на стартовом экране: вся — вход в поездку, ✏️ — поверх справа, посередине высоты */
-  .trip { position: relative; }
-  .trip .card { padding-right: 70px; }
-  .trip .edit { position: absolute; top: 50%; right: 14px; transform: translateY(-50%); background: var(--field); }
+  /* карточка поездки на стартовом экране: вся — вход в поездку, ✎ (как в finance-app) — поверх справа, посередине высоты.
+     Отступ снизу — у .trip: отступ карточки в сетке .home вошёл бы в высоту .trip, и ✎ встал бы ниже середины */
+  .trip { position: relative; margin-bottom: 12px; }
+  .trip .card { margin-bottom: 0; padding-right: 64px; }
+  .trip .edit { position: absolute; top: 0; bottom: 0; right: 8px; width: 44px; height: 44px; margin: auto 0; padding: 0; color: var(--btn); font-size: 24px; line-height: 44px; }
   /* обзор поездки: под названием — день поездки и полоска с процентами, сколько прошло; разделы плитками 2×2 */
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
   .tile { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 92px; padding: 10px; border-radius: 14px; background: var(--card); font-weight: 600; }
@@ -179,7 +180,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=12"></script>
-<script src="app.js?v=12"></script>
+<script src="../apps-script/Logic.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

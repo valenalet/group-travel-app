@@ -101,6 +101,8 @@ assert.equal(await page.locator('nav').isHidden(), true, 'на стартово�
 assert.equal(await btn('Создать поездку').isVisible(), true);
 const mid = await page.evaluate(() => { const l = document.querySelector('.home').children, top = l[0].getBoundingClientRect().top; return { top, bottom: innerHeight - l[l.length - 1].getBoundingClientRect().bottom }; });
 assert.ok(mid.top > 60 && mid.bottom > 60, 'поездки — посередине экрана, а не у верхнего края: ' + JSON.stringify(mid));
+const off = await page.locator('.trip').evaluateAll(l => l.map(t => [...t.children].map(x => x.getBoundingClientRect()).map(r => (r.top + r.bottom) / 2)).map(([card, edit]) => Math.abs(card - edit)));
+assert.ok(off.length === 2 && off.every(x => x < 1), '✎ — посередине высоты карточки: ' + off);
 if (OUT) await shot('01-home');
 
 /* ---------- вход в поездку: обзор с плитками разделов, затем «План» ---------- */
@@ -291,6 +293,7 @@ assert.equal(await banner().count(), 0, 'Аня свою сумму вписал
 /* ---------- история: правка и отмена ---------- */
 
 await tab('history');
+assert.ok((await page.locator('h3.day').allInnerTexts()).every(s => /^\d\d\.\d\d\.\d{4}$/.test(s)), 'даты «Истории» — с годом');
 if (OUT) await shot('05-history');
 const item = text => page.locator('.item', { hasText: text });
 assert.match(await item('Ужин в порту').innerText(), /платил: Аня · записал: Аня · изменил: Вера/, 'кто платил, записал и изменил');
@@ -603,7 +606,7 @@ assert.doesNotMatch(await main(), / · я/);
 await back();
 assert.deepEqual((await trips()).sort(), ['Вторая поездка', 'Горы', 'Тестовая поездка'], 'новая — на стартовом экране');
 assert.ok((await page.locator('.crowd .nm').allInnerTexts()).includes('Жора'), 'новый человек — в компании');
-// ✏️ на карточке: правка без плана на день; включили — сразу 8:00. Чата нет — тот же «Привязать чат», что в «Плане»
+// ✎ на карточке: правка без плана на день; включили — сразу 8:00. Чата нет — тот же «Привязать чат», что в «Плане»
 const fresh = () => page.locator('body:not(.stale) [data-act=trip]').first().waitFor(); // «Закрыть» и «Сохранить» — стартовый экран со свежим списком
 await page.click('[data-act=editTrip][data-v="4"]');
 assert.equal(await page.locator('h2').innerText(), 'Поездка');

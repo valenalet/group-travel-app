@@ -310,8 +310,8 @@ function form_(kind, d, trip) {
     if (split.error) throw new Error(split.error);
     return sharesText_(out);
   };
-  const shares = parts(d.shares, 'Кто участвовал', 'Доля: ', true);
+  const shares = parts(d.shares, 'Участвовал', 'Доля: ', true);
   return Object.assign(o, { what: String(d.what == null ? '' : d.what).trim().slice(0, 200),
-    payer: parts(d.payers && d.payers.length ? d.payers : null, 'Кто платил', 'Платил: ', false, 'Суммы плательщиков'), shares,
+    payer: parts(d.payers && d.payers.length ? d.payers : null, 'Платил', 'Платил: ', false, 'Суммы плательщиков'), shares,
     note: String(d.note == null ? '' : d.note).trim().slice(0, 500) });
 }
