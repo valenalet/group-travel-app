@@ -119,7 +119,7 @@ assert.equal(await page.locator('.head [data-act=editTrip]').count(), 0, 'пое
 // что ждёт Аню в разделах: вписать сумму «Рыбного ресторана», подтвердить возврат Дины — сразу под плитками
 assert.equal(flat([await page.locator('.head + .days').innerText()])[0], 'День 4 из 14, до конца 10 дней 29%', 'сразу под названием, над плитками');
 assert.deepEqual(flat(await page.locator('main > .card').allInnerTexts()), ['Рыбный ресторан платил: Борис 2 400 000 VND',
-  'Дина отдала 320 000 VND Да, получила', '9:00 Завтрак Отель 🗺️ 14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис 🗺️']);
+  'Дина отдала 320 000 VND Да, получила', '9:00 Завтрак Отель 14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис']);
 assert.doesNotMatch(await main(), /Потрачено|Мой баланс/, 'итоги в обзоре ничего не дают сделать');
 // «Моя часть» из обзора: «назад» — снова обзор
 await page.click('main > .card [data-act=fill]');
@@ -146,10 +146,10 @@ assert.equal(await page.locator('nav .on').getAttribute('data-v'), 'plan');
 assert.match(await page.locator('h3.day').first().innerText(), /^Сегодня, \d\d\.\d\d$/);
 assert.match(await page.locator('h3.day').nth(1).innerText(), /^Завтра, /);
 const evs = () => page.locator('[data-act=ev]').allInnerTexts().then(flat);
-assert.deepEqual((await evs()).slice(0, 3), ['9:00 Завтрак Отель 🗺️', '14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис 🗺️',
-  '10:30 Экскурсия на острова Пристань · Ссылка · 👥 Все 🗺️'], 'тегнуты все участники — «Все»');
+assert.deepEqual((await evs()).slice(0, 3), ['9:00 Завтрак Отель', '14:00 Выезд на пляж Холл отеля · Ссылка · 👥 Аня, Борис',
+  '10:30 Экскурсия на острова Пристань · Ссылка · 👥 Все'], 'тегнуты все участники — «Все»');
 assert.equal(await page.locator('a', { hasText: 'Ссылка' }).first().getAttribute('href'), 'https://example.com/beach');
-assert.ok((await evs()).includes('20:00 Караоке 📊 Бар у моря Идут (2): Борис, Вера · Не идут (1): Глеб 🗺️'), 'опрос и голоса');
+assert.ok((await evs()).includes('20:00 Караоке 📊 Бар у моря Идут (2): Борис, Вера · Не идут (1): Глеб'), 'опрос и голоса');
 assert.equal(await page.locator('text=Привязать чат').count(), 0, 'у поездки с чатом карточки нет');
 assert.ok(!(await main()).includes('Прогулка по старому городу'), 'вчерашнее — свёрнуто');
 if (OUT) await shot('02-plan');
@@ -443,10 +443,10 @@ assert.ok(!hist.includes('Вера'), 'старого имени в «Истор
 await tab('plan');
 const ev = k => page.locator(`[data-e="${k}"]`), row = text => page.locator('[data-act=ev]', { hasText: text });
 const SEARCH = 'https://www.google.com/maps/search/?api=1&query=';
-// 🗺️ — только у события с местом: ссылка на Google Карты как есть, иначе поиск по «Где»
+// Метка карты — только у события с местом: ссылка на Google Карты как есть, иначе поиск по «Где»
 assert.equal(await row('Завтрак').locator('a.map').getAttribute('href'), SEARCH + encodeURIComponent('Отель'));
 assert.equal(await row('Прощальный ужин').locator('a.map').getAttribute('href'), 'https://maps.google.com/?q=seafood+restaurant');
-// 🗺️ открывает карту, а не карточку (переход здесь гасим: в тесте в сеть не ходим)
+// Метка открывает карту, а не карточку (переход здесь гасим: в тесте в сеть не ходим)
 await row('Завтрак').locator('a.map').evaluate(a => { a.addEventListener('click', e => e.preventDefault(), { once: true }); a.click(); });
 assert.equal(await page.locator('[data-act=editEv]').count(), 0);
 // нажатие на строку — карточка, а не форма
@@ -497,7 +497,8 @@ if (OUT) await shot('08-event');
 await save.click();
 await toast(/^Событие записано$/);
 const coffee = row('Кофе на рынке');
-assert.equal(flat([await coffee.innerText()])[0], '11:15 Кофе на рынке 📊 Ссылка · 👥 Борис', 'в списке — со значком опроса, без 🗺️: места нет');
+assert.equal(flat([await coffee.innerText()])[0], '11:15 Кофе на рынке 📊 Ссылка · 👥 Борис', 'в списке — со значком опроса');
+assert.equal(await coffee.locator('a.map').count(), 0, 'места нет — нет и метки карты');
 // в карточке комментарий как вписан: с переносом строки, «<» — текстом; кнопки карты нет
 await coffee.click();
 if (OUT) await shot('08-card-note');

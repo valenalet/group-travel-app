@@ -569,13 +569,16 @@
   // «Кого тегнуть»: отмечены все участники — «Все», а не список имён. Хранятся всё равно имена: их понимают сервер и таблица
   const tags = p => (names().every(n => p.tag.map(known).includes(n)) ? 'Все' : p.tag.join(', '));
 
+  // Метка контуром, в стиле ✎ и ✓: такого символа в шрифтах нет
+  const PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5s7-6.6 7-12a7 7 0 0 0-14 0c0 5.4 7 12 7 12z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+
   function evItem(p) {
     const sub = [esc(p.where), linkHtml(p, 'Ссылка'), p.tag.length ? '👥 ' + esc(tags(p)) : ''].filter(Boolean).join(' · ');
     const votes = [p.going.length && `Идут (${p.going.length}): ${p.going.join(', ')}`, p.notGoing.length && `Не идут (${p.notGoing.length}): ${p.notGoing.join(', ')}`]
       .filter(Boolean).join(' · '), map = mapUrl(p);
     return `<div class="item tap" data-act="ev" data-v="${esc(p.id)}"><div class="time">${esc(p.time)}</div><div class="grow">${esc(p.what)}` +
       (p.poll ? ' <span class="poll" title="Опрос в чате">📊</span>' : '') + (sub ? `<div class="hint">${sub}</div>` : '') + (votes ? `<div class="hint">${esc(votes)}</div>` : '') + '</div>' +
-      (map ? web(map, '🗺️', ' class="map" aria-label="Открыть в Google Картах"') : '') + '</div>';
+      (map ? web(map, PIN, ' class="map" aria-label="Открыть в Google Картах"') : '') + '</div>';
   }
 
   // Карточка события: всё о нём без правки; «Изменить» — форма, её «Закрыть» вернёт сюда
