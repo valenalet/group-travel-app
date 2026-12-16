@@ -677,7 +677,8 @@ assert.equal(await page.locator('nav').isHidden(), true, '«Закрыть» —
 /* ---------- вторая поездка: «Привязать чат», правка поездки ---------- */
 
 await enter(2);
-assert.match(await main(), /До поездки \d+ (день|дня|дней)/);
+assert.match(flat([await page.locator('.days').innerText()])[0], /^До поездки \d+ (день|дня|дней)$/, 'на полосе — сколько осталось, а не «0%»');
+if (OUT) await shot('09b-before-trip');
 assert.equal(await page.locator('main > .card').count(), 0, 'ничего не ждёт');
 await tab('plan');
 assert.match(await main(), /Вылет/);
