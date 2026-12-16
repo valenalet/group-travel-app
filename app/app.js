@@ -124,15 +124,17 @@
   /* ---------- стартовый экран, компания, форма человека и форма поездки ---------- */
 
   function homeHtml() {
-    const h = S.h;
+    const h = S.h, head = (title, plus) => `<div class="row tools"><h3 class="day grow">${title}</h3>${plus}</div>`;
+    // без единой поездки ＋ можно не заметить — вместо него большая кнопка
+    const big = h.canCreate && !h.trips.length;
     // ✎ — рядом с кнопкой карточки, а не в ней: кнопку в кнопку не вложить
-    let out = '<div class="home"><h3 class="day">Поездки</h3>' + (h.trips.length ? h.trips.map(t => `<div class="trip"><button class="card" data-act="trip" data-v="${esc(t.id)}">` +
+    let out = '<div class="home">' + head('Поездки', h.canCreate && !big ? tool('newTrip', '', '＋', 'Создать поездку') : '') + (h.trips.length ? h.trips.map(t => `<div class="trip"><button class="card" data-act="trip" data-v="${esc(t.id)}">` +
       `<b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div>${faces(t.people)}</button>` +
       tool('editTrip', t.id, '✎', 'Изменить поездку «' + t.name + '»') + '</div>').join('')
       : '<div class="card hint">Поездок пока нет. ' + (h.canCreate ? 'Создай первую' : 'Попроси, чтобы тебя добавили в поездку, — она появится здесь') + '</div>');
-    if (h.canCreate) out += '<button class="btn" data-act="newTrip">Создать поездку</button>';
+    if (big) out += '<button class="btn" data-act="newTrip">Создать поездку</button>';
     if (h.canCreate) {
-      out += '<h3 class="day">Компания</h3><div class="trip"><div class="card crowd">' + h.company.map(p => who(p.name, '', '', null, p.me)).join('') + '</div>' +
+      out += head('Компания', tool('man', '', '＋', 'Добавить человека в компанию')) + '<div class="trip"><div class="card crowd">' + h.company.map(p => who(p.name, '', '', null, p.me)).join('') + '</div>' +
         tool('crew', '', '✎', 'Изменить компанию') + '</div>';
     }
     return out + '</div>';

@@ -99,7 +99,9 @@ assert.equal(await page.locator('[data-act=trip][data-v="1"] .faces .ava').count
 const YEARS = /^\d\d\.\d\d\.\d{4} – \d\d\.\d\d\.\d{4}$/;
 for (const r of await page.locator('[data-act=trip] .hint').allInnerTexts()) assert.match(r, YEARS, 'даты поездки — с годом, и в этом году тоже');
 assert.equal(await page.locator('nav').isHidden(), true, 'на стартовом экране вкладок нет');
-assert.equal(await btn('Создать поездку').isVisible(), true);
+assert.equal(await btn('Создать поездку').count(), 0, 'поездки есть — вместо большой кнопки ＋');
+const signs = await page.locator('.home .tool').evaluateAll(l => l.map(x => x.getBoundingClientRect()).map(r => Math.round((r.left + r.right) / 2)));
+assert.ok(signs.length === 5 && new Set(signs).size === 1, '＋ и ✎ — одним столбиком: ' + signs);
 const mid = await page.evaluate(() => { const l = document.querySelector('.home').children, top = l[0].getBoundingClientRect().top; return { top, bottom: innerHeight - l[l.length - 1].getBoundingClientRect().bottom }; });
 assert.ok(mid.top > 60 && mid.bottom > 60, 'поездки — посередине экрана, а не у верхнего края: ' + JSON.stringify(mid));
 const off = await page.locator('.trip').evaluateAll(l => l.map(t => [...t.children].map(x => x.getBoundingClientRect()).map(r => (r.top + r.bottom) / 2)).map(([card, edit]) => Math.abs(card - edit)));
@@ -570,10 +572,14 @@ await btn('Закрыть').click();
 assert.equal((await staff()).length, 6, '«Закрыть» — обратно в список, никого не добавили');
 await btn('Закрыть').click();
 assert.equal((await crew()).length, 6, 'ещё раз «Закрыть» — стартовый экран');
+await page.click('.home [data-act=man]');
+assert.equal(await page.locator('h2').innerText(), 'Новый человек', '＋ у «Компании» — сразу форма');
+await btn('Закрыть').click();
+assert.equal((await crew()).length, 6, 'из неё — на стартовый экран');
 
 /* ---------- новая поездка: люди — из компании ---------- */
 
-await btn('Создать поездку').click();
+await page.click('[data-act=newTrip]');
 assert.equal(await page.locator('h2').innerText(), 'Новая поездка');
 const tf = k => page.locator(`[data-t="${k}"]`);
 assert.equal(await tf('tz').inputValue(), await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone), 'пояс — как на телефоне');
@@ -829,6 +835,14 @@ assert.match(await main(), /Поездок пока нет\. Попроси, ч�
 assert.equal(await page.locator('[data-act=newTrip]').count(), 0, 'создавать может только участник');
 assert.equal(await page.locator('nav').isHidden(), true);
 if (OUT) await shot('16-no-trips');
+// самая первая поездка: ＋ можно не заметить — большая кнопка
+await open('?as=1');
+await page.evaluate(() => { const f = MockApi; window.MockApi = async q => { const r = await f(q); if (q.action === 'home') r.result.trips = []; return r; }; });
+await enter(1);
+await page.click('[data-act=back]');
+await btn('Создать поездку').waitFor();
+assert.equal(await page.locator('.tool[data-act=newTrip]').count(), 0, 'кнопка одна');
+if (OUT) await shot('16a-first-trip');
 await open('?as=9&tgWebAppStartParam=1');
 assert.match(await main(), /Нет доступа к поездке\s+Попроси, чтобы тебя добавили в поездку/);
 assert.equal(await page.locator('nav').isHidden(), true);
