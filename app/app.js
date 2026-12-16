@@ -461,7 +461,7 @@
   // Расходы, где ждут мою сумму. Кто не едет, того нет в people: вписывать ему нечего, fillShare не примет
   const mine = () => (known(S.d.me) ? S.d.expenses.filter(o => o.status !== 'Отменена' && waits(o).some(n => norm_(n) === norm_(S.d.me))) : []);
 
-  // Карточка — в обзоре под планом на сегодня и во вкладке «Расход», где записывают суммы: над планом и балансом она мешала. Над открытой формой её нет (render)
+  // Карточка — во вкладке «Расход», где записывают суммы; в обзоре про неё говорит число на плитке. Над открытой формой её нет (render)
   function waitHtml() {
     const list = mine();
     return !list.length ? '' : '<h3 class="day">Запиши свою часть</h3><div class="card">' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
@@ -519,7 +519,7 @@
 
   const toMe = () => pending().filter(r => known(r.to) === S.d.me);
 
-  // Возвраты мне, которые ждут моего ответа, и те, где я ответил «Ещё нет»: в обзоре и над «Балансом»
+  // Возвраты мне, которые ждут моего ответа, и те, где я ответил «Ещё нет»: над «Балансом»; число на его плитке — и те и другие
   function confirmHtml() {
     const list = toMe(), sum = r => esc(money(num_(r.amount), r.cur));
     const block = (title, rows, html) => (!rows.length ? '' : `<h3 class="day">${title}</h3><div class="card">` + rows.map(r => `<div class="item">${html(r)}</div>`).join('') + '</div>');
@@ -672,7 +672,7 @@
     // опрос — один на событие: второй раз сервер его не шлёт
     h += e.polled ? '<div class="check">📊 Опрос уже в чате</div>'
       : `<label class="check"><input type="checkbox" data-e="poll"${e.poll ? ' checked' : ''}${S.d.trip.chat ? '' : ' disabled'}>Создать опрос в чате</label>` +
-        `<div class="hint">${S.d.trip.chat ? 'Пойду / Не пойду, участников бот тегнет' : 'У поездки нет чата: опрос некуда прислать'}</div>`;
+        (S.d.trip.chat ? '' : '<div class="hint">У поездки нет чата: опрос некуда прислать</div>');
     h += '</div><div id="calc" class="calc"></div><button id="save" class="btn" data-act="saveEv">Сохранить</button>';
     return h + (e.id ? '<button class="btn danger" data-act="cancelEv">Отменить событие</button>' : '');
   }
@@ -682,12 +682,18 @@
   const plural = (n, one, few, many) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
   const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5); // дней от a до b (ISO)
 
-  // Первый экран поездки: под названием — день поездки, плитки разделов, план на сегодня и что ждёт меня в разделах (записать свою
-  // часть, подтвердить возврат): их бывает много, над планом они бы его вытеснили. Событие из него открывается здесь же (planHtml), без меню снизу
+  // Курсы, по которым считаются долги: 1 дорогой валюты в дешёвой, какая бы ни была основной, — «1 RUB = 320 VND», а не «1 VND = 0 RUB»
+  function ratesHtml() {
+    const [main, ...rest] = S.d.trip.curs, one = (a, b, v) => `<div class="nw">1 ${esc(a)} = <b>${esc(money(round_(v, v < 100 ? 2 : 0), b))}</b></div>`;
+    return !rest.length ? '' : '<div class="card rates">' + rest.map(c => { const r = S.d.rates[c]; return r < 1 ? one(main, c, 1 / r) : one(c, main, r); }).join('') + '</div>';
+  }
+
+  // Первый экран поездки: под названием — день поездки, плитки разделов, курсы и план на сегодня. Событие из него открывается здесь же
+  // (planHtml), без меню снизу
   function overHtml() {
     if (S.ev || (S.card && evOf(S.card))) return planHtml();
     const d = S.d, t = d.trip, iso = s => /^\d{4}-\d\d-\d\d$/.test(s || '');
-    // n — сколько ждёт моего ответа в разделе: блоки с ними — под планом, при длинном дне их не видно
+    // n — сколько ждёт моего ответа в разделе: сами блоки — там
     const tile = (v, icon, name, n) => `<button class="tile" data-act="tab" data-v="${v}"><span>${icon}</span>${name}${n ? `<b class="badge" aria-label="ждут ответа: ${n}">${n}</b>` : ''}</button>`;
     let h = '';
     if (iso(t.start) && iso(t.end)) {
@@ -697,11 +703,9 @@
         (k < 1 ? '' : `<div class="row"><div class="bar"><i style="width:${pct}"></i></div><b>${pct}</b></div>`) + '</div>';
     }
     h += '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход', mine().length) +
-      tile('balance', '⚖️', 'Баланс', toMe().filter(r => !isLate(r)).length) +
-      tile('history', '🧾', 'История') + '</div>';
+      tile('balance', '⚖️', 'Баланс', toMe().length) + tile('history', '🧾', 'История') + '</div>' + ratesHtml();
     const today = planRows().filter(p => p.date === d.today);
-    return h + (t.start <= d.today && d.today <= t.end ? dayHtml(d.today, today, tool('newEv', '', '＋', 'Добавить событие на сегодня')) : daysHtml(today)) + // в поездке — и в пустой день
-      waitHtml() + confirmHtml();
+    return h + (t.start <= d.today && d.today <= t.end ? dayHtml(d.today, today, tool('newEv', '', '＋', 'Добавить событие на сегодня')) : daysHtml(today)); // в поездке — и в пустой день
   }
 
   /* ---------- действия и запуск ---------- */

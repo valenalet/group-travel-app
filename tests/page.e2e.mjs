@@ -125,19 +125,13 @@ assert.deepEqual(flat(await page.locator('.tile').allInnerTexts()), ['🗓️ П
 assert.equal(await page.locator('.head .title').innerText(), 'Тестовая поездка');
 assert.match(await page.locator('.head .hint').innerText(), YEARS);
 assert.equal(await page.locator('.head [data-act=editTrip]').count(), 0, 'поездку правят со стартового экрана, не из шапки');
-// под плитками — план на сегодня, под ним — что ждёт Аню в разделах: вписать сумму «Рыбного ресторана», подтвердить возврат Дины
+// под плитками — курсы и план на сегодня; вписать сумму «Рыбного ресторана» и подтвердить возврат Дины — в разделах
 assert.equal(flat([await page.locator('.head + .days').innerText()])[0], '4 день из 14 29%', 'сразу под названием, над плитками');
-assert.deepEqual(flat(await page.locator('main > .card').allInnerTexts()), ['9:00 Завтрак Отель 14:00 Выезд на пляж Холл отеля А Б',
-  'Рыбный ресторан платил: Борис 2 400 000 VND', 'Дина отдала 320 000 VND Да Ещё нет']);
+assert.deepEqual(flat(await page.locator('main > .card').allInnerTexts()), ['1 USD = 25 000 VND 1 RUB = 320 VND', '9:00 Завтрак Отель 14:00 Выезд на пляж Холл отеля А Б']);
 assert.doesNotMatch(await main(), /Потрачено|Мой баланс/, 'итоги в обзоре ничего не дают сделать');
-// «Моя часть» из обзора: «назад» — снова обзор
-await page.click('main > .card [data-act=fill]');
-assert.equal(await page.locator('h2').innerText(), 'Моя часть');
-await page.click('[data-act=back]');
-await page.locator('.tiles').waitFor();
-assert.match((await page.locator('h3.day').allInnerTexts()).join('|'), /^Сегодня, \d\d\.\d\d\|Запиши свою часть\|Вернули\?$/, 'заголовки — над карточками');
+assert.match((await page.locator('h3.day').allInnerTexts()).join('|'), /^Сегодня, \d\d\.\d\d$/, 'заголовок — над карточкой');
 assert.deepEqual(flat(await page.locator('[data-act=ev]').allInnerTexts()).map(s => s.split(' ')[0]), ['9:00', '14:00'], 'только сегодняшнее');
-await level('Обзор', 4);
+await level('Обзор', 2);
 assert.deepEqual(await page.locator('main > .tools .tool').evaluateAll(b => b.map(x => x.dataset.act)), ['preview', 'newEv'], 'самолётик — слева от ＋');
 if (OUT) await shot('02-overview');
 // событие из обзора — его карточка там же, без меню снизу; «Изменить» и «Закрыть» — снова карточка, «назад» — обзор
@@ -211,7 +205,7 @@ await enter(1);
 /* ---------- «Запиши свою часть»: в «Рыбном ресторане» ждут сумм от Ани и Глеба ---------- */
 
 const banner = () => page.locator('h3:text-is("Запиши свою часть") + .card');
-assert.equal(await banner().count(), 1, 'карточка — в обзоре');
+assert.equal(await banner().count(), 0, 'в обзоре — только число на плитке');
 await tab('plan');
 assert.equal(await banner().count(), 0, 'над планом её нет');
 await tab('expense');
@@ -438,9 +432,14 @@ assert.equal(flat([await late.innerText()])[0], 'Дина 320 000 VND Получ
 assert.deepEqual([await got.count(), await under('Дина→Аня').innerText(), await pair('Дина→Аня').locator('.sum').innerText()],
   [0, 'Аня ещё не получила: 320 000 VND', owed]);
 if (OUT) await shot('06a-late');
+const tile = async () => { await page.click('[data-act=back]'); return flat([await page.locator('.tile[data-v=balance]').innerText()])[0]; };
+assert.equal(await tile(), '⚖️ Баланс 1', 'деньги не вернули — число на плитке горит');
+await tab('balance');
 await late.locator('[data-act=confirm]').click();
 await toast(/^Записано\. Дина ещё должна 120 000 VND$/);
 assert.equal(await late.count(), 0);
+assert.equal(await tile(), '⚖️ Баланс', 'вернули — числа нет');
+await tab('balance');
 assert.deepEqual([await pair('Дина→Аня').locator('.sum').innerText(), await under('Дина→Аня').count()], ['120 000 VND', 0], 'в сумме — только обед');
 // пара закрыла долг Дины за ужин — в записи он теперь тоже зачёркнут
 await tab('history');
@@ -732,7 +731,7 @@ await enter(2);
 assert.match(flat([await page.locator('.days').innerText()])[0], /^\d+ (день|дня|дней) до поездки$/, 'до поездки — сколько осталось, без полосы');
 assert.equal(await page.locator('[data-act=newEv]').count(), 0, 'до поездки «Сегодня» и ＋ в обзоре нет');
 if (OUT) await shot('09b-before-trip');
-assert.equal(await page.locator('main > .card').count(), 0, 'ничего не ждёт');
+assert.equal(await page.locator('main > .card:not(.rates)').count(), 0, 'на сегодня пусто');
 await tab('plan');
 assert.match(await main(), /Вылет/);
 assert.equal(await page.locator('[data-act=preview]').count(), 0, 'чата нет — отправлять некуда');
@@ -1063,6 +1062,17 @@ assert.equal(await p2.locator('body.stale [data-act=trip]').count(), 2, 'спи�
 await p2.locator('body:not(.stale)').waitFor();
 wait = 0;
 // вход в поездку из памяти телефона и «назад» — снова список
+// основная валюта — рубль: курс донга — сколько донгов за рубль, иначе вышло бы «1 VND = 0 RUB». Валюта одна — курсов нет
+for (const [curs, want] of [[['RUB', 'USD', 'VND'], ['1 USD = 78,13 RUB 1 RUB = 320 VND']], [['RUB'], []]]) {
+  reply = { ok: true, result: { ...LOAD, trip: { ...LOAD.trip, curs }, rates: { RUB: 1, USD: 78.125, VND: 0.003125 } } };
+  await p2.click('[data-act=trip][data-v="1"]');
+  await p2.locator('.tiles').waitFor();
+  await p2.locator('body:not(.stale)').waitFor();
+  assert.deepEqual(flat(await p2.locator('.rates').allInnerTexts()), want);
+  reply = { ok: true, result: HOME };
+  await p2.click('[data-act=back]');
+  await p2.locator('body:not(.stale) [data-act=trip]').first().waitFor();
+}
 reply = { ok: true, result: LOAD };
 await p2.click('[data-act=trip][data-v="1"]');
 await p2.locator('.tiles').waitFor();
