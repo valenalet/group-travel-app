@@ -4,7 +4,7 @@
 // Ключ поля → заголовок колонки. Колонки ищутся по заголовку (colsOf_), порядок здесь — только для новой таблицы
 const SHEETS = {
   // Не едет — непусто (going_): доступ к поездке есть, а в деньгах и плане человека нет — так создатель может не ехать сам
-  people: { name: 'Участники', cols: { name: 'Имя', id: 'Telegram ID', nick: 'Ник', away: 'Не едет' } },
+  people: { name: 'Участники', cols: { name: 'Имя', id: 'Telegram ID', nick: 'Ник', away: 'Не едет', sex: 'Пол' } },
   expenses: { name: 'Расходы', cols: { id: 'ID', date: 'Дата', what: 'За что', amount: 'Сумма', cur: 'Валюта', rate: 'Курс', payer: 'Платил',
     shares: 'Доли', status: 'Статус', by: 'Записал', editedBy: 'Изменил', edited: 'Изменено', note: 'Комментарий' } },
   // Статус возврата: «Активна», «Ждёт подтверждения» (записал не получатель, в долги не входит) или «Отменена»
@@ -17,9 +17,11 @@ const SHEETS = {
     going: 'Идут', notGoing: 'Не идут', poll: 'Опрос', status: 'Статус', by: 'Записал', editedBy: 'Изменил', edited: 'Изменено', note: 'Комментарий' } },
   info: { name: 'Инфо', cols: {} }, // без схемы: ассистенту уходит вся вкладка текстом
 };
-// Вкладка главной таблицы: читает trips_, пишет saveTripRow_
+// Вкладки главной таблицы, пишет saveMainRow_. «Поездки» читает trips_
 const TRIPS = { name: 'Поездки', cols: { id: 'ID', name: 'Название', sheet: 'Таблица', chat: 'Чат', start: 'Начало', end: 'Конец',
   tz: 'Часовой пояс', curs: 'Валюты', morning: 'Утренний план', done: 'Завершена' } };
+// «Компания»: люди, добавленные до поездок, и все, кого правили. Добавил — Telegram ID: кто видит человека, пока тот ни в одной поездке (companyOf_)
+const COMPANY = { name: 'Компания', cols: { name: 'Имя', id: 'Telegram ID', nick: 'Ник', sex: 'Пол', by: 'Добавил' } };
 // Даты приходят числом дней с 30.12.1899 (isoOf_): так пояс таблицы и скрипта не важен
 const RAW_ = { valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER' };
 
@@ -80,6 +82,7 @@ function readTab_(sheet, def, required) {
 }
 // «Поездки» как есть, без разбора значений
 function readTrips_() { return readTab_(prop_('MAIN_SHEET_ID'), TRIPS, 'id'); }
+function readCompany_() { return readTab_(prop_('MAIN_SHEET_ID'), COMPANY, 'name'); }
 
 // Не дождались очереди: страница получит busy и повторит сама, бот попробует со следующим сообщением
 const BUSY = new Error('очередь на запись занята');

@@ -36,7 +36,8 @@
     trip(3, 'Прошлая поездка', 'trip-3', -103, -60, -50, 'да');
     load().setup();
     load().setupTrip_('trip-3'); // setup завершённую не открывает
-    const person = (sheet, name, id, nick) => fake.addRow(sheet, 'Участники', { Имя: name, 'Telegram ID': id, Ник: nick || '' });
+    const SEX = { Аня: 'Ж', Борис: 'М', Вера: 'Ж', Глеб: 'М', Дина: 'Ж' }; // у Евы не указан: «отдал(а)»
+    const person = (sheet, name, id, nick) => fake.addRow(sheet, 'Участники', { Имя: name, 'Telegram ID': id, Ник: nick || '', Пол: SEX[name] || '' });
     person('main', 'Аня', 1); person('main', 'Борис', 2, 'boris'); person('main', 'Вера', 3); person('main', 'Глеб', 4); person('main', 'Дина', '', '@dina');
     person('trip-2', 'Аня', 1); person('trip-2', 'Борис', 2, 'boris'); person('trip-2', 'Глеб', 4);
     person('trip-3', 'Аня', 1); person('trip-3', 'Борис', 2, 'boris'); person('trip-3', 'Ева', '', 'eva_trip');

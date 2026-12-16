@@ -48,7 +48,7 @@ function onOpen() {
 function setup() {
   const main = SpreadsheetApp.getActive(), notes = [];
   setProp_('MAIN_SHEET_ID', main.getId());
-  ensureTabs_(main, [TRIPS]);
+  ensureTabs_(main, [TRIPS, COMPANY]);
   SpreadsheetApp.flush(); // readTrips_ читает через Sheets API — вкладка должна уже быть в таблице
   // Завершённую поездку бот больше не читает: её таблица — архив
   readTrips_().filter(t => t.sheet && !t.done).forEach(t => {

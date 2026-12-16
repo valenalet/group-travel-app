@@ -59,7 +59,7 @@ function access_(trip, user, write) {
 
 // Человек в «Участниках» текущей поездки → его имя. Уже есть — как есть; заранее вписанный @ник получает Telegram ID;
 // новый — с именем из Telegram, а занятое (без учёта регистра) — с первой буквой фамилии, потом с номером. Только под очередью.
-// more — ещё поля новой строки, той же записью: правку строки, ещё не дописанной в таблицу, flushWrites_ отправил бы раньше неё
+// Пол — из more или «Компании». more — ещё поля новой строки, той же записью: правку строки, ещё не дописанной в таблицу, flushWrites_ отправил бы раньше неё
 function register_(user, more) {
   const people = readRows_('people', 'name'), p = person_(people, user);
   if (p) {
@@ -72,7 +72,8 @@ function register_(user, more) {
   let name = first;
   if (!free(name) && last) name = first.slice(0, 27).trim() + ' ' + [...last][0] + '.';
   for (let i = 2; !free(name); i++) name = first.slice(0, 29 - String(i).length).trim() + ' ' + i;
-  writeRow_('people', Object.assign({ name, id: user.id, nick: user.username || '' }, more));
+  const sex = more && more.sex != null ? more.sex : (person_(readCompany_(), user) || {}).sex;
+  writeRow_('people', Object.assign({ name, id: user.id, nick: user.username || '' }, more, { sex }));
   return name;
 }
 
@@ -88,7 +89,7 @@ function freeName_(name, people) {
 // Новое имя во всех записях текущей поездки, как переименование категории в Финансах. Имена сравниваются без учёта регистра,
 // как в balances_: «аня», поправленная руками, тоже переименуется. Только под очередью → новое имя
 function rename_(old, name) {
-  const people = readRows_('people', 'name'), me = going_(people).find(p => norm_(p.name) === norm_(old));
+  const people = readRows_('people', 'name'), me = people.find(p => norm_(p.name) === norm_(old));
   if (!me) throw new Error('«' + old + '» нет в «Участниках»');
   name = freeName_(name, people.filter(p => p !== me));
   const is = v => norm_(v) === norm_(old);
@@ -125,45 +126,89 @@ function myTrips_(user) {
   }).sort((a, b) => gap(a) - gap(b));
 }
 
-// Компания человека для стартового экрана и новой поездки: люди всех его поездок, в том числе завершённых, кроме него самого.
-// Один человек — одинаковый Telegram ID, если ID нет — одинаковый ник, иначе одинаковое имя. key — его строка (поездка:строка):
-// Telegram ID странице не уходит. trips — незавершённые (myTrips_) с «Участниками» в people. Таблица, которую не открыть, не мешает остальным.
-// canCreate — создавать поездки (таблицы на Диске владельца) может участник любой поездки; пока поездок нет — любой
+// Компания человека для стартового экрана и новой поездки: он сам (me, первым), люди всех его поездок, в том числе завершённых,
+// и добавленные в «Компанию». Один человек — одинаковый Telegram ID, если ID нет — одинаковый ник, иначе одинаковое имя.
+// key — его строка (поездка:строка, c:строка «Компании»): Telegram ID странице не уходит. at — его строки в поездках, rows — в «Компании».
+// trips — незавершённые (myTrips_) с «Участниками» в people. Таблица, которую не открыть, не мешает остальным.
+// canCreate — создавать поездки (таблицы на Диске владельца) и править компанию может участник любой поездки; пока поездок нет — любой
 function companyOf_(user) {
+  flushWrites_(); // «Участники» читаем отдельными запросами, мимо кэша
   const read = t => {
     try { t.people = readTab_(t.sheet, SHEETS.people, 'name'); return true; } catch (err) { console.error('Поездка ' + t.id + ': ' + err.message); return false; }
   };
   const trips = myTrips_(user).filter(read);
   const past = trips_().filter(t => { try { return t.done && allowed_(t, user) && read(t); } catch (err) { return false; } });
-  const all = [];
+  const all = [], same = (a, b) => (a.id !== '' && b.id !== '' ? String(a.id) === String(b.id)
+    : a.nick && b.nick ? cleanNick_(a.nick) === cleanNick_(b.nick) : norm_(a.name) === norm_(b.name));
+  const find = p => (person_([p], user) ? all.find(x => x.me) : all.find(x => !x.me && same(x, p)));
+  const add = (p, key) => {
+    const x = { key, name: p.name, id: p.id, nick: p.nick, sex: '', me: !!person_([p], user), at: [], rows: [] };
+    all.push(x);
+    return x;
+  };
+  const fill = (x, p) => {
+    if (x.id === '') x.id = p.id;
+    if (!x.nick) x.nick = p.nick;
+    if (!x.sex) x.sex = sex_(p.sex);
+  };
   trips.concat(past).forEach(t => t.people.forEach(p => {
-    if (person_([p], user)) return;
-    const same = all.find(x => x.id !== '' && p.id !== '' ? String(x.id) === String(p.id)
-      : x.nick && p.nick ? cleanNick_(x.nick) === cleanNick_(p.nick) : norm_(x.name) === norm_(p.name));
-    if (!same) return all.push(Object.assign({}, p, { key: t.id + ':' + p.row }));
-    if (same.id === '') same.id = p.id;
-    if (!same.nick) same.nick = p.nick;
+    const x = find(p) || add(p, t.id + ':' + p.row);
+    fill(x, p);
+    x.at.push({ trip: t, p });
   }));
+  // Строку «Компании», добавленную незнакомым, узнаём только по ID и нику: имя совпало бы и у чужих. Вне поездок видна только своя
+  const near = [user.id].concat(...trips.concat(past).map(t => t.people.map(p => p.id))).map(String);
+  readCompany_().forEach(p => {
+    const x = find(near.includes(String(p.by)) ? p : Object.assign({}, p, { name: '' })) || String(p.by) === String(user.id) && add(p, 'c:' + p.row);
+    if (!x) return;
+    fill(x, p);
+    x.rows.push(p.row);
+  });
+  if (!all.some(x => x.me)) add({ name: user.first_name, id: user.id, nick: user.username || '' }, 'me');
+  all.sort((a, b) => b.me - a.me);
   return { trips, all, canCreate: trips.length + past.length > 0 || !trips_().length };
 }
 
-// Строка «Поездок» по o.id: есть — меняет только переданные поля (null и undefined — нет), нет — новая строка.
-// Главная таблица — мимо кэша текущей поездки. Только под очередью
-function saveTripRow_(o) {
-  const book = prop_('MAIN_SHEET_ID'), tab = "'" + TRIPS.name + "'";
+// Человек компании x (из all; нового там нет) → имя, ник, пол из o (нет поля — не меняем) сразу во всех его поездках и в «Компании».
+// Занятое имя и ник не пройдут до первой записи. Только под очередью → номер строки «Компании»
+// shortcut: таблицы пишутся по очереди; обрыв посередине оставит в части поездок старое имя — сохранить ещё раз
+function savePerson_(user, all, x, o) {
+  const others = [].concat(...all.filter(y => y !== x).map(y => [y].concat(y.at.map(a => a.p))));
+  const name = o.name == null ? x.name : freeName_(o.name, others), twin = o.nick && others.find(p => cleanNick_(p.nick) === o.nick);
+  if (twin) throw new Error('Ник @' + o.nick + ' уже у «' + twin.name + '»');
+  x.at.forEach(({ trip, p }) => {
+    const nick = o.nick != null && cleanNick_(p.nick) !== o.nick ? o.nick : null, sex = o.sex && sex_(p.sex) !== o.sex ? o.sex : null;
+    const other = o.name != null && p.name !== name;
+    if (!other && nick === null && sex === null) return; // таблицу, где менять нечего, не открываем
+    at_(trip);
+    if (other) rename_(p.name, name);
+    writeRow_('people', { row: p.row, nick, sex });
+  });
+  const c = { name, id: x.id, nick: o.nick != null ? o.nick : cleanNick_(x.nick), sex: o.sex || x.sex };
+  return (x.rows.length ? x.rows.map(row => ({ row })) : [{ by: user.id }]).map(r => saveMainRow_(COMPANY, Object.assign(r, c)))[0];
+}
+
+// Строка вкладки def главной таблицы по o.row или o.id: есть — меняет только переданные поля (null и undefined — нет), нет — новая строка.
+// Мимо кэша текущей поездки. Только под очередью → номер строки
+function saveMainRow_(def, o) {
+  const book = prop_('MAIN_SHEET_ID'), tab = "'" + def.name + "'";
   const rows = Sheets.Spreadsheets.Values.get(book, tab, RAW_).values || [];
-  const head = (rows[0] || []).map(h => String(h).trim()), col = k => head.indexOf(TRIPS.cols[k]);
-  const keys = Object.keys(TRIPS.cols).filter(k => o[k] != null);
-  keys.forEach(k => { if (col(k) < 0) throw new Error('В «Поездках» нет колонки «' + TRIPS.cols[k] + '»: запусти «Бот → Настроить»'); });
+  const head = (rows[0] || []).map(h => String(h).trim()), col = k => head.indexOf(def.cols[k]);
+  const keys = Object.keys(def.cols).filter(k => o[k] != null);
+  keys.forEach(k => { if (col(k) < 0) throw new Error('Во вкладке «' + def.name + '» нет колонки «' + def.cols[k] + '»: запусти «Бот → Настроить»'); });
   const cell = v => (typeof v === 'string' && /^[=+\-@']/.test(v) ? "'" + v : v); // как в flushWrites_
-  const r = rows.findIndex((x, i) => i > 0 && String(x[col('id')]).trim() === String(o.id));
+  const r = o.row ? o.row - 1 : o.id ? rows.findIndex((x, i) => i > 0 && String(x[col('id')]).trim() === String(o.id)) : -1;
   if (r > 0) {
     const data = keys.map(k => ({ range: tab + '!R' + (r + 1) + 'C' + (col(k) + 1) + ':R' + (r + 1) + 'C' + (col(k) + 1), values: [[cell(o[k])]] }));
     Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'USER_ENTERED', data }, book);
-  } else {
-    const values = head.map(h => { const k = keys.find(x => TRIPS.cols[x] === h); return k ? cell(o[k]) : ''; });
-    const at = rows.length + 1; // под последней строкой с данными, как append в flushWrites_
-    Sheets.Spreadsheets.Values.append({ values: [values] }, book, tab + '!R' + at + 'C1:R' + at + 'C' + values.length, { valueInputOption: 'USER_ENTERED' });
+    return r + 1;
   }
+  const values = head.map(h => { const k = keys.find(x => def.cols[x] === h); return k ? cell(o[k]) : ''; });
+  const at = rows.length + 1; // под последней строкой с данными, как append в flushWrites_
+  Sheets.Spreadsheets.Values.append({ values: [values] }, book, tab + '!R' + at + 'C1:R' + at + 'C' + values.length, { valueInputOption: 'USER_ENTERED' });
+  return at;
+}
+function saveTripRow_(o) {
+  saveMainRow_(TRIPS, o);
   CacheService.getScriptCache().remove('trips');
 }

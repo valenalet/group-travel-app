@@ -2,7 +2,7 @@
 // Страница шлёт POST без ?s= телом-строкой {action, v, initData, trip, ...}; doPost (Main.js) передаёт его в apiPost_.
 // Ответ: {ok: true, result} или {ok: false, error, busy?}. Ответ ContentService уходит редиректом 302 — браузер проходит его сам.
 
-const API_VERSION = 4; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
+const API_VERSION = 5; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
 
 // Действие: (req, user, write) → result. Всё, что пишет в таблицу, сначала зовёт write()
 const API = {
@@ -59,16 +59,29 @@ const API = {
     writeRow_('returns', { row: old.row, status: 'Активна', editedBy: me, edited: stamp_(trip) });
     return apiLoad_(trip, user, write);
   },
-  // Стартовый экран: свои поездки с теми, кто едет, компания без Telegram ID, можно ли создать поездку, имя из Telegram —
-  // с ним создатель войдёт в новую поездку (register_). В таблицы не пишет
+  // Стартовый экран: свои поездки с теми, кто едет, компания без Telegram ID (первым — сам), можно ли создать поездку и править компанию,
+  // me — имя, с которым создатель войдёт в новую поездку. В таблицы не пишет
   home: (req, user) => {
     const { trips, all, canCreate } = companyOf_(user);
     return {
       trips: trips.map(t => ({ id: t.id, name: t.name, start: t.start, end: t.end, curs: t.curs, chat: !!t.chat,
         people: going_(t.people).map(p => ({ name: p.name, nick: p.nick })) })),
-      company: all.map(p => ({ key: p.key, name: p.name, nick: p.nick })),
-      canCreate, me: user.first_name,
+      company: canCreate ? all.map(p => ({ key: p.key, name: p.name, nick: p.nick, sex: p.sex, me: p.me })) : [],
+      canCreate, me: all[0].name,
     };
+  },
+  // Человек компании: новый (key нет) или правка. Правка меняет его сразу во всех поездках. Ответ — как home, key — кого сохранили
+  savePerson: (req, user, write) => {
+    write();
+    const d = req.data || {}, { all, canCreate } = companyOf_(user), nick = cleanNick_(d.nick), name = String(d.name == null ? '' : d.name).trim();
+    if (!canCreate) throw new Error('Компанию может править только участник одной из поездок');
+    const x = req.key ? all.find(p => p.key === String(req.key)) : { name: '', id: '', nick: '', sex: '', at: [], rows: [] };
+    if (!x) throw new Error('Этого человека уже нет в компании: обнови страницу');
+    if (nick && !/^[a-z0-9_]{5,32}$/.test(nick) && nick !== cleanNick_(x.nick)) bad_('Ник');
+    const sex = sex_(d.sex) || bad_('Пол');
+    // имя не меняли — в поездках, где человек записан иначе, оно остаётся своим
+    const row = savePerson_(user, all, x, { name: name === x.name && name ? null : name, nick, sex });
+    return Object.assign({ key: req.key && req.key !== 'me' ? req.key : 'c:' + row }, API.home(req, user));
   },
   // Новая поездка (trip нет) или правка своей. Новая: таблица на Диске владельца, вкладки, строка «Поездок», «Участники» —
   // выбранные и создатель (self: false — сам не едет). Всё, что может не пройти, проверяем до создания таблицы: иначе на Диске остались бы пустые таблицы
@@ -86,15 +99,11 @@ const API = {
     const main = !old || o.curs[0] !== old.curs[0], need = o.curs.filter(c => main || !old.curs.includes(c));
     const got = need.length ? mainRates_(cbr_() || {}, o.curs) : {}, miss = need.find(c => !(got[c] > 0));
     if (miss) throw new Error('ЦБ не дал курс ' + miss + ': проверь код валюты или попробуй позже');
-    // Из компании — с Telegram ID и ником из другой поездки (страница видит только key); новый — имя и @ник
+    // Люди — только из компании: страница шлёт key, остальное (Telegram ID, ник, пол) — у сервера
     const adds = (Array.isArray(d.people) ? d.people : bad_('Участники')).map(x => {
-      if (x && x.key != null) {
-        const p = all.find(c => c.key === String(x.key));
-        if (!p) throw new Error('Этого человека уже нет в компании: обнови страницу');
-        return p.id !== '' ? p : { name: p.name, nick: cleanNick_(p.nick) };
-      }
-      const nick = cleanNick_(x && x.nick);
-      return nick && !/^[a-z0-9_]{5,32}$/.test(nick) ? bad_('Ник') : { name: x && x.name, nick };
+      const p = all.find(c => c.key === String(x && x.key));
+      if (!p) throw new Error('Этого человека уже нет в компании: обнови страницу');
+      return { name: p.name, id: p.id, nick: cleanNick_(p.nick), sex: p.sex };
     }).sort((a, b) => (a.id ? 1 : 0) - (b.id ? 1 : 0)); // с Telegram ID — после: register_ сам обойдёт занятое имя
     const names = people.slice();
     adds.filter(x => !x.id).forEach(x => {
@@ -114,9 +123,10 @@ const API = {
     } else if (main) { // курсы и свои курсы были в прежней основной валюте: rates_ возьмёт новые у ЦБ
       readRows_('rates', 'cur').forEach(r => writeRow_('rates', { row: r.row, own: '', updated: '' }));
     }
-    adds.forEach(x => (x.id ? register_({ id: x.id, first_name: x.name, username: x.nick }) : writeRow_('people', { name: x.name, nick: x.nick })));
+    adds.forEach(x => (x.id ? register_({ id: x.id, first_name: x.name, username: x.nick }, { sex: x.sex }) : writeRow_('people', { name: x.name, nick: x.nick, sex: x.sex })));
     // Создатель в «Участниках» и когда не едет: по строке его пускают в поездку, узнают в чате и не вписывают заново
-    if (!old) register_(user, d.self === false ? { away: 'да' } : null);
+    const self = all.find(p => p.me);
+    if (!old) register_(Object.assign({}, user, { first_name: self.name }), { away: d.self === false ? 'да' : null, sex: self.sex });
     flushWrites_(); // доступ к новой поездке читает «Участников» отдельным запросом
     saveTripRow_(Object.assign(o, { id, curs: o.curs.join(', ') }));
     return Object.assign({ id }, apiLoad_(tripById_(id), user, write));
@@ -156,7 +166,10 @@ const API = {
     const trip = reqTrip_(req, user);
     access_(trip, user, write);
     write();
-    rename_(req.old, req.name);
+    // имя у человека одно: меняется во всех его поездках и в «Компании»
+    const { all } = companyOf_(user), x = all.find(p => p.at.some(a => a.trip.id === trip.id && norm_(a.p.name) === norm_(req.old)));
+    if (!x) throw new Error('«' + req.old + '» нет в «Участниках»');
+    savePerson_(user, all, x, { name: String(req.name == null ? '' : req.name) });
     return apiLoad_(trip, user, write); // me — уже новое имя, если переименовал себя
   },
   // В таблицу не пишет: очередь нужна, только если это первые курсы за день или новый человек
@@ -223,7 +236,7 @@ function reqTrip_(req, user) { return req.trip ? tripById_(req.trip) : myTrips_(
 // Баланс страница считает сама из expenses, returns и rates тем же Logic.js — сервер отдаёт только строки.
 // people — кто едет: me не едущего в нём нет
 function apiLoad_(trip, user, write) {
-  const me = access_(trip, user, write), rates = rates_(trip, write), people = going_(readRows_('people', 'name'));
+  const me = access_(trip, user, write), rates = rates_(trip, write), everyone = readRows_('people', 'name'), people = going_(everyone);
   // Событию, вписанному руками, — ID: по нему его правят, отменяют и находят опрос. Очередь — только если такие есть, как у курсов
   const noId = () => readRows_('plan', 'what').filter(p => p.id === '');
   if (noId().length) {
@@ -239,6 +252,7 @@ function apiLoad_(trip, user, write) {
     trip: { id: trip.id, name: trip.name, curs: trip.curs, start: trip.start, end: trip.end, tz: trip.tz,
       morning: trip.morning == null ? '' : hhmm_(trip.morning / 1440), chat: !!trip.chat },
     people: people.map(p => ({ name: p.name, nick: p.nick })),
+    sex: Object.fromEntries(everyone.filter(p => sex_(p.sex)).map(p => [norm_(p.name), sex_(p.sex)])), // и не едущих: они записывают и правят
     rates, expenses, returns,
     plan: readRows_('plan', 'what').filter(p => norm_(p.status) !== 'отменено').map(p => Object.assign(p, {
       date: isoOf_(p.date), time: hhmm_(p.time), tag: list(p.tag), going: list(p.going), notGoing: list(p.notGoing),

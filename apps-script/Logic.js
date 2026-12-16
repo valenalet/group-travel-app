@@ -208,6 +208,8 @@ function hhmm_(v) { const m = minutes_(v); return m === null ? String(v) : Math.
 
 function html_(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 // «@Anya», «t.me/anya» → «anya»
+// «Пол» из таблицы → «М», «Ж» или ''
+function sex_(v) { const s = String(v == null ? '' : v).trim().toUpperCase(); return s === 'М' || s === 'Ж' ? s : ''; }
 function cleanNick_(s) { return String(s || '').trim().replace(/^(https?:\/\/)?t\.me\//i, '').replace(/^@/, '').toLowerCase(); }
 
 // Человек {name, id, nick} для HTML-сообщения: @ник уведомляет точно; без ника — ссылка по Telegram ID; без Telegram — имя

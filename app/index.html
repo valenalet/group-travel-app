@@ -97,7 +97,6 @@
   .two input { min-width: 0; } /* поле даты шире половины экрана — иначе вылезло бы за карточку */
   .card > .two:first-child label { margin-top: 0; }
   .add { margin-top: 8px; }
-  .add.btn { width: 100%; }
   /* iPhone иначе рисует поля даты и времени по-своему: ниже остальных и с текстом посередине */
   input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; }
   input::-webkit-date-and-time-value { text-align: left; }
@@ -121,7 +120,14 @@
      Отступ снизу — у .trip: отступ карточки в сетке .home вошёл бы в высоту .trip, и ✎ встал бы ниже середины */
   .trip { position: relative; margin-bottom: 12px; }
   .trip .card { margin-bottom: 0; padding-right: 64px; }
-  .trip .edit { position: absolute; top: 0; bottom: 0; right: 8px; width: 44px; height: 44px; margin: auto 0; padding: 0; color: var(--btn); font-size: 24px; line-height: 44px; }
+  .tool { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; color: var(--btn); font-size: 24px; line-height: 44px; }
+  .tool.on { background: var(--btn); color: var(--btn-text); }
+  .trip .tool { position: absolute; top: 0; bottom: 0; right: 8px; margin: auto 0; }
+  /* заголовок списка с ＋ и ✎ справа: ✎ — под ✎ карточек поездок */
+  .tools { gap: 2px; margin: 8px 8px 2px 0; }
+  .tools h3.day { margin: 0 4px; }
+  .card .tools { margin: 6px -6px 2px 0; }
+  .card .tools label { margin: 0; }
   /* обзор поездки: под названием — день поездки и полоска с процентами, сколько прошло; разделы плитками 2×2 */
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
   .tile { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 92px; padding: 10px; border-radius: 14px; background: var(--card); font-weight: 600; }
@@ -137,9 +143,11 @@
   .faces .more { background: var(--field); color: var(--hint); font-size: 12px; }
   .crowd { display: flex; flex-wrap: wrap; gap: 12px 2px; }
   .who { width: 64px; display: grid; justify-items: center; gap: 4px; font-size: 12px; line-height: 15px; }
+  button.who { padding: 0; }
   .who .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  button.who:not(.on) .ava { opacity: .35; }
-  button.who.on .ava { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--btn); }
+  .who .hint { font-size: inherit; line-height: inherit; }
+  button.who[aria-pressed=false] .ava { opacity: .35; }
+  button.who.on .ava, .fixing .ava { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--btn); } /* выбран; режим «Изменить» — нажатие открывает */
   button.who.on .nm { font-weight: 600; }
   .time { flex: none; width: 46px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .preview { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--field); white-space: pre-line; }
@@ -180,7 +188,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="../apps-script/Logic.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>
