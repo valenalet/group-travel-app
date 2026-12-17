@@ -452,11 +452,12 @@ assert.equal(await page.locator('.why table').count(), 0, 'второе нажа
 await pair('Дина→Аня').locator('.grow').click();
 assert.deepEqual(await table('Дина→Аня'), [' | Аня | Дина', 'Ужин в порту |  | 320 000 plus', 'Обед |  | 120 000 plus']);
 await pair('Дина→Аня').locator('.grow').click();
-// возврат Дины записала Вера: под строкой — ждём Аню, в сумме его нет. Аня отвечает в карточке сверху: «Ещё нет» — вопрос сменяется
+// возврат Дины записала Вера: в сумме его нет, под строкой у Ани пусто — она отвечает в карточке сверху: «Ещё нет» — вопрос сменяется
 // на «Ждём возврат», долг тот же; потом «Получила» — в долгах
 const got = page.locator('h3:text-is("Вернули?") + .card'), late = page.locator('h3:text-is("Ждём возврат") + .card');
 assert.equal(flat([await got.innerText()])[0], 'Дина отдала 320 000 VND Да Ещё нет');
-assert.equal(await under('Дина→Аня').innerText(), 'ждём, что Аня подтвердит: 320 000 VND');
+assert.equal(await under('Дина→Аня').count(), 0);
+assert.doesNotMatch(await main(), /Нажми на строку/);
 const owed = await pair('Дина→Аня').locator('.sum').innerText();
 assert.deepEqual(await page.evaluate(() => {
   document.querySelector('[data-act=late]').click();
@@ -464,8 +465,7 @@ assert.deepEqual(await page.evaluate(() => {
 }), ['Ещё нет'], 'пока идёт запись, бледнеет только нажатая кнопка');
 await late.waitFor();
 assert.equal(flat([await late.innerText()])[0], 'Дина 320 000 VND Получила');
-assert.deepEqual([await got.count(), await under('Дина→Аня').innerText(), await pair('Дина→Аня').locator('.sum').innerText()],
-  [0, 'Аня ещё не получила: 320 000 VND', owed]);
+assert.deepEqual([await got.count(), await under('Дина→Аня').count(), await pair('Дина→Аня').locator('.sum').innerText()], [0, 0, owed]);
 if (OUT) await shot('06a-late');
 const tile = async () => { await page.click('[data-act=back]'); return flat([await page.locator('.tile[data-v=balance]').innerText()])[0]; };
 assert.equal(await tile(), '⚖️ Баланс 1', 'деньги не вернули — число на плитке горит');

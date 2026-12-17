@@ -540,10 +540,10 @@
   function balanceHtml() {
     const d = S.d, c = S.cur, b = debts(), cv = v => convert_(v, c, d.rates);
     // нажатие на строку (не на «Отдал») раскрывает под ней, из чего сложился долг; раскрыта одна. Возврат этой пары, который ждёт
-    // подтверждения, — тоже под строкой: в сумме его ещё нет
+    // подтверждения второго, — тоже под строкой: в сумме его ещё нет. Ждёт меня — не пишем: это карточка «Вернули?» сверху
     const item = (t, i) => {
       const key = t.from + '→' + t.to, of = n => known(n) === t.from || known(n) === t.to;
-      const why = pending().filter(r => of(r.from) && of(r.to)).map(r => `<div>${isLate(r) ? esc(r.to) + ' ещё не ' + did(r.to, 'получил') : 'ждём, что ' + esc(r.to) + ' подтвердит'}: ${esc(money(cv(num_(r.amount) * num_(r.rate)), c))}</div>`)
+      const why = pending().filter(r => of(r.from) && of(r.to) && known(r.to) !== d.me).map(r => `<div>${isLate(r) ? esc(r.to) + ' ещё не ' + did(r.to, 'получил') : 'ждём, что ' + esc(r.to) + ' подтвердит'}: ${esc(money(cv(num_(r.amount) * num_(r.rate)), c))}</div>`)
         .join('') + (S.pair === key ? whyHtml(t, cv) : '');
       return `<div class="card debt"><div class="item tap" data-act="pair" data-v="${esc(key)}"><div class="grow">${esc(t.to === d.me ? t.from : t.to)}</div>` +
         `<div class="sum">${esc(money(cv(t.amount), c))}</div><button class="btn small ghost" data-act="paid" data-v="${i}">${did(t.from, 'Отдал')}</button></div>` +
@@ -554,7 +554,7 @@
       const rows = b.my.map((t, i) => (t[me] === d.me ? item(t, i) : '')).join('');
       return rows && `<h3 class="day">${title}</h3>${rows}`;
     };
-    let h = confirmHtml() + (b.my.length ? list('Отдаст', 'to') + list('Отдать', 'from') + '<div class="hint under">Нажми на строку — из чего сложился долг</div>'
+    let h = confirmHtml() + (b.my.length ? list('Отдаст', 'to') + list('Отдать', 'from')
       : '<div class="card hint">Ты в расчёте со всеми</div>');
     h += d.expenses.filter(o => o.status !== 'Отменена' && waits(o).length).map(o => `<div class="hint under">#${esc(o.id)} ` +
       `${esc(o.what || 'Без названия')} — ждём сумму: ${esc(waits(o).join(', '))}. Пока их части поровну</div>`).join('');
