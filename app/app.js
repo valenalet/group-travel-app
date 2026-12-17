@@ -12,7 +12,7 @@
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса; ren — переименование {old, name};
   // preview — видно, что уйдёт в чат: true — «кто кому», дата — план на этот день; text — он же, если его поправили (null — как есть); ev — форма события; card — ID события в карточке; past — видны прошедшие дни плана; tf — форма поездки;
   // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — форма «Моя часть» {id, amount};
-  // pair — раскрытая строка «Кто кому переводит» («от→кому»); man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
+  // pair — раскрытый долг в «Балансе» («от→кому»); man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
   // one — key человека, чья страница открыта
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', ren: null, preview: false, text: null,
     ev: null, card: null, past: false, tf: null, busy: false, stale: false, fill: null, pair: '', man: null, one: '' };
@@ -530,7 +530,7 @@
         `<button class="btn small ghost" data-act="confirm" data-v="${esc(r.id)}">${did(S.d.me, 'Получил')}</button>`);
   }
 
-  // Что стало с долгом после «Да»: пара — как в «Кто кому переводит» и в той же валюте
+  // Что стало с долгом после «Да»: пара — как в «Балансе»
   function afterReturn(r) {
     const from = known(r.from), me = S.d.me, t = debts().my.find(x => [x.from, x.to].includes(from));
     const left = t && money(convert_(t.amount, S.cur, S.d.rates), S.cur);
@@ -540,23 +540,26 @@
 
   function balanceHtml() {
     const d = S.d, c = S.cur, b = debts(), cv = v => convert_(v, c, d.rates);
-    let h = confirmHtml() + '<div class="chips wide seg">' + d.trip.curs.map(x => chip('cur', x, esc(x), x === c)).join('') + '</div>';
     // нажатие на строку (не на «Отдал») раскрывает под ней, из чего сложился долг; раскрыта одна. Возврат этой пары, который ждёт
     // подтверждения, — тоже под строкой: в сумме его ещё нет
-    h += '<div class="card"><h3>Кто кому переводит</h3>' + (b.my.length ? b.my.map((t, i) => {
+    const item = (t, i) => {
       const key = t.from + '→' + t.to, of = n => known(n) === t.from || known(n) === t.to;
       const why = pending().filter(r => of(r.from) && of(r.to)).map(r => `<div>${isLate(r) ? esc(r.to) + ' ещё не ' + did(r.to, 'получил') : 'ждём, что ' + esc(r.to) + ' подтвердит'}: ${esc(money(cv(num_(r.amount) * num_(r.rate)), c))}</div>`)
         .join('') + (S.pair === key ? whyHtml(t, cv, c) : '');
-      return `<div class="item tap" data-act="pair" data-v="${esc(key)}"><div class="grow">${esc(t.from)} → ${esc(t.to)}</div>` +
+      return `<div class="item tap" data-act="pair" data-v="${esc(key)}"><div class="grow">${esc(t.to === d.me ? t.from : t.to)}</div>` +
         `<div class="sum">${esc(money(cv(t.amount), c))}</div><button class="btn small ghost" data-act="paid" data-v="${i}">${did(t.from, 'Отдал')}</button></div>` +
         (why ? `<div class="why hint">${why}</div>` : '');
-    }).join('') + '<div class="hint" style="margin-top:6px">Нажми на строку — из чего сложился долг</div>' : '<div class="hint">Ты в расчёте со всеми</div>');
-    h += d.expenses.filter(o => o.status !== 'Отменена' && waits(o).length).map(o => `<div class="hint" style="margin-top:6px">#${esc(o.id)} ` +
+    };
+    // me — моё место в долге; номер строки — в общем debts().my: по нему его найдёт «Отдал»
+    const list = (title, me) => {
+      const rows = b.my.map((t, i) => (t[me] === d.me ? item(t, i) : '')).join('');
+      return rows && `<h3 class="day">${title}</h3><div class="card">${rows}</div>`;
+    };
+    let h = confirmHtml() + (b.my.length ? list('Тебе должны', 'to') + list(did(d.me, 'Ты должен', 'Ты должна'), 'from') + '<div class="hint under">Нажми на строку — из чего сложился долг</div>'
+      : '<div class="card hint">Ты в расчёте со всеми</div>');
+    h += d.expenses.filter(o => o.status !== 'Отменена' && waits(o).length).map(o => `<div class="hint under">#${esc(o.id)} ` +
       `${esc(o.what || 'Без названия')} — ждём сумму: ${esc(waits(o).join(', '))}. Пока их части поровну</div>`).join('');
-    // текст — как уйдёт в чат, только без упоминаний: окно Telegram showConfirm длинный текст не принимает
-    h += S.preview ? askSend(debtText_(b.moves, d.people, c, d.rates, false), '')
-      : '<button class="btn small ghost send" data-act="preview">Отправить в чат долги всех</button>';
-    h += '</div><div class="card"><h3>По людям</h3>' + names().map(n => {
+    h += '<h3 class="day">По людям</h3><div class="card">' + names().map(n => {
       if (S.ren && S.ren.old === n) {
         return `<div class="item"><div class="grow"><label>Новое имя для «${esc(n)}»</label>` +
           done(`<input data-r maxlength="30" autocomplete="off" enterkeyhint="done" value="${esc(S.ren.name)}">`) +
@@ -569,9 +572,12 @@
         `${n === d.me ? '<span class="hint"> · я</span>' : ''}</span><span class="sum${v > 0 ? ' plus' : v < 0 ? ' minus' : ''}">${v > 0 ? '+' : ''}${esc(money(v, c))}</span></div>` +
         '<div class="hint">' + [['заплатил', cv(b.paid[n])], ['потратил', cv(b.spent[n])], back && [back > 0 ? 'отдал' : 'получил', Math.abs(back)]]
           .filter(Boolean).map(([verb, v]) => `<span class="nw">${did(n, verb)} ${fmt_(v)}</span>`).join(' · ') + '</div></div></div>'; // число не рвётся на две строки
-    }).join('') + '<div class="hint" style="margin-top:6px">Плюс — ему должны. Нажми на имя, чтобы переименовать</div></div>';
+    }).join('') + '<div class="hint" style="margin-top:6px">Плюс — ему должны. Нажми на имя, чтобы переименовать</div>';
+    // текст — как уйдёт в чат, только без упоминаний: окно Telegram showConfirm длинный текст не принимает
+    h += (S.preview ? askSend(debtText_(b.moves, d.people, c, d.rates, false), '')
+      : '<button class="btn small ghost send" data-act="preview">Отправить в чат долги всех</button>') + '</div>';
     if (d.problems.length) {
-      h += '<div class="card"><h3>Не посчитано</h3>' + d.problems.map(p => `<div class="item err">${esc(p)}</div>`).join('') +
+      h += '<h3 class="day">Не посчитано</h3><div class="card">' + d.problems.map(p => `<div class="item err">${esc(p)}</div>`).join('') +
         '<div class="hint" style="margin-top:6px">Поправь эти строки в таблице поездки</div></div>';
     }
     return h;
@@ -765,7 +771,6 @@
       render();
       scrollTo(0, 0);
     },
-    cur: c => { S.cur = c; render(); },
     pair: k => { S.pair = S.pair === k ? '' : k; render(); },
     confirm: id => run(async () => { setData(await api('confirmReturn', { id })); return afterReturn(S.d.returns.find(r => String(r.id) === String(id))); }),
     late: id => run(async () => setData(await api('confirmReturn', { id, got: false }))),
@@ -999,7 +1004,7 @@
 
   function show(d) {
     setData(d);
-    if (!d.trip.curs.includes(S.cur)) S.cur = d.trip.curs[0];
+    S.cur = d.trip.curs[0]; // валюта «Баланса» — основная
     Object.assign(S, { view: 'trip', tf: null, ev: null, card: null, past: false, ren: null, preview: false, fill: null, pair: '' });
     blank();
     render();

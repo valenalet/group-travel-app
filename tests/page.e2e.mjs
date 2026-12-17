@@ -400,10 +400,10 @@ assert.equal(await item('Такси').getAttribute('data-act'), null);
 /* ---------- баланс ---------- */
 
 await tab('balance');
-const moves = () => page.locator('.card', { hasText: 'Кто кому переводит' }).locator('.item').allInnerTexts();
+const owe = t => page.locator(`h3:text-is("${t}") + .card > .item`).allInnerTexts(), moves = async () => [flat(await owe('Тебе должны')), flat(await owe('Ты должна'))];
 const pair = k => page.locator(`[data-act=pair][data-v="${k}"]`), under = k => page.locator(`[data-act=pair][data-v="${k}"] + .why`);
 // долги по парам: каждый объясняется расходами, а не «меньше переводов». Аня видит только свои: кому должна она и кто должен ей
-assert.deepEqual(flat(await moves()), ['Аня → Борис 860 000 VND Отдала', 'Вера → Аня 600 000 VND Отдала', 'Дина → Аня 440 000 VND Отдала', 'Аня → Глеб 60 000 VND Отдала']);
+assert.deepEqual(await moves(), [['Вера 600 000 VND Отдала', 'Дина 440 000 VND Отдала'], ['Борис 860 000 VND Отдала', 'Глеб 60 000 VND Отдала']]);
 assert.match(await main(), /\n#11 Ужин — ждём сумму: Борис, Вера\. Пока их части поровну\n/, 'чьих сумм ждём — под переводами');
 assert.match(await main(), /Расходы, строка 6: «Петя» нет в «Участниках»/, 'строка, испорченная руками, — в «Не посчитано»');
 // нажатие на строку, а не на «Отдал», раскрывает, из чего сложился долг: открытые пункты по дате, знак — к долгу в строке.
@@ -446,11 +446,7 @@ await item('Ужин в порту').click();
 assert.equal((await page.locator('#calc .off').allInnerTexts()).length, 5, 'все долги ужина закрыты');
 await btn('Закрыть').click();
 await tab('balance');
-// переключатель валюты
-await page.click('[data-act=cur][data-v="USD"]');
-assert.deepEqual(flat(await moves()).slice(0, 2), ['Аня → Борис 34,4 USD Отдала', 'Вера → Аня 24 USD Отдала']);
-assert.match(await page.locator('.item', { hasText: 'Аня' }).last().innerText(), /-8 USD\nзаплатила 164 · потратила 139,2 · получила 32,8$/, 'долги пар дают тот же итог');
-await page.click('[data-act=cur][data-v="VND"]');
+assert.match(await page.locator('.item', { hasText: 'Аня' }).last().innerText(), /-200 000 VND\nзаплатила 4 100 000 · потратила 3 480 000 · получила 820 000$/, 'долги пар дают тот же итог');
 // «Отдал» в рублях закрывает долг в донгах: кто, кому, валюта и сумма подставлены, в рублях — по курсу.
 // Отдала Аня — в долги войдёт, когда Борис подтвердит
 await pair('Аня→Борис').locator('[data-act=paid]').click();
@@ -469,7 +465,7 @@ if (OUT) await shot('07a-pending');
 await pair('Вера→Аня').locator('[data-act=paid]').click();
 await save.click();
 await toast(/^Возврат #4 записан$/);
-assert.deepEqual(flat(await moves()), ['Аня → Борис 860 000 VND Отдала', 'Дина → Аня 120 000 VND Отдала', 'Аня → Глеб 60 000 VND Отдала']);
+assert.deepEqual(await moves(), [['Дина 120 000 VND Отдала'], ['Борис 860 000 VND Отдала', 'Глеб 60 000 VND Отдала']]);
 assert.match(flat([await page.locator('.item', { hasText: 'Вера' }).last().innerText()])[0], /^Вера \+130 000 VND заплатила 3 280 000 · потратила 3 750 000 · отдала 600 000$/);
 // в чат — долги всех, не только мои: сначала текст, как уйдёт, потом отправка
 await btn('Отправить в чат долги всех').click();
@@ -911,7 +907,7 @@ assert.deepEqual(await page.locator('.chip.on[data-act=pay]').allInnerTexts(), [
 await tab('balance');
 assert.match(await main(), /Борис · я/);
 assert.equal(await page.locator('[data-act=confirm]').count(), 0, 'подтвердить возврат Дины может только Аня');
-assert.deepEqual([(await moves()).length > 0, (await moves()).filter(s => !s.includes('Борис'))], [true, []], 'Борис видит только свои долги');
+assert.deepEqual([flat(await owe('Тебе должны')).map(s => s.split(' ')[0]), await page.locator('h3:text-is("Ты должен")').count()], [['Глеб', 'Аня', 'Вера', 'Дина'], 0], 'Борис видит только свои долги; пустого блока нет');
 await open('?as=3');
 assert.deepEqual(await trips(), ['Тестовая поездка'], 'у Веры одна поездка');
 // Дина вписана заранее @ником без Telegram ID: открыла приложение — это она, а не новый участник
