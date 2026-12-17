@@ -507,15 +507,14 @@
   // Возвраты, записанные не получателем (Api.js save): в долги войдут, когда получатель подтвердит. Ответил «Ещё нет» — isLate
   const pending = () => S.d.returns.filter(r => awaiting_(r.status)), isLate = r => r.status === 'Ещё не получен';
 
-  // Из чего сложился долг пары: открытые пункты по дате (pairDebts_); знак — к долгу в строке, минус — в обратную сторону
-  function whyHtml(t, cv, c) {
-    const row = (text, v, sign) => `<div class="row"><span class="grow">${esc(text)}</span><span class="sum">${sign && v > 0 ? '+' : ''}${esc(money(v, c))}</span></div>`;
-    return t.items.filter(it => it.open).map(it => {
-      const o = it.row, text = it.kind === 'return' ? 'Возврат: ' + o.from + ' → ' + o.to
-        : (o.what || 'Без названия') + ': ' + it.from + ' ' + fmt_(it.part) + ' из ' + money(num_(o.amount), o.cur) + ', ' + paidBy(o);
-      // итог пары здесь сменил знак: открыт только остаток пункта
-      return row(day(o.date) + ' ' + text + (it.open < it.amount ? ', остаток от ' + fmt_(cv(it.amount)) : ''), cv(it.from === t.from ? it.open : -it.open), true);
-    }).join('') + row('Итого: ' + t.from + ' → ' + t.to, cv(t.amount));
+  // Из чего сложился долг: всё, что было у пары после последнего полного расчёта (pairDebts_, fresh). Столбец — с кого эта сумма:
+  // мой красный, второго зелёный; возврат — у получателя. «Всего» — только когда заняты оба: иначе это та же сумма, что в строке
+  function whyHtml(t, cv) {
+    const me = S.d.me, two = [me, t.from === me ? t.to : t.from], all = n => t.fresh.reduce((s, it) => s + (it.from === n ? it.amount : 0), 0);
+    const line = (name, of) => `<tr><td>${esc(name)}</td>` + two.map((n, i) => `<td class="${i ? 'plus' : 'minus'}">${of(n) ? fmt_(cv(of(n))) : ''}</td>`).join('') + '</tr>';
+    return `<table><thead><tr><td></td>${two.map(n => `<th>${esc(n)}</th>`).join('')}</tr></thead><tbody>` +
+      t.fresh.map(it => line(it.kind === 'return' ? it.to + ' ' + did(it.to, 'вернул') : it.row.what || 'Без названия', n => it.from === n && it.amount)).join('') +
+      '</tbody>' + (two.every(all) ? `<tfoot>${line('Всего', all)}</tfoot>` : '') + '</table>';
   }
 
   const toMe = () => pending().filter(r => known(r.to) === S.d.me);
@@ -545,17 +544,17 @@
     const item = (t, i) => {
       const key = t.from + '→' + t.to, of = n => known(n) === t.from || known(n) === t.to;
       const why = pending().filter(r => of(r.from) && of(r.to)).map(r => `<div>${isLate(r) ? esc(r.to) + ' ещё не ' + did(r.to, 'получил') : 'ждём, что ' + esc(r.to) + ' подтвердит'}: ${esc(money(cv(num_(r.amount) * num_(r.rate)), c))}</div>`)
-        .join('') + (S.pair === key ? whyHtml(t, cv, c) : '');
-      return `<div class="item tap" data-act="pair" data-v="${esc(key)}"><div class="grow">${esc(t.to === d.me ? t.from : t.to)}</div>` +
+        .join('') + (S.pair === key ? whyHtml(t, cv) : '');
+      return `<div class="card debt"><div class="item tap" data-act="pair" data-v="${esc(key)}"><div class="grow">${esc(t.to === d.me ? t.from : t.to)}</div>` +
         `<div class="sum">${esc(money(cv(t.amount), c))}</div><button class="btn small ghost" data-act="paid" data-v="${i}">${did(t.from, 'Отдал')}</button></div>` +
-        (why ? `<div class="why hint">${why}</div>` : '');
+        (why ? `<div class="why hint">${why}</div>` : '') + '</div>';
     };
     // me — моё место в долге; номер строки — в общем debts().my: по нему его найдёт «Отдал»
     const list = (title, me) => {
       const rows = b.my.map((t, i) => (t[me] === d.me ? item(t, i) : '')).join('');
-      return rows && `<h3 class="day">${title}</h3><div class="card">${rows}</div>`;
+      return rows && `<h3 class="day">${title}</h3>${rows}`;
     };
-    let h = confirmHtml() + (b.my.length ? list('Тебе должны', 'to') + list(did(d.me, 'Ты должен', 'Ты должна'), 'from') + '<div class="hint under">Нажми на строку — из чего сложился долг</div>'
+    let h = confirmHtml() + (b.my.length ? list('Получить', 'to') + list('Отдать', 'from') + '<div class="hint under">Нажми на строку — из чего сложился долг</div>'
       : '<div class="card hint">Ты в расчёте со всеми</div>');
     h += d.expenses.filter(o => o.status !== 'Отменена' && waits(o).length).map(o => `<div class="hint under">#${esc(o.id)} ` +
       `${esc(o.what || 'Без названия')} — ждём сумму: ${esc(waits(o).join(', '))}. Пока их части поровну</div>`).join('');

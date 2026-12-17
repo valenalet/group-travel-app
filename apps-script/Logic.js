@@ -155,23 +155,23 @@ function owes_(pay, use) {
 // row — строка расхода или возврата, part — доля должника в валюте расхода
 function pairDebts_(expenses, returns, names, rates, curs) {
   const eps = 0.005 * Math.max(...curs.map(c => Number(rates[c]) || 0)), pairs = [];
-  const add = (kind, row, from, to, amount, part) => {
+  const add = (kind, row, from, to, amount) => {
     const [a, b] = names.indexOf(from) < names.indexOf(to) ? [from, to] : [to, from];
     let p = pairs.find(x => x.a === a && x.b === b);
     if (!p) pairs.push(p = { a, b, items: [] });
-    p.items.push({ kind, row, from, to, amount, open: amount, part });
+    p.items.push({ kind, row, from, to, amount, open: true });
   };
   counted_(expenses, returns, names).rows.forEach(x => (x.r ? add('return', x.r, x.to, x.from, x.main) // получивший теперь должен отдавшему
-    : owes_(x.pay, x.use).forEach(o => add('expense', x.e, o.from, o.to, o.amount * Number(x.e.rate), x.use[o.from]))));
+    : owes_(x.pay, x.use).forEach(o => add('expense', x.e, o.from, o.to, o.amount * Number(x.e.rate)))));
   return pairs.map(({ a, b, items }) => {
     items.sort((x, y) => String(x.row.date).localeCompare(String(y.row.date)) || (y.kind === 'return') - (x.kind === 'return') || x.row.id - y.row.id);
-    let run = 0;
+    let run = 0, fresh = items; // fresh — всё после последнего полного расчёта
     items.forEach((it, i) => {
       const was = run, zero = Math.abs(run += it.from === a ? it.amount : -it.amount) < eps, flip = !zero && Math.abs(was) >= eps && was * run < 0;
-      if (zero || flip) items.slice(0, zero ? i + 1 : i).forEach(x => (x.open = 0));
-      if (flip) it.open = Math.abs(run);
+      if (zero || flip) items.slice(0, zero ? i + 1 : i).forEach(x => (x.open = false));
+      if (zero) fresh = items.slice(i + 1);
     });
-    return Math.abs(run) < eps ? { from: a, to: b, amount: 0, items } : run > 0 ? { from: a, to: b, amount: run, items } : { from: b, to: a, amount: -run, items };
+    return Math.abs(run) < eps ? { from: a, to: b, amount: 0, items, fresh } : run > 0 ? { from: a, to: b, amount: run, items, fresh } : { from: b, to: a, amount: -run, items, fresh };
   }).sort((x, y) => y.amount - x.amount);
 }
 

@@ -198,15 +198,16 @@ assert.equal(L.planText_([{ what: 'Сим-карта', where: ' ', link: '', tim
 }
 
 // долги по парам: в расходе p должен плательщику q часть_p × заплатил_q / сумма; пункты пары по дате с текущим итогом —
-// до последнего нуля закрыты (open 0), сменился знак — у пункта открыт остаток; открытое даёт итог пары
+// до последнего нуля закрыты (open), сменился знак — закрыты и прежние; пункты после последнего нуля (fresh) дают итог пары
 {
   const day = (date, o) => Object.assign(o, { date });
   const pairs = (e, r) => J(pd(e, r).filter(t => t.amount).map(t => t.from + ' → ' + t.to + ' ' + Math.round(t.amount)));
-  const opened = (e, r, i = 0) => J(pd(e, r)[i].items.filter(x => x.open).map(x => x.kind[0] + x.row.id + ' ' + Math.round(x.open)));
+  const opened = (e, r, i = 0) => J(pd(e, r)[i].items.filter(x => x.open).map(x => x.kind[0] + x.row.id));
+  const fresh = (e, r) => J(pd(e, r)[0].fresh.map(x => x.kind[0] + x.row.id + ' ' + Math.round(x.amount)));
   // один плательщик: доля каждого — долг ему, своя часть — не долг; в основной валюте по курсу строки
   const one = [day('2026-12-12', exp(2, 900000, 'VND', 'Аня', 'Аня; Борис; Вера')), day('2026-12-12', exp(3, 30, 'USD', 'Борис', 'Борис; Глеб'))];
   assert.deepEqual(pairs(one, []), ['Глеб → Борис 381000', 'Борис → Аня 300000', 'Вера → Аня 300000'], 'большие долги первыми, равные — по порядку');
-  assert.deepEqual(J(pd(one, [])[1].items.map(x => [x.kind, x.from, x.to, x.amount, x.open, x.part])), [['expense', 'Борис', 'Аня', 300000, 300000, 300000]]);
+  assert.deepEqual(J(pd(one, [])[1].items.map(x => [x.kind, x.from, x.to, x.amount, x.open])), [['expense', 'Борис', 'Аня', 300000, true]]);
   // два плательщика: долг каждому — пропорционально тому, сколько он заплатил; встречные долги двоих в одном расходе — разностью
   assert.deepEqual(J(L.owes_({ Аня: 700000, Борис: 300000 }, { Аня: 200000, Борис: 200000, Вера: 200000, Глеб: 200000, Дина: 200000 })), [
     { from: 'Борис', to: 'Аня', amount: 80000 }, { from: 'Вера', to: 'Аня', amount: 140000 }, { from: 'Вера', to: 'Борис', amount: 60000 },
@@ -218,20 +219,21 @@ assert.equal(L.planText_([{ what: 'Сим-карта', where: ' ', link: '', tim
   // долги в обе стороны гасят друг друга; сошлись в ноль — пара в расчёте, оба пункта закрыты
   const dinner = day('2026-12-12', exp(2, 600000, 'VND', 'Аня', 'Аня; Борис')), taxi = n => day('2026-12-13', exp(3, n, 'VND', 'Борис', 'Аня; Борис'));
   assert.deepEqual(pairs([dinner, taxi(200000)], []), ['Борис → Аня 200000']);
-  assert.deepEqual(opened([dinner, taxi(200000)], []), ['e1 300000', 'e2 100000'], 'итог не был нулём — открыто всё');
-  assert.deepEqual([pairs([dinner, taxi(600000)], []), opened([dinner, taxi(600000)], [])], [[], []]);
+  assert.deepEqual(opened([dinner, taxi(200000)], []), ['e1', 'e2'], 'итог не был нулём — открыто всё');
+  assert.deepEqual([pairs([dinner, taxi(600000)], []), opened([dinner, taxi(600000)], []), fresh([dinner, taxi(600000)], [])], [[], [], []]);
   // подтверждённый возврат закрывает пару: закрыты и долг Бориса, и встречный долг Ани
   const r = (row, date, amount, status) => day(date, Object.assign(ret(row, 'Борис', 'Аня', amount, 'VND'), status ? { status } : {}));
   assert.deepEqual([pairs([dinner, taxi(200000)], [r(2, '2026-12-14', 200000)]), opened([dinner, taxi(200000)], [r(2, '2026-12-14', 200000)])], [[], []]);
   // часть долга — пункты открыты, итог — остаток
-  assert.deepEqual([pairs([dinner], [r(2, '2026-12-14', 100000)]), opened([dinner], [r(2, '2026-12-14', 100000)])], [['Борис → Аня 200000'], ['e1 300000', 'r1 100000']]);
-  // отдал больше долга — знак сменился: долг закрыт, у возврата открыт только излишек
+  assert.deepEqual([pairs([dinner], [r(2, '2026-12-14', 100000)]), opened([dinner], [r(2, '2026-12-14', 100000)])], [['Борис → Аня 200000'], ['e1', 'r1']]);
+  // отдал больше долга — знак сменился: долг закрыт, но «в расчёте» не были — итог объясняют оба пункта целиком
   const over = pd([dinner], [r(2, '2026-12-14', 400000)]);
   assert.deepEqual(J([over[0].from, over[0].to, over[0].amount, over[0].items.map(x => [x.kind, x.from, x.to, x.amount, x.open])]),
-    ['Аня', 'Борис', 100000, [['expense', 'Борис', 'Аня', 300000, 0], ['return', 'Аня', 'Борис', 400000, 100000]]]);
+    ['Аня', 'Борис', 100000, [['expense', 'Борис', 'Аня', 300000, false], ['return', 'Аня', 'Борис', 400000, true]]]);
+  assert.deepEqual(fresh([dinner], [r(2, '2026-12-14', 400000)]), ['e1 300000', 'r1 400000']);
   // в один день сначала возвраты: возврат закрыл вчерашний ужин, обед того же дня — новый долг
   const lunch = day('2026-12-14', exp(4, 200000, 'VND', 'Аня', 'Аня; Борис'));
-  assert.deepEqual(opened([lunch, dinner], [r(2, '2026-12-14', 300000)]), ['e3 100000']);
+  assert.deepEqual([opened([lunch, dinner], [r(2, '2026-12-14', 300000)]), fresh([lunch, dinner], [r(2, '2026-12-14', 300000)])], [['e3'], ['e3 100000']]);
   // ждёт подтверждения или ещё не получен (и как ни написано) — не считается и не ошибка; отменённые расход и возврат — тоже не считаются
   for (const status of ['Ждёт подтверждения', 'ждет подтверждения', 'Ещё не получен', 'еще не получен', 'Отменена']) {
     const b = J(L.balances_([dinner], [r(2, '2026-12-14', 300000, status)], NAMES));

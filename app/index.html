@@ -88,9 +88,9 @@
   .item:last-child { border-bottom: 0; }
   .item.tap { cursor: pointer; }
   /* список под заголовком дня: отступ карточки не складывается с отступом крайней строки, иначе её текст — не посередине */
-  :is(.day, .tools) + .card > .item { padding: 12px 0; }
-  :is(.day, .tools) + .card > .item:first-child { margin-top: -12px; }
-  :is(.day, .tools) + .card > .item:last-child { margin-bottom: -12px; }
+  :is(.day, .tools, .debt) + .card > .item { padding: 12px 0; }
+  :is(.day, .tools, .debt) + .card > .item:first-child { margin-top: -12px; }
+  :is(.day, .tools, .debt) + .card > .item:last-child { margin-bottom: -12px; }
   .off .t, .off .sum { opacity: .5; text-decoration: line-through; } /* отменённая запись; под формой расхода — часть, которую человек покрыл сам */
   .note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-line; } /* комментарий — не больше двух строк */
   .sum { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -171,12 +171,15 @@
   .preview:first-child { margin-top: 0; }
   .send { margin-top: 10px; }
   .under { margin: -6px 4px 12px; } /* подпись под карточкой */
-  /* под строкой долга: из чего он сложился, внизу итог */
+  /* под строкой долга — таблица: траты слева, столбец на каждого из двоих */
   .item:has(+ .why) { border-bottom: 0; }
-  .why { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-  .why:last-child { padding-bottom: 0; border-bottom: 0; }
-  .why .row { align-items: baseline; margin-top: 4px; }
-  .why .row:last-child { color: var(--text); font-weight: 600; }
+  .why table { width: 100%; border-collapse: collapse; }
+  .why :is(td, th) { padding: 5px 0 5px 16px; text-align: right; vertical-align: baseline; font-weight: inherit; }
+  .why td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .why td:first-child { width: 100%; padding-left: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  .why tbody td:first-child { color: var(--text); }
+  .why tfoot td { border-top: 1px solid var(--line); padding-top: 8px; padding-bottom: 0; font-weight: 600; }
+  .why tbody:last-child tr:last-child td { padding-bottom: 0; }
   nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
   nav button { flex: 1; min-height: 56px; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--hint); font-size: 12px; line-height: 14px; }
   nav button span { font-size: 20px; line-height: 22px; }
@@ -208,7 +211,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=36"></script>
-<script src="app.js?v=36"></script>
+<script src="../apps-script/Logic.js?v=37"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>
