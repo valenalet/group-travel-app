@@ -549,10 +549,10 @@
         `<button class="btn small ghost icon" data-act="paid" data-v="${i}" aria-label="${did(d.me, get ? 'Получил' : 'Отдал')}">✓</button></div>` +
         (S.pair === key ? `<div class="why hint">${whyHtml(t, cv)}</div>` : '') + '</div>';
     };
-    // me — моё место в долге; номер строки — в общем debts().my: по нему его найдёт ✓. Справа от заголовка — что от меня нужно
-    const list = (title, me, todo) => {
+    // me — моё место в долге; номер строки — в общем debts().my: по нему его найдёт ✓
+    const list = (title, me) => {
       const rows = b.my.map((t, i) => (t[me] === d.me ? item(t, i) : '')).join('');
-      return rows && `<h3 class="day">${title}<span class="todo">${todo} — нажми ✓</span></h3>${rows}`;
+      return rows && `<h3 class="day">${title}</h3>${rows}`;
     };
     // «По людям»: итог каждого; нажатие раскрывает, с кем он в долгах (peerHtml), раскрыт один. Переименовать — на странице человека
     let h = '<h3 class="day">По людям</h3>' + names().map(n => {
@@ -563,7 +563,7 @@
     // текст — как уйдёт в чат; должники в начале строк станут там упоминаниями (sendDebts)
     h += S.preview ? '<div class="card">' + askSend(debtText_(b.moves, d.people, c, d.rates, false), '') + '</div>'
       : '<button class="btn ghost" data-act="preview">Отправить в чат долги всех</button>';
-    h += b.my.length ? list('Получить', 'to', 'получишь') + list('Отдать', 'from', 'переведёшь') : '<div class="card hint">Ты в расчёте со всеми</div>';
+    h += b.my.length ? list('Получить', 'to') + list('Отдать', 'from') : '<div class="card hint">Ты в расчёте со всеми</div>';
     if (d.problems.length) {
       h += '<h3 class="day">Не посчитано</h3><div class="card">' + d.problems.map(p => `<div class="item err">${esc(p)}</div>`).join('') +
         '<div class="hint" style="margin-top:6px">Поправь эти строки в таблице поездки</div></div>';

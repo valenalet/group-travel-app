@@ -429,7 +429,7 @@ assert.equal(await item('Такси').getAttribute('data-act'), null);
 
 await tab('balance');
 // блок — заголовок и по карточке на человека
-const owe = t => page.locator(`h3:text-matches("^${t}")`).evaluateAll(([h]) => {
+const owe = t => page.locator(`h3:text-is("${t}")`).evaluateAll(([h]) => {
   const rows = []; for (let e = h?.nextElementSibling; e?.matches('.debt'); e = e.nextElementSibling) rows.push(e.querySelector('.item').innerText); return rows;
 });
 const moves = async () => [flat(await owe('Получить')), flat(await owe('Отдать'))];
@@ -458,8 +458,6 @@ await pair('Дина→Аня').locator('.grow').click();
 const dina = pair('Дина→Аня'), icons = () => dina.locator('button').evaluateAll(l => l.map(x => x.innerText + ' ' + x.getAttribute('aria-label')));
 assert.deepEqual([await icons(), await page.locator('h3:text-is("Вернули?")').count(), await under('Дина→Аня').count()], [['✓ Получила'], 0, 0]);
 assert.doesNotMatch(await main(), /Нажми на строку|подтверд/);
-// справа от заголовка — что от тебя нужно
-assert.deepEqual(await page.locator('h3 .todo').allInnerTexts(), ['получишь — нажми ✓', 'переведёшь — нажми ✓']);
 const tile = async () => { await page.click('[data-act=back]'); return flat([await page.locator('.tile[data-v=balance]').innerText()])[0]; };
 assert.equal(await tile(), '⚖️ Баланс 2', 'число — кому отдать');
 await tab('balance');
@@ -965,7 +963,7 @@ await open('?as=2&tgWebAppStartParam=1-expense');
 assert.deepEqual(await page.locator('.chip.on[data-act=pay]').allInnerTexts(), ['Борис'], '?as=2 — платил сразу Борис');
 await tab('balance');
 assert.doesNotMatch(await main(), / · я/);
-assert.deepEqual([flat(await owe('Получить')).map(s => s.split(' ')[1]), await page.locator('h3:text-matches("^Отдать")').count()], [['Глеб', 'Аня', 'Вера', 'Дина'], 0], 'Борис видит только свои долги; пустого блока нет');
+assert.deepEqual([flat(await owe('Получить')).map(s => s.split(' ')[1]), await page.locator('h3:text-is("Отдать")').count()], [['Глеб', 'Аня', 'Вера', 'Дина'], 0], 'Борис видит только свои долги; пустого блока нет');
 await open('?as=3');
 assert.deepEqual(await trips(), ['Тестовая поездка'], 'у Веры одна поездка');
 // Дина вписана заранее @ником без Telegram ID: открыла приложение — это она, а не новый участник
