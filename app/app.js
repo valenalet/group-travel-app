@@ -554,7 +554,7 @@
       const rows = b.my.map((t, i) => (t[me] === d.me ? item(t, i) : '')).join('');
       return rows && `<h3 class="day">${title}</h3>${rows}`;
     };
-    let h = confirmHtml() + (b.my.length ? list('Получить', 'to') + list('Отдать', 'from') + '<div class="hint under">Нажми на строку — из чего сложился долг</div>'
+    let h = confirmHtml() + (b.my.length ? list('Отдаст', 'to') + list('Отдать', 'from') + '<div class="hint under">Нажми на строку — из чего сложился долг</div>'
       : '<div class="card hint">Ты в расчёте со всеми</div>');
     h += d.expenses.filter(o => o.status !== 'Отменена' && waits(o).length).map(o => `<div class="hint under">#${esc(o.id)} ` +
       `${esc(o.what || 'Без названия')} — ждём сумму: ${esc(waits(o).join(', '))}. Пока их части поровну</div>`).join('');
