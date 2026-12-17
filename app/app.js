@@ -697,12 +697,12 @@
   }
 
   // Быстрый пересчёт по этим же курсам одной строкой: сумма, её валюта → в какую = итог и «Скопировать»; итог не влез — он строкой ниже.
-  // Поле без ✓ (на него нет места): клавиатуру прячет нажатие мимо поля. Выбор живёт, пока открыто приложение
+  // ✓ в поле — только пока оно активно: иначе строка не влезет. Выбор живёт, пока открыто приложение
   function convHtml() {
     const curs = S.d.trip.curs, v = S.conv;
     if (!curs.includes(v.from) || !curs.includes(v.to)) [v.from, v.to] = curs; // первый раз или валюты другой поездки
     const pick = (k, label) => `<select data-c="${k}" aria-label="${label}">${curs.map(c => `<option${c === v[k] ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
-    return `<div class="card conv"><input data-c="sum" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label="Сколько перевести" placeholder="0" value="${esc(v.sum)}">` +
+    return `<div class="card conv">${numInput('data-c="sum" aria-label="Сколько перевести"', v.sum, '0')}` +
       `${pick('from', 'Из какой валюты')}<span class="sep">→</span>${pick('to', 'В какую валюту')}` +
       `<span class="res"><span class="sep">=</span><output>${converted()}</output>${tool('copy', '', COPY, 'Скопировать')}</span></div>`;
   }

@@ -146,7 +146,11 @@
   .rates .card { flex: 1 1 auto; margin: 0; padding: 8px 12px; white-space: nowrap; }
   /* конвертер одной строкой: поле растягивается, итог со значком не влез — переносится целиком. Шрифт 16: при меньшем iPhone увеличит страницу */
   .conv { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 12px 10px; }
-  .conv input { flex: 1 1 0; min-width: 70px; padding: 10px 6px; font-size: 16px; } /* 70 — видно «250 000» */
+  .conv .inp { flex: 1 1 0; min-width: 70px; } /* 70 — видно «250 000» */
+  .conv input { padding: 10px 6px; font-size: 16px; }
+  .conv .done { width: 30px; }
+  .conv .inp:focus-within input { padding-right: 30px; }
+  .conv .inp:not(:focus-within) .done { display: none; } /* ✓ — пока печатают: на неактивный нет места */
   .conv select { flex: none; padding: 10px 16px 10px 6px; background-size: 8px 6px; background-position: right 5px center; font-size: 16px; }
   .conv .res { display: flex; align-items: center; gap: 3px; }
   .conv .sep { color: var(--hint); }
@@ -221,7 +225,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=40"></script>
-<script src="app.js?v=40"></script>
+<script src="../apps-script/Logic.js?v=41"></script>
+<script src="app.js?v=41"></script>
 </body>
 </html>

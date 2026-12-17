@@ -147,6 +147,10 @@ assert.deepEqual(flat(await page.locator('.rates > .card').allInnerTexts()), ['1
   assert.equal(await state(), ' USD 0 VND', 'не число — 0');
   // одной строкой; «Скопировать» кладёт итог без пробелов
   await sum.fill('100');
+  // ✓ в поле, как везде, — пока оно активно: прячет клавиатуру
+  assert.equal(await page.locator('.conv .done').isVisible(), true);
+  await page.click('.conv .done');
+  assert.deepEqual([await page.evaluate(() => document.activeElement.tagName), await page.locator('.conv .done').isVisible()], ['BODY', false]);
   const mid = await page.locator('.conv > *').evaluateAll(l => l.map(e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }));
   assert.ok(Math.max(...mid) - Math.min(...mid) < 4, 'всё в одну строку: ' + mid);
   await page.evaluate(() => { navigator.clipboard.writeText = t => (window.copied = t, Promise.resolve()); });
