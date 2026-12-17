@@ -402,10 +402,8 @@ assert.equal(await item('Такси').getAttribute('data-act'), null);
 await tab('balance');
 const moves = () => page.locator('.card', { hasText: 'Кто кому переводит' }).locator('.item').allInnerTexts();
 const pair = k => page.locator(`[data-act=pair][data-v="${k}"]`), under = k => page.locator(`[data-act=pair][data-v="${k}"] + .why`);
-// долги по парам: каждый объясняется расходами, а не «меньше переводов»
-assert.deepEqual(flat(await moves()), ['Глеб → Борис 2 250 000 VND Отдал', 'Аня → Борис 860 000 VND Отдала', 'Глеб → Вера 820 000 VND Отдал',
-  'Вера → Борис 790 000 VND Отдала', 'Дина → Борис 650 000 VND Отдала', 'Вера → Аня 600 000 VND Отдала', 'Дина → Аня 440 000 VND Отдала',
-  'Дина → Вера 100 000 VND Отдала', 'Аня → Глеб 60 000 VND Отдала']);
+// долги по парам: каждый объясняется расходами, а не «меньше переводов». Аня видит только свои: кому должна она и кто должен ей
+assert.deepEqual(flat(await moves()), ['Аня → Борис 860 000 VND Отдала', 'Вера → Аня 600 000 VND Отдала', 'Дина → Аня 440 000 VND Отдала', 'Аня → Глеб 60 000 VND Отдала']);
 assert.match(await main(), /\n#11 Ужин — ждём сумму: Борис, Вера\. Пока их части поровну\n/, 'чьих сумм ждём — под переводами');
 assert.match(await main(), /Расходы, строка 6: «Петя» нет в «Участниках»/, 'строка, испорченная руками, — в «Не посчитано»');
 // нажатие на строку, а не на «Отдал», раскрывает, из чего сложился долг: открытые пункты по дате, знак — к долгу в строке.
@@ -414,9 +412,9 @@ await pair('Аня→Глеб').locator('.grow').click();
 assert.match(flat([await under('Аня→Глеб').innerText()])[0], new RegExp('^\\d\\d\\.\\d\\d Возврат: Глеб → Аня, остаток от 500 000 \\+180 000 VND ' +
   '\\d\\d\\.\\d\\d Обед: Глеб 120 000 из 600 000 VND, платила: Аня -120 000 VND Итого: Аня → Глеб 60 000 VND$'));
 if (OUT) await shot('06-balance');
-await pair('Дина→Борис').locator('.grow').click();
+await pair('Аня→Борис').locator('.grow').click();
 assert.deepEqual([await under('Аня→Глеб').count(), await page.locator('.why', { hasText: 'Итого' }).count()], [0, 1], 'раскрыта одна пара');
-await pair('Дина→Борис').locator('.grow').click();
+await pair('Аня→Борис').locator('.grow').click();
 assert.equal(await page.locator('.why', { hasText: 'Итого' }).count(), 0, 'второе нажатие сворачивает');
 // возврат Дины записала Вера: под строкой — ждём Аню, в сумме его нет. Аня отвечает в карточке сверху: «Ещё нет» — вопрос сменяется
 // на «Ждём возврат», долг тот же; потом «Получила» — в долгах
@@ -450,7 +448,7 @@ await btn('Закрыть').click();
 await tab('balance');
 // переключатель валюты
 await page.click('[data-act=cur][data-v="USD"]');
-assert.deepEqual(flat(await moves()).slice(0, 2), ['Глеб → Борис 90 USD Отдал', 'Аня → Борис 34,4 USD Отдала']);
+assert.deepEqual(flat(await moves()).slice(0, 2), ['Аня → Борис 34,4 USD Отдала', 'Вера → Аня 24 USD Отдала']);
 assert.match(await page.locator('.item', { hasText: 'Аня' }).last().innerText(), /-8 USD\nзаплатила 164 · потратила 139,2 · получила 32,8$/, 'долги пар дают тот же итог');
 await page.click('[data-act=cur][data-v="VND"]');
 // «Отдал» в рублях закрывает долг в донгах: кто, кому, валюта и сумма подставлены, в рублях — по курсу.
@@ -471,11 +469,10 @@ if (OUT) await shot('07a-pending');
 await pair('Вера→Аня').locator('[data-act=paid]').click();
 await save.click();
 await toast(/^Возврат #4 записан$/);
-assert.deepEqual(flat(await moves()), ['Глеб → Борис 2 250 000 VND Отдал', 'Аня → Борис 860 000 VND Отдала', 'Глеб → Вера 820 000 VND Отдал',
-  'Вера → Борис 790 000 VND Отдала', 'Дина → Борис 650 000 VND Отдала', 'Дина → Аня 120 000 VND Отдала', 'Дина → Вера 100 000 VND Отдала', 'Аня → Глеб 60 000 VND Отдала']);
+assert.deepEqual(flat(await moves()), ['Аня → Борис 860 000 VND Отдала', 'Дина → Аня 120 000 VND Отдала', 'Аня → Глеб 60 000 VND Отдала']);
 assert.match(flat([await page.locator('.item', { hasText: 'Вера' }).last().innerText()])[0], /^Вера \+130 000 VND заплатила 3 280 000 · потратила 3 750 000 · отдала 600 000$/);
-// «Отправить в чат»: сначала текст, как уйдёт, потом отправка
-await btn('Отправить в чат').click();
+// в чат — долги всех, не только мои: сначала текст, как уйдёт, потом отправка
+await btn('Отправить в чат долги всех').click();
 assert.equal(await page.locator('.preview').innerText(), 'Кто кому переводит:\nГлеб → Борис: 2 250 000 VND\nАня → Борис: 860 000 VND\nГлеб → Вера: 820 000 VND\n' +
   'Вера → Борис: 790 000 VND\nДина → Борис: 650 000 VND\nДина → Аня: 120 000 VND\nДина → Вера: 100 000 VND\nАня → Глеб: 60 000 VND');
 const sent = page.waitForEvent('console', m => m.text().startsWith('[тест] в чат'));
@@ -914,13 +911,15 @@ assert.deepEqual(await page.locator('.chip.on[data-act=pay]').allInnerTexts(), [
 await tab('balance');
 assert.match(await main(), /Борис · я/);
 assert.equal(await page.locator('[data-act=confirm]').count(), 0, 'подтвердить возврат Дины может только Аня');
-assert.equal(await page.locator('[data-act=pair][data-v="Дина→Аня"] + .why').innerText(), 'ждём, что Аня подтвердит: 320 000 VND');
+assert.deepEqual([(await moves()).length > 0, (await moves()).filter(s => !s.includes('Борис'))], [true, []], 'Борис видит только свои долги');
 await open('?as=3');
 assert.deepEqual(await trips(), ['Тестовая поездка'], 'у Веры одна поездка');
 // Дина вписана заранее @ником без Telegram ID: открыла приложение — это она, а не новый участник
 await open('?as=5&tgWebAppStartParam=1-expense');
 assert.deepEqual(await page.locator('.chip.on[data-act=pay]').allInnerTexts(), ['Дина']);
 assert.equal(await page.locator('[data-act=on]').count(), 5);
+await tab('balance');
+assert.equal(await under('Дина→Аня').innerText(), 'ждём, что Аня подтвердит: 320 000 VND', 'должник тоже видит, что возврат ждёт');
 // чужой: поездок нет — понятный экран, а не ошибка; по чужой ссылке — нет доступа и путь к своим поездкам
 await open('?as=9');
 assert.match(await main(), /Поездок пока нет\. Попроси, чтобы тебя добавили в поездку/);
@@ -947,7 +946,7 @@ assert.match(await main(), /в плане пусто/);
 await tab('history');
 assert.match(await main(), /Записей пока нет/);
 await tab('balance');
-assert.match(await main(), /Все в расчёте/);
+assert.match(await main(), /Ты в расчёте со всеми/);
 
 /* ---------- настоящая ветка fetch ---------- */
 

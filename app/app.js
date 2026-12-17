@@ -498,9 +498,10 @@
   /* ---------- баланс ---------- */
 
   // moves — пары с долгом: каждый объясняется расходами (pairDebts_, как в чате и у ассистента)
+  // my — только мои: их и видно в «Балансе», в чат уходят все
   function debts() {
-    const d = S.d, b = balances_(d.expenses, d.returns, names());
-    return Object.assign(b, { moves: pairDebts_(d.expenses, d.returns, names(), d.rates, d.trip.curs).filter(t => t.amount) });
+    const d = S.d, b = balances_(d.expenses, d.returns, names()), moves = pairDebts_(d.expenses, d.returns, names(), d.rates, d.trip.curs).filter(t => t.amount);
+    return Object.assign(b, { moves, my: moves.filter(t => [t.from, t.to].includes(d.me)) });
   }
 
   // Возвраты, записанные не получателем (Api.js save): в долги войдут, когда получатель подтвердит. Ответил «Ещё нет» — isLate
@@ -531,7 +532,7 @@
 
   // Что стало с долгом после «Да»: пара — как в «Кто кому переводит» и в той же валюте
   function afterReturn(r) {
-    const from = known(r.from), me = S.d.me, t = debts().moves.find(x => [x.from, x.to].includes(from) && [x.from, x.to].includes(me));
+    const from = known(r.from), me = S.d.me, t = debts().my.find(x => [x.from, x.to].includes(from));
     const left = t && money(convert_(t.amount, S.cur, S.d.rates), S.cur);
     return 'Записано' + (!from ? '' : !t ? `. ${from} тебе больше не ${did(from, 'должен', 'должна')}`
       : t.to === me ? `. ${from} ещё ${did(from, 'должен', 'должна')} ${left}` : `. Теперь ${t.from} → ${t.to}: ${left}`);
@@ -542,19 +543,19 @@
     let h = confirmHtml() + '<div class="chips wide seg">' + d.trip.curs.map(x => chip('cur', x, esc(x), x === c)).join('') + '</div>';
     // нажатие на строку (не на «Отдал») раскрывает под ней, из чего сложился долг; раскрыта одна. Возврат этой пары, который ждёт
     // подтверждения, — тоже под строкой: в сумме его ещё нет
-    h += '<div class="card"><h3>Кто кому переводит</h3>' + (b.moves.length ? b.moves.map((t, i) => {
+    h += '<div class="card"><h3>Кто кому переводит</h3>' + (b.my.length ? b.my.map((t, i) => {
       const key = t.from + '→' + t.to, of = n => known(n) === t.from || known(n) === t.to;
       const why = pending().filter(r => of(r.from) && of(r.to)).map(r => `<div>${isLate(r) ? esc(r.to) + ' ещё не ' + did(r.to, 'получил') : 'ждём, что ' + esc(r.to) + ' подтвердит'}: ${esc(money(cv(num_(r.amount) * num_(r.rate)), c))}</div>`)
         .join('') + (S.pair === key ? whyHtml(t, cv, c) : '');
       return `<div class="item tap" data-act="pair" data-v="${esc(key)}"><div class="grow">${esc(t.from)} → ${esc(t.to)}</div>` +
         `<div class="sum">${esc(money(cv(t.amount), c))}</div><button class="btn small ghost" data-act="paid" data-v="${i}">${did(t.from, 'Отдал')}</button></div>` +
         (why ? `<div class="why hint">${why}</div>` : '');
-    }).join('') + '<div class="hint" style="margin-top:6px">Нажми на строку — из чего сложился долг</div>' : '<div class="hint">Все в расчёте</div>');
+    }).join('') + '<div class="hint" style="margin-top:6px">Нажми на строку — из чего сложился долг</div>' : '<div class="hint">Ты в расчёте со всеми</div>');
     h += d.expenses.filter(o => o.status !== 'Отменена' && waits(o).length).map(o => `<div class="hint" style="margin-top:6px">#${esc(o.id)} ` +
       `${esc(o.what || 'Без названия')} — ждём сумму: ${esc(waits(o).join(', '))}. Пока их части поровну</div>`).join('');
     // текст — как уйдёт в чат, только без упоминаний: окно Telegram showConfirm длинный текст не принимает
     h += S.preview ? askSend(debtText_(b.moves, d.people, c, d.rates, false), '')
-      : '<button class="btn small ghost send" data-act="preview">Отправить в чат</button>';
+      : '<button class="btn small ghost send" data-act="preview">Отправить в чат долги всех</button>';
     h += '</div><div class="card"><h3>По людям</h3>' + names().map(n => {
       if (S.ren && S.ren.old === n) {
         return `<div class="item"><div class="grow"><label>Новое имя для «${esc(n)}»</label>` +
@@ -758,7 +759,7 @@
     },
     // «Отдал»: возврат на весь долг в валюте баланса; debt — долг в основной валюте, чтобы пересчитать при смене валюты
     paid: i => {
-      const t = debts().moves[i], d = S.d;
+      const t = debts().my[i], d = S.d;
       Object.assign(S, { tab: 'expense', kind: 'return', edit: 0, back: 'balance',
         f: { date: d.today, from: t.from, to: t.to, cur: S.cur, debt: t.amount, amount: fmt_(convert_(t.amount, S.cur, d.rates)) } });
       render();
