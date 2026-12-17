@@ -519,17 +519,7 @@
 
   const toMe = () => pending().filter(r => known(r.to) === S.d.me);
 
-  // Возвраты мне, которые ждут моего ответа, и те, где я ответил «Ещё нет»: над «Балансом»; число на его плитке — и те и другие
-  function confirmHtml() {
-    const list = toMe(), sum = r => esc(money(num_(r.amount), r.cur));
-    const block = (title, rows, html) => (!rows.length ? '' : `<h3 class="day">${title}</h3><div class="card">` + rows.map(r => `<div class="item">${html(r)}</div>`).join('') + '</div>');
-    return block('Вернули?', list.filter(r => !isLate(r)), r => `<div class="grow">${esc(r.from + ' ' + did(r.from, 'отдал'))} <span class="nw">${sum(r)}</span></div>` +
-      `<button class="btn small" data-act="confirm" data-v="${esc(r.id)}">Да</button><button class="btn small ghost" data-act="late" data-v="${esc(r.id)}">Ещё нет</button>`) +
-      block('Ждём возврат', list.filter(isLate), r => `<div class="grow"><div class="t">${esc(r.from)}</div><div class="hint">${sum(r)}</div></div>` +
-        `<button class="btn small ghost" data-act="confirm" data-v="${esc(r.id)}">${did(S.d.me, 'Получил')}</button>`);
-  }
-
-  // Что стало с долгом после «Да»: пара — как в «Балансе»
+  // Что стало с долгом после ✓: пара — как в «Балансе»
   function afterReturn(r) {
     const from = known(r.from), me = S.d.me, t = debts().my.find(x => [x.from, x.to].includes(from));
     const left = t && money(convert_(t.amount, S.cur, S.d.rates), S.cur);
@@ -540,22 +530,29 @@
   function balanceHtml() {
     const d = S.d, c = S.cur, b = debts(), cv = v => convert_(v, c, d.rates);
     // нажатие на строку (не на «Отдал») раскрывает под ней, из чего сложился долг; раскрыта одна. Возврат этой пары, который ждёт
-    // подтверждения второго, — тоже под строкой: в сумме его ещё нет. Ждёт меня — не пишем: это карточка «Вернули?» сверху
+    // подтверждения второго, — тоже под строкой: в сумме его ещё нет. Ждёт меня — в строке сумма возврата и ✓ / ✕ вместо «Получил»
+    // (ответил «Ещё нет» — остаётся ✓). Возврат мне без долга в мою сторону — отдельной строкой в «Получить»
+    const ask = r => `<div class="sum">${esc(money(num_(r.amount), r.cur))}</div>` +
+      `<button class="btn small icon" data-act="confirm" data-v="${esc(r.id)}" aria-label="${did(d.me, 'Получил')}">✓</button>` +
+      (isLate(r) ? '' : `<button class="btn small ghost icon" data-act="late" data-v="${esc(r.id)}" aria-label="Ещё нет">✕</button>`);
     const item = (t, i) => {
       const key = t.from + '→' + t.to, of = n => known(n) === t.from || known(n) === t.to;
       const why = pending().filter(r => of(r.from) && of(r.to) && known(r.to) !== d.me).map(r => `<div>${isLate(r) ? esc(r.to) + ' ещё не ' + did(r.to, 'получил') : 'ждём, что ' + esc(r.to) + ' подтвердит'}: ${esc(money(cv(num_(r.amount) * num_(r.rate)), c))}</div>`)
         .join('') + (S.pair === key ? whyHtml(t, cv) : '');
+      const r = t.to === d.me && toMe().find(x => known(x.from) === t.from);
       return `<div class="card debt"><div class="item tap" data-act="pair" data-v="${esc(key)}"><div class="grow">${esc(t.to === d.me ? t.from : t.to)}</div>` +
-        `<div class="sum">${esc(money(cv(t.amount), c))}</div><button class="btn small ghost" data-act="paid" data-v="${i}">${did(t.from, 'Отдал')}</button></div>` +
+        (r ? ask(r) : `<div class="sum">${esc(money(cv(t.amount), c))}</div><button class="btn small ghost" data-act="paid" data-v="${i}">` +
+          `${did(d.me, t.to === d.me ? 'Получил' : 'Отдал')}</button>`) + '</div>' +
         (why ? `<div class="why hint">${why}</div>` : '') + '</div>';
     };
     // me — моё место в долге; номер строки — в общем debts().my: по нему его найдёт «Отдал»
-    const list = (title, me) => {
-      const rows = b.my.map((t, i) => (t[me] === d.me ? item(t, i) : '')).join('');
+    const list = (title, me, more = '') => {
+      const rows = b.my.map((t, i) => (t[me] === d.me ? item(t, i) : '')).join('') + more;
       return rows && `<h3 class="day">${title}</h3>${rows}`;
     };
-    let h = confirmHtml() + (b.my.length ? list('Отдаст', 'to') + list('Отдать', 'from')
-      : '<div class="card hint">Ты в расчёте со всеми</div>');
+    const lone = toMe().filter(r => !b.my.some(t => t.to === d.me && t.from === known(r.from)))
+      .map(r => `<div class="card debt"><div class="item"><div class="grow">${esc(r.from)}</div>${ask(r)}</div></div>`).join('');
+    let h = b.my.length || lone ? list('Получить', 'to', lone) + list('Отдать', 'from') : '<div class="card hint">Ты в расчёте со всеми</div>';
     h += d.expenses.filter(o => o.status !== 'Отменена' && waits(o).length).map(o => `<div class="hint under">#${esc(o.id)} ` +
       `${esc(o.what || 'Без названия')} — ждём сумму: ${esc(waits(o).join(', '))}. Пока их части поровну</div>`).join('');
     h += '<h3 class="day">По людям</h3><div class="card">' + names().map(n => {

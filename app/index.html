@@ -185,6 +185,7 @@
   .preview:first-child { margin-top: 0; }
   .send { margin-top: 10px; }
   .under { margin: -6px 4px 12px; } /* подпись под карточкой */
+  .btn.small.icon { min-width: 44px; padding: 0; font-size: 18px; } /* ✓ / ✕ в строке долга */
   /* под строкой долга — таблица: траты слева, столбец на каждого из двоих */
   .item:has(+ .why) { border-bottom: 0; }
   .why table { width: 100%; border-collapse: collapse; }
@@ -225,7 +226,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=42"></script>
-<script src="app.js?v=42"></script>
+<script src="../apps-script/Logic.js?v=43"></script>
+<script src="app.js?v=43"></script>
 </body>
 </html>
