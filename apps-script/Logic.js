@@ -233,5 +233,13 @@ function eventLine_(e, html) {
   return minutes_(e.time) === null ? text : hhmm_(e.time) + ' — ' + text;
 }
 
+// Те же долги, поправленные на странице, — в HTML для чата: имя в начале строки до « → » — упоминание, как в debtText_
+function debtMentions_(text, people) {
+  return html_(text).replace(/^(.+?) → /gm, (all, n) => {
+    const p = people.find(x => norm_(html_(x.name)) === norm_(n));
+    return p ? mention_(p) + ' → ' : all;
+  });
+}
+
 // План на день — в чат: утром (Tick.js) и странице — по кнопке, там его можно поправить перед отправкой (sendPlan). rows — события дня по порядку
 function planText_(rows, day) { return 'План на ' + dmy_(day) + ':\n' + rows.map(e => eventLine_(e, false)).join('\n'); }

@@ -121,7 +121,7 @@ const level = async (where, n) => {
 
 await enter(1);
 assert.equal(await page.locator('nav').isHidden(), true, 'в обзоре меню нет — разделы плитками');
-assert.deepEqual(flat(await page.locator('.tile').allInnerTexts()), ['🗓️ План', '✏️ Расход 1', '⚖️ Баланс', '🧾 История'], 'числа — сколько ждёт ответа');
+assert.deepEqual(flat(await page.locator('.tile').allInnerTexts()), ['🗓️ План', '✏️ Расход 1', '⚖️ Баланс 3', '🧾 История'], 'числа — сколько ждёт: своя часть расхода, кому отдать');
 assert.equal(await page.locator('.head .title').innerText(), 'Тестовая поездка');
 assert.match(await page.locator('.head .hint').innerText(), YEARS);
 assert.equal(await page.locator('.head [data-act=editTrip]').count(), 0, 'поездку правят со стартового экрана, не из шапки');
@@ -429,7 +429,7 @@ assert.equal(await item('Такси').getAttribute('data-act'), null);
 
 await tab('balance');
 // блок — заголовок и по карточке на человека
-const owe = t => page.locator(`h3:text-is("${t}")`).evaluateAll(([h]) => {
+const owe = t => page.locator(`h3:text-matches("^${t}")`).evaluateAll(([h]) => {
   const rows = []; for (let e = h?.nextElementSibling; e?.matches('.debt'); e = e.nextElementSibling) rows.push(e.querySelector('.item').innerText); return rows;
 });
 const moves = async () => [flat(await owe('Получить')), flat(await owe('Отдать'))];
@@ -454,20 +454,22 @@ assert.equal(await page.locator('.why table').count(), 0, 'второе нажа
 await pair('Дина→Аня').locator('.grow').click();
 assert.deepEqual(await table('Дина→Аня'), ['За что | Аня | Дина', 'Ужин в порту |  | 320 000 plus', 'Обед |  | 120 000 plus']);
 await pair('Дина→Аня').locator('.grow').click();
-// в строке Дины только ✓: не получила — не нажимает. ✓ — после вопроса возврат на весь долг, сразу в долгах; под строкой у Ани пусто
+// в строке Дины только ✓: не получила — не нажимает. ✓ — без вопроса возврат на весь долг, сразу в долгах; под строкой у Ани пусто
 const dina = pair('Дина→Аня'), icons = () => dina.locator('button').evaluateAll(l => l.map(x => x.innerText + ' ' + x.getAttribute('aria-label')));
 assert.deepEqual([await icons(), await page.locator('h3:text-is("Вернули?")').count(), await under('Дина→Аня').count()], [['✓ Получила'], 0, 0]);
 assert.doesNotMatch(await main(), /Нажми на строку|подтверд/);
+// справа от заголовка — что от тебя нужно
+assert.deepEqual(await page.locator('h3 .todo').allInnerTexts(), ['получишь — нажми ✓', 'переведёшь — нажми ✓']);
 const tile = async () => { await page.click('[data-act=back]'); return flat([await page.locator('.tile[data-v=balance]').innerText()])[0]; };
-assert.equal(await tile(), '⚖️ Баланс', 'ждать ответа в «Балансе» нечего — числа нет');
+assert.equal(await tile(), '⚖️ Баланс 2', 'число — кому отдать');
 await tab('balance');
+const asked = dialogs.length;
 assert.deepEqual(await page.evaluate(async () => {
   document.querySelector('[data-act=pair][data-v="Дина→Аня"] [data-act=paid]').click();
-  await null; // запись начинается после ответа на вопрос
   return [...document.querySelectorAll('main button')].filter(b => getComputedStyle(b).opacity < 1).map(b => b.innerText);
 }), ['✓'], 'пока идёт запись, бледнеет только нажатая кнопка');
 await toast(/^Записано\. Дина тебе больше не должна$/);
-assert.equal(dialogs.at(-1), 'Дина: 440 000 VND. Точно получила?', '✓ — после вопроса');
+assert.equal(dialogs.length, asked, '✓ — без вопроса');
 assert.equal(await pair('Дина→Аня').count(), 0, 'долг закрыт — строки нет');
 // пара закрыла долг Дины за ужин — в записи он теперь тоже зачёркнут
 await tab('history');
@@ -489,16 +491,16 @@ await peer('Борис').click();
 assert.deepEqual([await page.locator('.why table').count(), await peer('Аня').locator('+ .why').count()], [1, 0], 'раскрыт один');
 await peer('Борис').click();
 assert.equal(await page.locator('.why table').count(), 0, 'второе нажатие сворачивает');
-// ✓ в строке: после вопроса — возврат на весь долг в основной валюте, без формы, сразу в долгах, кто бы ни нажал
+// ✓ в строке: без вопроса — возврат на весь долг в основной валюте, без формы, сразу в долгах, кто бы ни нажал
 await pair('Аня→Борис').locator('[data-act=paid]').click();
 await toast(/^Записано\. Долга больше нет$/);
-assert.equal(dialogs.at(-1), 'Борис: 860 000 VND. Точно отдала?');
+assert.equal(await tile(), '⚖️ Баланс 1');
+await tab('balance');
 assert.equal(await page.locator('nav .on').getAttribute('data-v'), 'balance', 'формы нет — остаёмся в балансе');
 assert.equal(await pair('Аня→Борис').count(), 0);
 if (OUT) await shot('07a-paid');
 await pair('Вера→Аня').locator('[data-act=paid]').click();
 await toast(/^Записано\. Вера тебе больше не должна$/);
-assert.equal(dialogs.at(-1), 'Вера: 600 000 VND. Точно получила?');
 assert.deepEqual(await moves(), [[], ['Г Глеб -60 000 VND ✓']], 'пустого блока «Получить» нет');
 assert.equal(flat([await peer('Вера').innerText()])[0], 'В Вера +130 000 VND');
 // «По людям» — наверху, «История возвратов» — внизу, свёрнута: мои возвраты по дням, новые сверху, у каждого ↶
@@ -514,15 +516,24 @@ await toast(/^Возврат отменён$/);
 assert.equal(dialogs.at(-1), 'Борис: 860 000 VND. Отменить возврат?');
 assert.deepEqual([flat(await owe('Отдать'))[0], (await backs()).length], ['Б Борис -860 000 VND ✓', was.length - 1]);
 if (OUT) await shot('07b-history');
-// в чат — долги всех, не только мои: сначала текст, как уйдёт, потом отправка
+// в чат — долги всех, не только мои: сначала текст, как уйдёт, его можно поправить, потом отправка
 await btn('Отправить в чат долги всех').click();
-assert.equal(await page.locator('.preview').innerText(), 'Кто кому переводит:\nГлеб → Борис: 2 250 000 VND\nАня → Борис: 860 000 VND\nГлеб → Вера: 820 000 VND\n' +
-  'Вера → Борис: 790 000 VND\nДина → Борис: 650 000 VND\nДина → Вера: 100 000 VND\nАня → Глеб: 60 000 VND');
-const sent = page.waitForEvent('console', m => m.text().startsWith('[тест] в чат'));
+const all = 'Кто кому переводит:\nГлеб → Борис: 2 250 000 VND\nАня → Борис: 860 000 VND\nГлеб → Вера: 820 000 VND\n' +
+  'Вера → Борис: 790 000 VND\nДина → Борис: 650 000 VND\nДина → Вера: 100 000 VND\nАня → Глеб: 60 000 VND';
+assert.equal(await page.locator('.card [data-x]').inputValue(), all);
+if (OUT) await shot('07c-debts-send');
+let sent = page.waitForEvent('console', m => m.text().startsWith('[тест] в чат'));
 await page.click('[data-act=send]');
 await toast(/Отправлено в чат/);
 assert.match((await sent).text(), /<a href="tg:\/\/user\?id=4">Глеб<\/a> → Борис: 2 250 000 VND\n<a href="tg:\/\/user\?id=1">Аня<\/a> → Борис: 860 000 VND\n[^]*\n@dina → Борис: 650 000 VND/, 'в чат — с упоминаниями');
-assert.equal(await page.locator('.preview').count(), 0);
+assert.equal(await page.locator('[data-x]').count(), 0);
+// поправленный текст уходит как есть, должники в начале строк — всё равно упоминаниями
+await btn('Отправить в чат долги всех').click();
+await page.fill('[data-x]', 'До пятницы:\nДина → Борис: 650 000 VND');
+sent = page.waitForEvent('console', m => m.text().startsWith('[тест] в чат'));
+await page.click('[data-act=send]');
+await toast(/Отправлено в чат/);
+assert.equal((await sent).text(), '[тест] в чат поездки ушло:\nДо пятницы:\n@dina → Борис: 650 000 VND');
 // переименовать — на странице человека: имя меняется во всех его поездках и во всей «Истории»
 await back();
 await page.locator('[data-act=one]', { hasText: 'Вера' }).click();
@@ -954,7 +965,7 @@ await open('?as=2&tgWebAppStartParam=1-expense');
 assert.deepEqual(await page.locator('.chip.on[data-act=pay]').allInnerTexts(), ['Борис'], '?as=2 — платил сразу Борис');
 await tab('balance');
 assert.doesNotMatch(await main(), / · я/);
-assert.deepEqual([flat(await owe('Получить')).map(s => s.split(' ')[1]), await page.locator('h3:text-is("Отдать")').count()], [['Глеб', 'Аня', 'Вера', 'Дина'], 0], 'Борис видит только свои долги; пустого блока нет');
+assert.deepEqual([flat(await owe('Получить')).map(s => s.split(' ')[1]), await page.locator('h3:text-matches("^Отдать")').count()], [['Глеб', 'Аня', 'Вера', 'Дина'], 0], 'Борис видит только свои долги; пустого блока нет');
 await open('?as=3');
 assert.deepEqual(await trips(), ['Тестовая поездка'], 'у Веры одна поездка');
 // Дина вписана заранее @ником без Telegram ID: открыла приложение — это она, а не новый участник

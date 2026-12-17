@@ -125,9 +125,9 @@
   // Значок-кнопка: ✎ и ＋, как у списков finance-app
   const tool = (act, v, icon, aria) => `<button class="tool" data-act="${act}" data-v="${esc(v)}" aria-label="${esc(aria)}">${icon}</button>`;
   const head = (title, plus) => `<div class="row tools"><h3 class="day grow">${title}</h3>${plus}</div>`; // заголовок со значками справа
-  // Что уйдёт в чат — до отправки; day — план на этот день, его текст можно поправить; '' — долги: только посмотреть, в чате там упоминания
-  const askSend = (text, day) => (day ? done(`<textarea data-x rows="1" maxlength="4096" aria-label="Текст для чата">${esc(S.text ?? text)}</textarea>`)
-    : `<div class="preview">${esc(text)}</div>`) + `<div class="row" style="margin-top:8px"><button class="btn small" data-act="send" data-v="${day}">Отправить</button>` +
+  // Что уйдёт в чат — до отправки, текст можно поправить; day — план на этот день, '' — долги
+  const askSend = (text, day) => done(`<textarea data-x rows="1" maxlength="4096" aria-label="Текст для чата">${esc(S.text ?? text)}</textarea>`) +
+    `<div class="row" style="margin-top:8px"><button class="btn small" data-act="send" data-v="${day}">Отправить</button>` +
     `<button class="btn small ghost" data-act="preview" data-v="${day}">Отмена</button></div>`;
 
   /* ---------- стартовый экран, страница и форма человека, форма поездки ---------- */
@@ -549,10 +549,10 @@
         `<button class="btn small ghost icon" data-act="paid" data-v="${i}" aria-label="${did(d.me, get ? 'Получил' : 'Отдал')}">✓</button></div>` +
         (S.pair === key ? `<div class="why hint">${whyHtml(t, cv)}</div>` : '') + '</div>';
     };
-    // me — моё место в долге; номер строки — в общем debts().my: по нему его найдёт ✓
-    const list = (title, me) => {
+    // me — моё место в долге; номер строки — в общем debts().my: по нему его найдёт ✓. Справа от заголовка — что от меня нужно
+    const list = (title, me, todo) => {
       const rows = b.my.map((t, i) => (t[me] === d.me ? item(t, i) : '')).join('');
-      return rows && `<h3 class="day">${title}</h3>${rows}`;
+      return rows && `<h3 class="day">${title}<span class="todo">${todo} — нажми ✓</span></h3>${rows}`;
     };
     // «По людям»: итог каждого; нажатие раскрывает, с кем он в долгах (peerHtml), раскрыт один. Переименовать — на странице человека
     let h = '<h3 class="day">По людям</h3>' + names().map(n => {
@@ -560,10 +560,10 @@
       return `<div class="card debt"><div class="item tap" data-act="peer" data-v="${esc(n)}">${ava(n)}<div class="grow">${esc(n)}</div>` +
         `<div class="sum ${tone(v)}">${esc(pm(v, cash))}</div></div>${S.peer === n ? peerHtml(n, cv) : ''}</div>`;
     }).join('');
-    // текст — как уйдёт в чат, только без упоминаний: окно Telegram showConfirm длинный текст не принимает
+    // текст — как уйдёт в чат; должники в начале строк станут там упоминаниями (sendDebts)
     h += S.preview ? '<div class="card">' + askSend(debtText_(b.moves, d.people, c, d.rates, false), '') + '</div>'
       : '<button class="btn ghost" data-act="preview">Отправить в чат долги всех</button>';
-    h += b.my.length ? list('Получить', 'to') + list('Отдать', 'from') : '<div class="card hint">Ты в расчёте со всеми</div>';
+    h += b.my.length ? list('Получить', 'to', 'получишь') + list('Отдать', 'from', 'переведёшь') : '<div class="card hint">Ты в расчёте со всеми</div>';
     if (d.problems.length) {
       h += '<h3 class="day">Не посчитано</h3><div class="card">' + d.problems.map(p => `<div class="item err">${esc(p)}</div>`).join('') +
         '<div class="hint" style="margin-top:6px">Поправь эти строки в таблице поездки</div></div>';
@@ -732,8 +732,8 @@
   function overHtml() {
     if (S.ev || (S.card && evOf(S.card))) return planHtml();
     const d = S.d, t = d.trip, iso = s => /^\d{4}-\d\d-\d\d$/.test(s || '');
-    // n — сколько ждёт моего ответа в разделе: сами блоки — там
-    const tile = (v, icon, name, n) => `<button class="tile" data-act="tab" data-v="${v}"><span>${icon}</span>${name}${n ? `<b class="badge" aria-label="ждут ответа: ${n}">${n}</b>` : ''}</button>`;
+    // n — сколько ждёт меня в разделе: своя часть расхода, кому отдать; сами блоки — там
+    const tile = (v, icon, name, n, why) => `<button class="tile" data-act="tab" data-v="${v}"><span>${icon}</span>${name}${n ? `<b class="badge" aria-label="${why}: ${n}">${n}</b>` : ''}</button>`;
     let h = '';
     if (iso(t.start) && iso(t.end)) {
       const all = gap(t.start, t.end) + 1, k = gap(t.start, d.today) + 1, days = n => plural(n, 'день', 'дня', 'дней');
@@ -741,8 +741,8 @@
       h += '<div class="days"><div class="big">' + (k < 1 ? days(1 - k).replace(/^\d+/, '<b>$&</b>') + ' до поездки' : k > all ? 'Поездка закончилась' : `<b>${k}</b> день из ${all}`) + '</div>' +
         (k < 1 ? '' : `<div class="row"><div class="bar"><i style="width:${pct}"></i></div><b>${pct}</b></div>`) + '</div>';
     }
-    h += '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход', mine().length) +
-      tile('balance', '⚖️', 'Баланс') + tile('history', '🧾', 'История') + '</div>' + ratesHtml();
+    h += '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход', mine().length, 'ждут твоей части') +
+      tile('balance', '⚖️', 'Баланс', debts().my.filter(x => x.from === d.me).length, 'надо отдать') + tile('history', '🧾', 'История') + '</div>' + ratesHtml();
     const today = planRows().filter(p => p.date === d.today);
     return h + (t.start <= d.today && d.today <= t.end ? dayHtml(d.today, today, tool('newEv', '', '＋', 'Добавить событие на сегодня')) : daysHtml(today)); // в поездке — и в пустой день
   }
@@ -796,15 +796,15 @@
       else { blank(); S.tab = back || 'expense'; }
       render();
     },
-    // ✓ в строке долга: возврат на весь долг в основной валюте, без формы — после вопроса, вдруг нажали случайно. Часть долга или
-    // другая валюта — правкой возврата в «Истории». В долгах сразу, кто бы ни нажал: ошибся — ↶ в «Истории возвратов»
+    // ✓ в строке долга: возврат на весь долг в основной валюте, без формы и без вопроса, в долгах сразу, кто бы ни нажал. Ошибся — ↶
+    // в «Истории возвратов»; часть долга или другая валюта — правкой возврата в «Истории»
     paid: i => {
-      const t = debts().my[i], d = S.d, me = d.me, amount = convert_(t.amount, S.cur, d.rates);
-      ask(`${t.to === me ? t.from : t.to}: ${money(amount, S.cur)}. Точно ${did(me, t.to === me ? 'получил' : 'отдал')}?`).then(yes => yes && run(async () => {
+      const t = debts().my[i], d = S.d, amount = convert_(t.amount, S.cur, d.rates);
+      run(async () => {
         const r = await api('save', { kind: 'return', data: { date: d.today, from: t.from, to: t.to, amount, cur: S.cur } });
         setData(r);
         return afterReturn(S.d.returns.find(x => String(x.id) === String(r.id)));
-      }));
+      });
     },
     pair: k => { S.pair = S.pair === k ? '' : k; render(); },
     peer: n => { S.peer = S.peer === n ? '' : n; render(); },
@@ -818,9 +818,10 @@
     preview: day => { S.preview = S.preview !== (day || true) && (day || true); S.text = null; render(); },
     send: day => {
       if (day) S.text = document.querySelector('[data-x]').value; // уйдёт ровно то, что на экране
-      if (day && !S.text.trim()) return toast('Текст пустой — отправлять нечего', true);
+      if (S.text != null && !S.text.trim()) return toast('Текст пустой — отправлять нечего', true);
       run(async () => {
-        await (day ? api('sendPlan', { text: S.text }) : api('sendDebts', { cur: S.cur }));
+        // у долгов S.text — только если текст поправили, иначе сервер соберёт его сам
+        await (day ? api('sendPlan', { text: S.text }) : api('sendDebts', { cur: S.cur, text: S.text }));
         S.preview = false;
         return 'Отправлено в чат';
       });

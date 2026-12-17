@@ -164,13 +164,16 @@ const API = {
     savePerson_(user, all, x, { name: String(req.name == null ? '' : req.name) });
     return apiLoad_(trip, user, write); // me — уже новое имя, если переименовал себя
   },
-  // В таблицу не пишет: очередь нужна, только если это первые курсы за день или новый человек
+  // В таблицу не пишет: очередь нужна, только если это первые курсы за день или новый человек. text — со страницы, если там его
+  // поправили (debtMentions_), иначе — как сейчас в долгах (tripDebts_)
   sendDebts: (req, user, write) => {
     const trip = reqTrip_(req, user);
     access_(trip, user, write);
     const rates = rates_(trip, write), cur = trip.curs.includes(req.cur) ? req.cur : bad_('Валюта');
     if (!trip.chat) throw new Error('У поездки нет чата: впиши его ID в «Поездки»');
-    const text = html => tripDebts_(trip, rates, cur, html), msg = { chat_id: trip.chat, text: text(true) }, bot = prop_('BOT_USERNAME');
+    const own = req.text == null ? null : String(req.text).trim();
+    if (own != null && (!own || own.length > 4096)) bad_('Текст для чата'); // длиннее Telegram не примет
+    const text = html => (own == null ? tripDebts_(trip, rates, cur, html) : html ? debtMentions_(own, going_(readRows_('people', 'name'))) : own), msg = { chat_id: trip.chat, text: text(true) }, bot = prop_('BOT_USERNAME');
     // В группе кнопку приложения Telegram не разрешает — кнопка-ссылка открывает его сразу на балансе этой поездки
     if (bot) msg.reply_markup = { inline_keyboard: [[{ text: 'Открыть баланс', url: 'https://t.me/' + bot + '?startapp=' + trip.id + '-balance' }]] };
     if (!sendSafe_(msg, text(false))) throw new Error('Telegram не принял сообщение, попробуй ещё раз');

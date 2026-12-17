@@ -552,6 +552,11 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   fail(anya, 'sendDebts', { cur: 'VND' }, /Telegram не принял сообщение/);
   delete fake.fail.sendMessage;
   fail(anya, 'sendDebts', { cur: 'EUR' }, /«Валюта»/);
+  // текст поправили на странице — уходит он; должники в начале строк, в любом регистре, — упоминаниями, остальное — как написано
+  ok(anya, 'sendDebts', { cur: 'VND', text: ' Скиньтесь до пятницы:\nВера → Аня: 250 000 VND\nборис → Аня: 150 000 <b>VND</b>\nЕва → Аня: 1 ' });
+  assert.deepEqual([msgs().at(-1).text, msgs().at(-1).reply_markup], ['Скиньтесь до пятницы:\n<a href="tg://user?id=3">Вера</a> → Аня: 250 000 VND\n' +
+    '@boris → Аня: 150 000 &lt;b&gt;VND&lt;/b&gt;\nЕва → Аня: 1', button]);
+  fail(anya, 'sendDebts', { cur: 'VND', text: ' \n' }, /«Текст для чата»/);
 
   // rename: новое имя во всех записях; переименовал себя — me новое
   r = ok(boris, 'rename', { old: 'Борис', name: 'Боря' });
