@@ -400,7 +400,7 @@
     const f = { date: o.date, amount: fmt_(num_(o.amount)), cur: String(o.cur).trim().toUpperCase(), from: known(o.from), to: known(o.to) };
     if (kind === 'expense') {
       const share = {}, off = Object.fromEntries(all.map(n => [n, true])), pay = {}, paid = {};
-      // незнакомое имя (его видно в «Баланс» → «Не посчитано») — сохранение его уберёт
+      // незнакомое имя (правка таблицы руками) — сохранение его уберёт
       const list = (parseShares_(o.shares) || []).map(s => Object.assign({}, s, { name: known(s.name) })).filter(s => s.name);
       const parts = splitExpense_(num_(o.amount), list, f.cur).parts || {};
       list.forEach(s => {
@@ -553,10 +553,6 @@
     h += S.preview ? '<div class="card">' + askSend(debtText_(b.moves, d.people, c, d.rates, false), '') + '</div>'
       : '<button class="btn ghost" data-act="preview">Отправить в чат долги всех</button>';
     h += '<h3 class="day">Отдать</h3>' + (give || `<div class="card hint">${b.my.length ? 'Ты никому не ' + did(d.me, 'должен', 'должна') : 'Ты в расчёте со всеми'}</div>`);
-    if (d.problems.length) {
-      h += '<h3 class="day">Не посчитано</h3><div class="card">' + d.problems.map(p => `<div class="item err">${esc(p)}</div>`).join('') +
-        '<div class="hint" style="margin-top:6px">Поправь эти строки в таблице поездки</div></div>';
-    }
     // мои возвраты по дням, свёрнуты, как прошедшие дни плана. ↶ отменяет возврат (cancel): долг возвращается, строка в таблице остаётся «Отменена»
     const log = d.returns.filter(r => r.status === 'Активна' && [known(r.from), known(r.to)].includes(d.me))
       .sort((x, y) => String(y.date).localeCompare(x.date) || y.id - x.id); // в один день — по номеру: новые сверху

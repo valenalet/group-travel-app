@@ -440,7 +440,7 @@ assert.deepEqual(await gives(), ['Б Борис -860 000 VND ✓', 'Г Глеб 
 assert.deepEqual([await page.locator('[data-act=pair] .sum').evaluateAll(l => l.map(x => x.className)), await page.locator('h3:text-is("Получить")').count()],
   [['sum minus', 'sum minus'], 0], 'блока «Получить» нет');
 assert.doesNotMatch(await main(), /ждём сумму/, 'чьих сумм ждём — в «Расходе» и «Истории», не здесь');
-assert.match(await main(), /Расходы, строка 6: «Петя» нет в «Участниках»/, 'строка, испорченная руками, — в «Не посчитано»');
+assert.doesNotMatch(await main(), /Не посчитано|Петя/, 'строку, испорченную руками, не считают и не показывают');
 // нажатие на строку, а не на ✓, раскрывает, из чего сложился долг: таблица, столбец на каждого. Глеб отдал Ане больше,
 // чем был должен за ужин: возврат — в столбце Ани; «Всего» — есть суммы у обоих
 await pair('Аня→Глеб').locator('.grow').click();

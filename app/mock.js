@@ -73,7 +73,7 @@
     run({ action: 'cancel', trip: '1', kind: 'expense', id: coffee }, as(3));
     // возврат записал Глеб — в долгах сразу
     save(4, 'return', { date: day(-1), from: 'Глеб', to: 'Аня', amount: 20, cur: 'USD' });
-    // кто-то поправил «Доли» руками и ошибся в имени: строку не считают, она в «Не посчитано»
+    // кто-то поправил «Доли» руками и ошибся в имени: строку не считают и не показывают
     const sim = save(1, 'expense', { what: 'Сим-карты', amount: 200000, cur: 'VND', payers: by('Аня'), shares: [{ name: 'Аня' }, { name: 'Борис' }] });
     const rows = fake.tab('main', 'Расходы'), col = h => rows[0].indexOf(h);
     rows.find(r => r[col('ID')] === sim)[col('Доли')] = 'Аня; Петя';

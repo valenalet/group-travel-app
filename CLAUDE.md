@@ -88,7 +88,6 @@ Load = {
   expenses: [{ id, row, date, what, amount, cur, rate, payer, shares, status, by, editedBy, edited, note }],
   returns:  [{ id, row, date, from, to, amount, cur, rate, status: 'Активна' | 'Отменена', by, editedBy, edited }],
   plan: [{ id, row, date, time: '9:00', what, where, link, tag: [], going: [], notGoing: [], poll: bool, status, by, editedBy, edited, note }],
-  problems: ['Расходы, строка 7: «Петя» нет в «Участниках»'],
 }
 ```
 

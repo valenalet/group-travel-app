@@ -264,7 +264,6 @@ function apiLoad_(trip, user, write) {
     plan: readRows_('plan', 'what').filter(p => norm_(p.status) !== 'отменено').map(p => Object.assign(p, {
       date: isoOf_(p.date), time: hhmm_(p.time), tag: list(p.tag), going: list(p.going), notGoing: list(p.notGoing),
       poll: String(p.poll).trim() !== '', status: canon_(p.status || 'Активно', ['Активно', 'Отменено']), edited: isoOf_(p.edited, true) })),
-    problems: balances_(expenses, returns, people.map(p => p.name)).problems,
   };
 }
 

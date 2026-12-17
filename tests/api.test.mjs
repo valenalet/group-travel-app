@@ -430,8 +430,7 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
     plan: [{ row: 2, id: 1, date: '2026-12-13', time: '9:00', what: 'Выезд', where: 'Отель', link: '', tag: [], going: [], notGoing: [], poll: false,
       status: 'Активно', by: '', editedBy: '', edited: '', note: '' },
     { row: 3, id: 2, date: '2026-12-14', time: '8:00', what: 'Завтрак', where: '', link: '', tag: [], going: [], notGoing: [], poll: false,
-      status: 'Активно', by: '', editedBy: '', edited: '', note: '' }],
-    problems: [] });
+      status: 'Активно', by: '', editedBy: '', edited: '', note: '' }] });
   const s0 = run(fake);
   assert.equal(today, s0.today_(s0.tripById_(1)));
   assert.ok(L.trip.start < today && today < L.trip.end);
@@ -469,7 +468,7 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
     Записал: 'Вера', Изменил: 'Вера', Изменено: 'сейчас' };
   assert.deepEqual(row('Возвраты', 2), R1);
   assert.deepEqual(r.returns.map(x => [x.row, x.id, x.date, x.from, x.to, x.amount, x.cur, x.rate, x.status, x.by]), [[2, 1, today, 'Борис', 'Аня', 4, 'USD', 25000, 'Активна', 'Вера']]);
-  assert.deepEqual([r.problems, run(fake).balances_(r.expenses, r.returns, ['Аня', 'Борис', 'Вера']).balances.Борис], [[], -250000]);
+  assert.equal(run(fake).balances_(r.expenses, r.returns, ['Аня', 'Борис', 'Вера']).balances.Борис, -250000);
   // правка — статус прежний, и новый тоже «Активна»
   ok(boris, 'save', Object.assign(back(), { id: 1 }));
   assert.deepEqual(row('Возвраты', 2), Object.assign({}, R1, { Изменил: 'Борис' }));
@@ -582,10 +581,10 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   fake.lock.busy = false;
   assert.equal(run(fake).apiRun_({ action: 'load', v: V, trip: '1' }, vera).me, 'Вера');
 
-  // Строка, испорченная руками, — в problems; статус без учёта регистра
+  // Строка, испорченная руками, в долги не входит (problems у balances_); статус без учёта регистра
   fake.addRow('main', 'Расходы', { ID: 4, Дата: new Date(), 'За что': 'Руками', Сумма: 100, Валюта: 'VND', Курс: 1, Платил: 'Аня', Доли: 'Аня; Петя', Статус: 'активна' });
   L = ok(anya, 'load');
-  assert.deepEqual([L.problems, L.expenses.at(-1).status], [['Расходы, строка 5: «Петя» нет в «Участниках»'], 'Активна']);
+  assert.deepEqual([run(fake).balances_(L.expenses, L.returns, L.people.map(p => p.name)).problems, L.expenses.at(-1).status], [['Расходы, строка 5: «Петя» нет в «Участниках»'], 'Активна']);
 
   // Пока ждали очередь, соседний запрос дописал расход: после очереди таблица перечитана — ID следующий, его строка цела
   const locks = fake.globals.LockService, getLock = locks.getScriptLock;
