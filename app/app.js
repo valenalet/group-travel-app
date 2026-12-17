@@ -53,7 +53,7 @@
   const keep = d => store('trip-' + d.trip.id, JSON.stringify(d));
   // Пока данные прошлого запуска: дата и всё, что пишет в таблицу, неактивны — их «Сегодня» могло быть вчерашним
   // ✎ и ＋ стартового экрана — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера
-  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave], [data-act=confirm], [data-act=late], [data-act=paid], [data-act=editTrip], [data-act=man]';
+  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave], [data-act=confirm], [data-act=late], [data-act=paid], [data-act=undo], [data-act=editTrip], [data-act=man]';
 
   const pause = i => new Promise(ok => setTimeout(ok, 1000 * 2 ** i));
   // Ответ сервера {ok, result} или {ok: false, error, busy?}; тестовый режим отвечает так же
@@ -552,10 +552,7 @@
     };
     const lone = toMe().filter(r => !b.my.some(t => t.to === d.me && t.from === known(r.from)))
       .map(r => `<div class="card debt"><div class="item"><div class="grow">${esc(r.from)}</div>${incoming(r)}</div></div>`).join('');
-    let h = b.my.length || lone ? list('Получить', 'to', lone) + list('Отдать', 'from') : '<div class="card hint">Ты в расчёте со всеми</div>';
-    h += d.expenses.filter(o => o.status !== 'Отменена' && waits(o).length).map(o => `<div class="hint under">#${esc(o.id)} ` +
-      `${esc(o.what || 'Без названия')} — ждём сумму: ${esc(waits(o).join(', '))}. Пока их части поровну</div>`).join('');
-    h += '<h3 class="day">По людям</h3><div class="card">' + names().map(n => {
+    let h = '<h3 class="day">По людям</h3><div class="card">' + names().map(n => {
       if (S.ren && S.ren.old === n) {
         return `<div class="item"><div class="grow"><label>Новое имя для «${esc(n)}»</label>` +
           done(`<input data-r maxlength="30" autocomplete="off" enterkeyhint="done" value="${esc(S.ren.name)}">`) +
@@ -572,9 +569,24 @@
     // текст — как уйдёт в чат, только без упоминаний: окно Telegram showConfirm длинный текст не принимает
     h += (S.preview ? askSend(debtText_(b.moves, d.people, c, d.rates, false), '')
       : '<button class="btn small ghost send" data-act="preview">Отправить в чат долги всех</button>') + '</div>';
+    h += b.my.length || lone ? list('Получить', 'to', lone) + list('Отдать', 'from') : '<div class="card hint">Ты в расчёте со всеми</div>';
+    h += d.expenses.filter(o => o.status !== 'Отменена' && waits(o).length).map(o => `<div class="hint under">#${esc(o.id)} ` +
+      `${esc(o.what || 'Без названия')} — ждём сумму: ${esc(waits(o).join(', '))}. Пока их части поровну</div>`).join('');
     if (d.problems.length) {
       h += '<h3 class="day">Не посчитано</h3><div class="card">' + d.problems.map(p => `<div class="item err">${esc(p)}</div>`).join('') +
         '<div class="hint" style="margin-top:6px">Поправь эти строки в таблице поездки</div></div>';
+    }
+    // мои возвраты: отданные (и те, что ждут подтверждения) и полученные; ждущие моего ответа — в «Получить» с ✓ / ✕.
+    // ↶ отменяет возврат (cancel): долг возвращается, строка в таблице остаётся «Отменена»
+    const log = d.returns.filter(r => (known(r.from) === d.me ? r.status !== 'Отменена' : known(r.to) === d.me && r.status === 'Активна'))
+      .sort((x, y) => String(y.date).localeCompare(x.date) || y.id - x.id); // в один день — по номеру: новые сверху
+    if (log.length) {
+      h += '<h3 class="day">История</h3><div class="card">' + log.map(r => {
+        const gave = known(r.from) === d.me, note = [did(d.me, gave ? 'отдал' : 'получил'), day(r.date),
+          awaiting_(r.status) && (isLate(r) ? r.to + ' ещё не ' + did(r.to, 'получил') : 'ждём, что ' + r.to + ' подтвердит')].filter(Boolean).join(' · ');
+        return `<div class="item"><div class="grow"><div class="t">${esc(gave ? r.to : r.from)}</div><div class="hint">${esc(note)}</div></div>` +
+          `<div class="sum">${esc(money(num_(r.amount), r.cur))}</div><button class="btn small ghost icon" data-act="undo" data-v="${esc(r.id)}" aria-label="Отменить">${UNDO}</button></div>`;
+      }).join('') + '</div>';
     }
     return h;
   }
@@ -704,6 +716,7 @@
       `<span class="res"><span class="sep">=</span><output>${converted()}</output>${tool('copy', '', COPY, 'Скопировать')}</span></div>`;
   }
   const converted = () => fmt_(convert_((num_(S.conv.sum) || 0) * S.d.rates[S.conv.from], S.conv.to, S.d.rates));
+  const UNDO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
   const COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>';
   // В буфер обмена: Clipboard API; нет его или отказал — старым способом, через выделение
   const copyText = t => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject(new Error('нет Clipboard API'))).catch(() => {
@@ -812,6 +825,13 @@
       }));
     },
     late: id => run(async () => setData(await api('confirmReturn', { id, got: false }))),
+    undo: id => {
+      const o = S.d.returns.find(r => String(r.id) === String(id));
+      ask(`${known(o.from) === S.d.me ? o.to : o.from}: ${money(num_(o.amount), o.cur)}. Отменить возврат?`).then(yes => yes && run(async () => {
+        setData(await api('cancel', { kind: 'return', id }));
+        return 'Возврат отменён';
+      }));
+    },
     preview: day => { S.preview = S.preview !== (day || true) && (day || true); S.text = null; render(); },
     send: day => {
       if (day) S.text = document.querySelector('[data-x]').value; // уйдёт ровно то, что на экране

@@ -113,10 +113,10 @@
   .val { white-space: pre-line; overflow-wrap: anywhere; }
   /* строка плана: время, название с местом и кружки — посередине высоты (.item). Место со ссылкой открывает карту: нажимается и под ним, до края строки */
   .map { display: flex; gap: 3px; width: fit-content; margin: 0 0 -12px -2px; padding: 0 12px 12px 0; color: var(--hint); font-size: 13px; line-height: 18px; text-decoration: none; }
-  .map svg, .tool svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-linejoin: round; }
+  .map svg, .tool svg, .btn.icon svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-linejoin: round; }
   .map svg { width: 16px; height: 16px; margin-top: 1px; stroke-width: 1.8; }
   .map span svg { display: inline; width: 12px; height: 12px; margin: 0; vertical-align: -1px; stroke-width: 2.4; } /* стрелка — за последним словом */
-  .tool svg { width: 18px; height: 18px; margin: auto; stroke-width: 1.7; }
+  .tool svg, .btn.icon svg { width: 18px; height: 18px; margin: auto; stroke-width: 1.7; }
   /* шапка поездки: ‹ (в браузере; в Telegram — его кнопка «назад»), название и даты */
   .back { flex: none; width: 32px; height: 40px; margin-left: -6px; color: var(--btn); font-size: 34px; line-height: 34px; }
   .title { display: block; font-size: 17px; line-height: 22px; }
@@ -226,7 +226,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=44"></script>
-<script src="app.js?v=44"></script>
+<script src="../apps-script/Logic.js?v=45"></script>
+<script src="app.js?v=45"></script>
 </body>
 </html>

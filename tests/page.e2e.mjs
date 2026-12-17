@@ -480,7 +480,7 @@ await item('Ужин в порту').click();
 assert.equal((await page.locator('#calc .off').allInnerTexts()).length, 5, 'все долги ужина закрыты');
 await btn('Закрыть').click();
 await tab('balance');
-assert.match(await page.locator('.item', { hasText: 'Аня' }).last().innerText(), /-200 000 VND\nзаплатила 4 100 000 · потратила 3 480 000 · получила 820 000$/, 'долги пар дают тот же итог');
+assert.match(await page.locator('[data-act=ren][data-v="Аня"]').innerText(), /-200 000 VND\nзаплатила 4 100 000 · потратила 3 480 000 · получила 820 000$/, 'долги пар дают тот же итог');
 // ✓ в строке: после вопроса — возврат на весь долг в основной валюте, без формы. Отдала Аня — в долги войдёт, когда Борис подтвердит;
 // пока ждём, ✓ у Ани нет — второй раз не запишет
 await pair('Аня→Борис').locator('[data-act=paid]').click();
@@ -495,7 +495,20 @@ await pair('Вера→Аня').locator('[data-act=paid]').click();
 await toast(/^Записано\. Вера тебе больше не должна$/);
 assert.equal(dialogs.at(-1), 'Вера: 600 000 VND. Точно получила?');
 assert.deepEqual(await moves(), [['Дина 120 000 VND ✓'], ['Борис 860 000 VND', 'Глеб 60 000 VND ✓']]);
-assert.match(flat([await page.locator('.item', { hasText: 'Вера' }).last().innerText()])[0], /^Вера \+130 000 VND заплатила 3 280 000 · потратила 3 750 000 · отдала 600 000$/);
+assert.match(flat([await page.locator('[data-act=ren][data-v="Вера"]').innerText()])[0], /^Вера \+130 000 VND заплатила 3 280 000 · потратила 3 750 000 · отдала 600 000$/);
+// «По людям» — наверху, «История» — внизу: мои возвраты, новые сверху, у каждого ↶
+const heads = await page.locator('main h3').allInnerTexts();
+assert.deepEqual([heads[0], heads.at(-1)], ['По людям', 'История']);
+const backs = () => page.locator('h3:text-is("История") + .card .item').evaluateAll(l => l.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
+const was = await backs();
+assert.deepEqual(was.filter(s => /^(Вера|Борис|Дина) /.test(s)).map(s => s.replace(/ · \d\d\.\d\d/, '')),
+  ['Вера получила 600 000 VND', 'Борис отдала · ждём, что Борис подтвердит 860 000 VND', 'Дина получила 320 000 VND']);
+// ↶ — после вопроса возврат отменён: у Бориса снова ✓, «ждём» под строкой нет
+await page.locator('h3:text-is("История") + .card .item', { hasText: 'Борис' }).locator('[data-act=undo]').click();
+await toast(/^Возврат отменён$/);
+assert.equal(dialogs.at(-1), 'Борис: 860 000 VND. Отменить возврат?');
+assert.deepEqual([flat(await owe('Отдать'))[0], await under('Аня→Борис').count(), (await backs()).length], ['Борис 860 000 VND ✓', 0, was.length - 1]);
+if (OUT) await shot('07b-history');
 // в чат — долги всех, не только мои: сначала текст, как уйдёт, потом отправка
 await btn('Отправить в чат долги всех').click();
 assert.equal(await page.locator('.preview').innerText(), 'Кто кому переводит:\nГлеб → Борис: 2 250 000 VND\nАня → Борис: 860 000 VND\nГлеб → Вера: 820 000 VND\n' +
