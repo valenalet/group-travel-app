@@ -312,6 +312,8 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   assert.deepEqual(rates(1), [{ VND: 1, USD: 25000, RUB: 320 }, 1]);
   assert.deepEqual(hosts(), ['www.cbr.ru']);
   assert.deepEqual(table('main'), [['VND', 1, ''], ['USD', 25000, ''], ['RUB', 320, '']]);
+  const days = id => fake.rowsOf(id, 'Курсы').map(r => r['Дата ЦБ'].toDateString()); // таблица хранит дату датой
+  assert.deepEqual(days('main'), Array(3).fill('Sun Dec 13 2026'), 'на какой день курс — из ответа ЦБ');
   // Курсы берутся раз в день: дальше — из «Курсов», без очереди. Ответ ЦБ общий: вторая поездка пишет свои «Курсы» без нового запроса
   assert.deepEqual(rates(1), [{ VND: 1, USD: 25000, RUB: 320 }, 0]);
   assert.deepEqual(rates(2), [{ VND: 1, USD: 25000, RUB: 320 }, 1]);
@@ -324,7 +326,9 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   // ЦБ упал — курсы с зеркала (рубль там другой: 250 донгов)
   nextDay('main');
   fake.web.cbr = null;
+  fake.web.cbrJson = fake.web.cbrJson.replace('2026-12-13', '2026-12-14');
   assert.deepEqual(rates(1), [{ VND: 1, USD: 25000, RUB: 250 }, 1]);
+  assert.deepEqual(days('main'), Array(3).fill('Mon Dec 14 2026'), 'и у зеркала');
   assert.deepEqual(hosts().slice(2), ['www.cbr.ru', 'www.cbr-xml-daily.ru']);
   assert.deepEqual(table('main')[2], ['RUB', 250, '']);
   // Упали оба — прежний курс, без очереди; следующая попытка не раньше чем через час
@@ -422,7 +426,7 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
     trip: { id: '1', name: 'Тестовая поездка', curs: ['VND', 'USD', 'RUB'], start: L.trip.start, end: L.trip.end, tz: 'Asia/Ho_Chi_Minh', morning: '8:00', chat: true },
     bot: 'test_trip_bot',
     people: [{ name: 'Аня', nick: '' }, { name: 'Борис', nick: 'boris' }, { name: 'Вера', nick: '' }], sex: {},
-    rates: { VND: 1, USD: 25000, RUB: 320 }, expenses: [], returns: [],
+    rates: { VND: 1, USD: 25000, RUB: 320 }, expenses: [], returns: [], cbrDay: '2026-12-13', ownRates: [],
     plan: [{ row: 2, id: 1, date: '2026-12-13', time: '9:00', what: 'Выезд', where: 'Отель', link: '', tag: [], going: [], notGoing: [], poll: false,
       status: 'Активно', by: '', editedBy: '', edited: '', note: '' },
     { row: 3, id: 2, date: '2026-12-14', time: '8:00', what: 'Завтрак', where: '', link: '', tag: [], going: [], notGoing: [], poll: false,
@@ -716,6 +720,7 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   assert.deepEqual([r.me, r.trip, r.rates, r.people.map(p => p.name)], ['Аня',
     { id: '4', name: 'Новая поездка', curs: ['RUB', 'USD'], start: '2027-01-10', end: '2027-01-20', tz: 'Europe/Moscow', morning: '8:30', chat: false },
     { RUB: 1, USD: 78.125 }, ['Дина', 'Глеб', 'Аня']]);
+  assert.deepEqual([r.cbrDay, r.ownRates], ['2026-12-13', []], 'странице — на какой день курс ЦБ');
   // Новая поездка открывается у приглашённого, а Дина привяжется по нику
   assert.equal(api(fake, GLEB, 'load', { trip: '4' }).me, 'Глеб');
   assert.equal(api(fake, Object.assign({ username: 'dina_trip' }, DINA), 'load', { trip: '4' }).me, 'Дина');
@@ -761,6 +766,7 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   api(fake, ANYA, 'load', { trip: '2' });
   const K = fake.tab('trip-2', 'Курсы');
   K.find(x => x[0] === 'USD')[K[0].indexOf('Свой')] = 26000;
+  assert.deepEqual(api(fake, ANYA, 'load', { trip: '2' }).ownRates, ['USD'], 'и у каких валют свой курс');
   e = edit(ANYA, '2', { name: 'Вторая поездка', curs: ['USD', 'VND'] });
   assert.deepEqual(e.rates, { USD: 1, VND: 0.00004 });
   assert.deepEqual(fake.rowsOf('trip-2', 'Курсы').map(x => [x.Валюта, x.ЦБ, x.Свой, x.Обновлено !== '']), [['VND', 0.00004, '', true], ['USD', 1, '', true],

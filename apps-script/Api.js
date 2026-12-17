@@ -99,7 +99,7 @@ const API = {
     }
     // Новой валюте нужен курс ЦБ: без него поездка не откроется, пока владелец не впишет свой. Сменили основную — нужны все
     const main = !old || o.curs[0] !== old.curs[0], need = o.curs.filter(c => main || !old.curs.includes(c));
-    const got = need.length ? mainRates_(cbr_() || {}, o.curs) : {}, miss = need.find(c => !(got[c] > 0));
+    const cbr = need.length && cbr_(), got = cbr ? mainRates_(cbr.rub, o.curs) : {}, miss = need.find(c => !(got[c] > 0));
     if (miss) throw new Error('ЦБ не дал курс ' + miss + ': проверь код валюты или попробуй позже');
     // Люди — только из компании: страница шлёт key, остальное (Telegram ID, ник, пол) — у сервера
     const adds = (Array.isArray(d.people) ? d.people : bad_('Участники')).map(x => {
@@ -261,6 +261,8 @@ function apiLoad_(trip, user, write) {
   }
   const rows = key => readRows_(key, 'id').map(r =>
     Object.assign(r, { date: isoOf_(r.date), status: canon_(r.status, ['Активна', 'Отменена', ...RETURN_WAITS]), edited: isoOf_(r.edited, true) }));
+  // заголовок курсов: на какой день курс ЦБ и у каких валют вписан свой (основная — всегда 1)
+  const R = readRows_('rates', 'cur').filter(r => trip.curs.slice(1).includes(String(r.cur).trim().toUpperCase()));
   const expenses = rows('expenses'), returns = rows('returns'), list = v => String(v).split(',').map(s => s.trim()).filter(Boolean);
   return {
     today: today_(trip), me, bot: prop_('BOT_USERNAME') || '',
@@ -269,6 +271,7 @@ function apiLoad_(trip, user, write) {
     people: people.map(p => ({ name: p.name, nick: p.nick })),
     sex: Object.fromEntries(everyone.filter(p => sex_(p.sex)).map(p => [norm_(p.name), sex_(p.sex)])), // и не едущих: они записывают и правят
     rates, expenses, returns,
+    cbrDay: R.map(r => isoOf_(r.day)).filter(Boolean).sort().pop() || '', ownRates: R.filter(r => num_(r.own) > 0).map(r => String(r.cur).trim().toUpperCase()),
     plan: readRows_('plan', 'what').filter(p => norm_(p.status) !== 'отменено').map(p => Object.assign(p, {
       date: isoOf_(p.date), time: hhmm_(p.time), tag: list(p.tag), going: list(p.going), notGoing: list(p.notGoing),
       poll: String(p.poll).trim() !== '', status: canon_(p.status || 'Активно', ['Активно', 'Отменено']), edited: isoOf_(p.edited, true) })),

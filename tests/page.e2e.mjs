@@ -145,9 +145,16 @@ assert.deepEqual(flat(await page.locator('.rates > .card').allInnerTexts()), ['1
   assert.equal(await state(), '0,5 USD 12 500 VND');
   await sum.fill('abc');
   assert.equal(await state(), ' USD 0 VND', 'не число — 0');
+  // одной строкой; «Скопировать» кладёт итог без пробелов
+  await sum.fill('100');
+  const mid = await page.locator('.conv > *').evaluateAll(l => l.map(e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }));
+  assert.ok(Math.max(...mid) - Math.min(...mid) < 4, 'всё в одну строку: ' + mid);
+  await page.evaluate(() => { navigator.clipboard.writeText = t => (window.copied = t, Promise.resolve()); });
+  await page.click('.conv [data-act=copy]');
+  assert.deepEqual([await page.evaluate(() => window.copied), await page.locator('#toast').innerText()], ['2500000', 'Скопировано: 2500000']);
 }
 assert.doesNotMatch(await main(), /Потрачено|Мой баланс/, 'итоги в обзоре ничего не дают сделать');
-assert.match((await page.locator('h3.day').allInnerTexts()).join('|'), /^Курс\|Сегодня, \d\d\.\d\d$/, 'заголовки — над карточками');
+assert.match((await page.locator('h3.day').allInnerTexts()).join('|'), /^Курс ЦБ РФ на 13\.12\.2026\|Сегодня, \d\d\.\d\d$/, 'заголовки — над карточками; дата — из ответа ЦБ');
 assert.deepEqual(flat(await page.locator('[data-act=ev]').allInnerTexts()).map(s => s.split(' ')[0]), ['9:00', '14:00'], 'только сегодняшнее');
 await level('Обзор', 2);
 assert.deepEqual(await page.locator('main > .tools .tool').evaluateAll(b => b.map(x => x.dataset.act)), ['preview', 'newEv'], 'самолётик — слева от ＋');
@@ -1085,12 +1092,12 @@ wait = 0;
 // вход в поездку из памяти телефона и «назад» — снова список
 // основная валюта — рубль: курс донга — сколько донгов за рубль, иначе вышло бы «1 VND = 0 RUB». Валюта одна — курсов нет
 for (const [curs, want] of [[['RUB', 'USD', 'VND'], ['1 USD 78,13 RUB', '1 RUB 320 VND', '1 USD 25 000 VND']], [['RUB'], []]]) {
-  reply = { ok: true, result: { ...LOAD, trip: { ...LOAD.trip, curs }, rates: { RUB: 1, USD: 78.125, VND: 0.003125 } } };
+  reply = { ok: true, result: { ...LOAD, trip: { ...LOAD.trip, curs }, rates: { RUB: 1, USD: 78.125, VND: 0.003125 }, cbrDay: '2026-12-16', ownRates: ['USD'] } };
   await p2.click('[data-act=trip][data-v="1"]');
   await p2.locator('.tiles').waitFor();
   await p2.locator('body:not(.stale)').waitFor();
   assert.deepEqual(flat(await p2.locator('.rates > .card').allInnerTexts()), want);
-  assert.deepEqual([await p2.locator('h3:text-is("Курс")').count(), await p2.locator('.conv').count()], want.length ? [1, 1] : [0, 0]);
+  assert.deepEqual([await p2.locator('h3:text-is("Курс ЦБ РФ на 16.12.2026 · свой: USD")').count(), await p2.locator('.conv').count()], want.length ? [1, 1] : [0, 0]);
   reply = { ok: true, result: HOME };
   await p2.click('[data-act=back]');
   await p2.locator('body:not(.stale) [data-act=trip]').first().waitFor();

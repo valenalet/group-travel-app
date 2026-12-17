@@ -1,22 +1,28 @@
 // Курсы ЦБ → «Курсы», запасной источник, свой курс
 
 // Рублей за 1 по ЦБ — одни на все поездки, в кэше на час. Сайт ЦБ бывает закрыт для зарубежных адресов (сервер у Google) —
-// тогда зеркало с теми же курсами. Не ответили оба — null, и следующая попытка не раньше чем через час
+// тогда зеркало с теми же курсами. → { rub, day } (day — на какой день курс, ISO). Не ответили оба — null, и следующая попытка не раньше чем через час
 function cbr_() {
   const cache = CacheService.getScriptCache(), hit = cache.get('cbr');
   if (hit) return JSON.parse(hit);
   if (cache.get('cbrFail')) return null;
   const sources = {
-    'ЦБ': () => cbrXml_(UrlFetchApp.fetch('https://www.cbr.ru/scripts/XML_daily.asp').getContentText('windows-1251')),
-    'зеркало ЦБ': () => cbrJson_(JSON.parse(UrlFetchApp.fetch('https://www.cbr-xml-daily.ru/daily_json.js').getContentText())),
+    'ЦБ': () => {
+      const t = UrlFetchApp.fetch('https://www.cbr.ru/scripts/XML_daily.asp').getContentText('windows-1251'), d = /<ValCurs[^>]*\bDate="(\d\d)\.(\d\d)\.(\d{4})"/.exec(t);
+      return { rub: cbrXml_(t), day: d ? d[3] + '-' + d[2] + '-' + d[1] : '' };
+    },
+    'зеркало ЦБ': () => {
+      const o = JSON.parse(UrlFetchApp.fetch('https://www.cbr-xml-daily.ru/daily_json.js').getContentText());
+      return { rub: cbrJson_(o), day: String(o.Date || '').slice(0, 10) };
+    },
   };
   for (const name of Object.keys(sources)) {
     try {
-      const rub = sources[name]();
-      if (Object.keys(rub).length) {
+      const got = sources[name]();
+      if (Object.keys(got.rub).length) {
         console.log('Курсы: ' + name);
-        cache.put('cbr', JSON.stringify(rub), 3600);
-        return rub;
+        cache.put('cbr', JSON.stringify(got), 3600);
+        return got;
       }
       console.warn('Курсы: ' + name + ' — в ответе нет валют');
     } catch (err) { console.warn('Курсы: ' + name + ' — ' + err.message); }
@@ -34,12 +40,12 @@ function rates_(trip, write) {
   const today = today_(trip);
   const row = c => readRows_('rates', 'cur').find(r => String(r.cur).trim().toUpperCase() === c);
   const stale = () => trip.curs.some(c => !row(c) || isoOf_(row(c).updated) !== today);
-  const rub = stale() && cbr_();
-  if (rub) write();
-  if (rub && stale()) { // после очереди таблица перечитана: курсы мог уже записать соседний запрос
-    const main = mainRates_(rub, trip.curs);
+  const got = stale() && cbr_();
+  if (got) write();
+  if (got && stale()) { // после очереди таблица перечитана: курсы мог уже записать соседний запрос
+    const main = mainRates_(got.rub, trip.curs);
     // У валюты, которой нет у ЦБ, тоже ставим «Обновлено»: иначе каждый запрос вставал бы в очередь
-    trip.curs.forEach(c => { const r = row(c); writeRow_('rates', Object.assign(r ? { row: r.row } : { cur: c }, { cbr: main[c], updated: today })); });
+    trip.curs.forEach(c => { const r = row(c); writeRow_('rates', Object.assign(r ? { row: r.row } : { cur: c }, { cbr: main[c], updated: today, day: main[c] ? got.day : null })); });
   }
   const out = {};
   trip.curs.forEach((c, i) => {

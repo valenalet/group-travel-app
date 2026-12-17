@@ -691,18 +691,33 @@
   // Курсы, по которым считаются долги: 1 дорогой валюты в дешёвой, какая бы ни была основной, — «1 RUB = 320 VND», а не «1 VND = 0 RUB»
   function ratesHtml() {
     const curs = S.d.trip.curs, R = S.d.rates, one = (a, b, v) => `<div class="card"><div class="hint">1 ${esc(a)}</div><b>${esc(money(round_(v, v < 100 ? 2 : 0), b))}</b></div>`;
-    return curs.length < 2 ? '' : '<h3 class="day">Курс</h3><div class="rates">' + curs.flatMap((a, i) => curs.slice(i + 1).map(b => (R[b] < R[a] ? one(a, b, R[a] / R[b]) : one(b, a, R[b] / R[a])))).join('') +
+    const own = S.d.ownRates || [], title = (S.d.cbrDay ? 'Курс ЦБ РФ на ' + dmy_(S.d.cbrDay) : 'Курс') + (own.length ? ' · свой: ' + own.join(', ') : '');
+    return curs.length < 2 ? '' : `<h3 class="day">${esc(title)}</h3><div class="rates">` + curs.flatMap((a, i) => curs.slice(i + 1).map(b => (R[b] < R[a] ? one(a, b, R[a] / R[b]) : one(b, a, R[b] / R[a])))).join('') +
       '</div>' + convHtml();
   }
 
-  // Быстрый пересчёт по этим же курсам: сверху число и его валюта, снизу результат. Выбор живёт, пока открыто приложение
+  // Быстрый пересчёт по этим же курсам одной строкой: сумма, её валюта → в какую = итог и «Скопировать»; итог не влез — он строкой ниже.
+  // Поле без ✓ (на него нет места): клавиатуру прячет нажатие мимо поля. Выбор живёт, пока открыто приложение
   function convHtml() {
     const curs = S.d.trip.curs, v = S.conv;
     if (!curs.includes(v.from) || !curs.includes(v.to)) [v.from, v.to] = curs; // первый раз или валюты другой поездки
     const pick = (k, label) => `<select data-c="${k}" aria-label="${label}">${curs.map(c => `<option${c === v[k] ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
-    return `<div class="card conv">${numInput('data-c="sum" aria-label="Сколько перевести"', v.sum, '0')}${pick('from', 'Из какой валюты')}<output>${converted()}</output>${pick('to', 'В какую валюту')}</div>`;
+    return `<div class="card conv"><input data-c="sum" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label="Сколько перевести" placeholder="0" value="${esc(v.sum)}">` +
+      `${pick('from', 'Из какой валюты')}<span class="sep">→</span>${pick('to', 'В какую валюту')}` +
+      `<span class="res"><span class="sep">=</span><output>${converted()}</output>${tool('copy', '', COPY, 'Скопировать')}</span></div>`;
   }
   const converted = () => fmt_(convert_((num_(S.conv.sum) || 0) * S.d.rates[S.conv.from], S.conv.to, S.d.rates));
+  const COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>';
+  // В буфер обмена: Clipboard API; нет его или отказал — старым способом, через выделение
+  const copyText = t => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject(new Error('нет Clipboard API'))).catch(() => {
+    const a = Object.assign(document.createElement('textarea'), { value: t, readOnly: true }); // readOnly: на iPhone не откроет клавиатуру
+    document.body.append(a);
+    a.select();
+    a.setSelectionRange(0, t.length);
+    const ok = document.execCommand('copy');
+    a.remove();
+    if (!ok) throw new Error('не скопировалось');
+  });
   function conv(el) {
     const v = S.conv, k = el.dataset.c, was = v[k];
     if (k === 'sum') spaced(el);
@@ -742,6 +757,8 @@
 
   const ACT = {
     // в обзор — без формы события, оставленной открытой в «Плане»
+    // итог конвертера без пробелов («781,25», «2570700»): так его примет любое поле
+    copy: () => { const t = converted().replace(/\s/g, ''); copyText(t).then(() => toast('Скопировано: ' + t), () => toast('Не получилось скопировать', true)); },
     tab: t => { Object.assign(S, { tab: t, ren: null, preview: false, fill: null, card: null, pair: '' }, t ? {} : { ev: null }); render(); scrollTo(0, 0); },
     trip: id => { S.tab = ''; enter(id).catch(e => { toast(e.message || String(e), true); goHome().catch(fail); }); },
     home: () => goHome().catch(fail),

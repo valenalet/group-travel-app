@@ -144,9 +144,14 @@
   .badge { position: absolute; top: 10px; right: 10px; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--btn); color: var(--btn-text); font-size: 13px; line-height: 22px; text-align: center; }
   .rates { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
   .rates .card { flex: 1 1 auto; margin: 0; padding: 8px 12px; white-space: nowrap; }
-  /* конвертер: слева числа, справа их валюты */
-  .conv { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
-  .conv output { padding: 0 12px; font-size: 17px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  /* конвертер одной строкой: поле растягивается, итог со значком не влез — переносится целиком. Шрифт 16: при меньшем iPhone увеличит страницу */
+  .conv { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 12px 10px; }
+  .conv input { flex: 1 1 0; min-width: 70px; padding: 10px 6px; font-size: 16px; } /* 70 — видно «250 000» */
+  .conv select { flex: none; padding: 10px 16px 10px 6px; background-size: 8px 6px; background-position: right 5px center; font-size: 16px; }
+  .conv .res { display: flex; align-items: center; gap: 3px; }
+  .conv .sep { color: var(--hint); }
+  .conv output { font-size: 16px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .conv .tool { width: 26px; }
   select { min-height: 44px; padding: 10px 32px 10px 12px; border: 0; border-radius: 10px; -webkit-appearance: none; appearance: none; color: var(--text); font-family: inherit; font-size: 17px; line-height: 22px;
     background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%238e8e93' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E") no-repeat right 12px center; }
   .days { margin: 0 4px 14px; }
@@ -216,7 +221,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=39"></script>
-<script src="app.js?v=39"></script>
+<script src="../apps-script/Logic.js?v=40"></script>
+<script src="app.js?v=40"></script>
 </body>
 </html>
