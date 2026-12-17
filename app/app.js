@@ -53,7 +53,7 @@
   const keep = d => store('trip-' + d.trip.id, JSON.stringify(d));
   // Пока данные прошлого запуска: дата и всё, что пишет в таблицу, неактивны — их «Сегодня» могло быть вчерашним
   // ✎ и ＋ стартового экрана — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера
-  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave], [data-act=confirm], [data-act=late], [data-act=editTrip], [data-act=man]';
+  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave], [data-act=confirm], [data-act=late], [data-act=paid], [data-act=editTrip], [data-act=man]';
 
   const pause = i => new Promise(ok => setTimeout(ok, 1000 * 2 ** i));
   // Ответ сервера {ok, result} или {ok: false, error, busy?}; тестовый режим отвечает так же
@@ -529,29 +529,29 @@
 
   function balanceHtml() {
     const d = S.d, c = S.cur, b = debts(), cv = v => convert_(v, c, d.rates);
-    // нажатие на строку (не на «Отдал») раскрывает под ней, из чего сложился долг; раскрыта одна. Возврат этой пары, который ждёт
-    // подтверждения второго, — тоже под строкой: в сумме его ещё нет. Ждёт меня — в строке сумма возврата и ✓ / ✕ вместо «Получил»
-    // (ответил «Ещё нет» — остаётся ✓). Возврат мне без долга в мою сторону — отдельной строкой в «Получить»
-    const ask = r => `<div class="sum">${esc(money(num_(r.amount), r.cur))}</div>` +
+    // нажатие на строку (не на ✓) раскрывает под ней, из чего сложился долг; раскрыта одна. Возврат этой пары, который ждёт
+    // подтверждения второго, — тоже под строкой: в сумме его ещё нет, а ✓ у отдавшего нет — второй раз не запишет. Ждёт меня — в строке
+    // сумма возврата и ✓ / ✕ (ответил «Ещё нет» — остаётся ✓). Возврат мне без долга в мою сторону — отдельной строкой в «Получить»
+    const incoming = r => `<div class="sum">${esc(money(num_(r.amount), r.cur))}</div>` +
       `<button class="btn small icon" data-act="confirm" data-v="${esc(r.id)}" aria-label="${did(d.me, 'Получил')}">✓</button>` +
       (isLate(r) ? '' : `<button class="btn small ghost icon" data-act="late" data-v="${esc(r.id)}" aria-label="Ещё нет">✕</button>`);
     const item = (t, i) => {
       const key = t.from + '→' + t.to, of = n => known(n) === t.from || known(n) === t.to;
       const why = pending().filter(r => of(r.from) && of(r.to) && known(r.to) !== d.me).map(r => `<div>${isLate(r) ? esc(r.to) + ' ещё не ' + did(r.to, 'получил') : 'ждём, что ' + esc(r.to) + ' подтвердит'}: ${esc(money(cv(num_(r.amount) * num_(r.rate)), c))}</div>`)
         .join('') + (S.pair === key ? whyHtml(t, cv) : '');
-      const r = t.to === d.me && toMe().find(x => known(x.from) === t.from);
+      const r = t.to === d.me && toMe().find(x => known(x.from) === t.from), sent = t.from === d.me && pending().some(x => known(x.from) === d.me && known(x.to) === t.to);
       return `<div class="card debt"><div class="item tap" data-act="pair" data-v="${esc(key)}"><div class="grow">${esc(t.to === d.me ? t.from : t.to)}</div>` +
-        (r ? ask(r) : `<div class="sum">${esc(money(cv(t.amount), c))}</div><button class="btn small ghost" data-act="paid" data-v="${i}">` +
-          `${did(d.me, t.to === d.me ? 'Получил' : 'Отдал')}</button>`) + '</div>' +
+        (r ? incoming(r) : `<div class="sum">${esc(money(cv(t.amount), c))}</div>` + (sent ? ''
+          : `<button class="btn small ghost icon" data-act="paid" data-v="${i}" aria-label="${did(d.me, t.to === d.me ? 'Получил' : 'Отдал')}">✓</button>`)) + '</div>' +
         (why ? `<div class="why hint">${why}</div>` : '') + '</div>';
     };
-    // me — моё место в долге; номер строки — в общем debts().my: по нему его найдёт «Отдал»
+    // me — моё место в долге; номер строки — в общем debts().my: по нему его найдёт ✓
     const list = (title, me, more = '') => {
       const rows = b.my.map((t, i) => (t[me] === d.me ? item(t, i) : '')).join('') + more;
       return rows && `<h3 class="day">${title}</h3>${rows}`;
     };
     const lone = toMe().filter(r => !b.my.some(t => t.to === d.me && t.from === known(r.from)))
-      .map(r => `<div class="card debt"><div class="item"><div class="grow">${esc(r.from)}</div>${ask(r)}</div></div>`).join('');
+      .map(r => `<div class="card debt"><div class="item"><div class="grow">${esc(r.from)}</div>${incoming(r)}</div></div>`).join('');
     let h = b.my.length || lone ? list('Получить', 'to', lone) + list('Отдать', 'from') : '<div class="card hint">Ты в расчёте со всеми</div>';
     h += d.expenses.filter(o => o.status !== 'Отменена' && waits(o).length).map(o => `<div class="hint under">#${esc(o.id)} ` +
       `${esc(o.what || 'Без названия')} — ждём сумму: ${esc(waits(o).join(', '))}. Пока их части поровну</div>`).join('');
@@ -760,8 +760,7 @@
     trip: id => { S.tab = ''; enter(id).catch(e => { toast(e.message || String(e), true); goHome().catch(fail); }); },
     home: () => goHome().catch(fail),
     back: () => (sub() ? ACT.close() : S.tab ? ACT.tab('') : ACT.home()), // из раздела — в обзор, из обзора — на стартовый экран
-    // в возврате из «Отдал» другая валюта — сразу долг в ней по текущему курсу
-    set: (v, k) => { S.f[k] = v; if (k === 'cur' && S.f.debt) S.f.amount = fmt_(convert_(S.f.debt, v, S.d.rates)); render(); },
+    set: (v, k) => { S.f[k] = v; render(); },
     on: n => { S.f.off[n] = !S.f.off[n]; render(); },
     // «Все»: отмечены все — снять всех, иначе отметить всех
     onAll: () => { const off = names().every(n => !S.f.off[n]); S.f.off = Object.fromEntries(names().map(n => [n, off])); render(); },
@@ -794,16 +793,24 @@
       else { blank(); S.tab = back || 'expense'; }
       render();
     },
-    // «Отдал»: возврат на весь долг в валюте баланса; debt — долг в основной валюте, чтобы пересчитать при смене валюты
+    // ✓ в строке долга: возврат на весь долг в основной валюте, без формы — после вопроса, вдруг нажали случайно. Часть долга или
+    // другая валюта — правкой возврата в «Истории». Записал не получатель — войдёт в долги, когда тот подтвердит
     paid: i => {
-      const t = debts().my[i], d = S.d;
-      Object.assign(S, { tab: 'expense', kind: 'return', edit: 0, back: 'balance',
-        f: { date: d.today, from: t.from, to: t.to, cur: S.cur, debt: t.amount, amount: fmt_(convert_(t.amount, S.cur, d.rates)) } });
-      render();
-      scrollTo(0, 0);
+      const t = debts().my[i], d = S.d, me = d.me, amount = convert_(t.amount, S.cur, d.rates);
+      ask(`${t.to === me ? t.from : t.to}: ${money(amount, S.cur)}. Точно ${did(me, t.to === me ? 'получил' : 'отдал')}?`).then(yes => yes && run(async () => {
+        const r = await api('save', { kind: 'return', data: { date: d.today, from: t.from, to: t.to, amount, cur: S.cur } });
+        setData(r);
+        return t.to === me ? afterReturn(S.d.returns.find(x => String(x.id) === String(r.id))) : 'Записано. Ждём, что ' + t.to + ' подтвердит';
+      }));
     },
     pair: k => { S.pair = S.pair === k ? '' : k; render(); },
-    confirm: id => run(async () => { setData(await api('confirmReturn', { id })); return afterReturn(S.d.returns.find(r => String(r.id) === String(id))); }),
+    confirm: id => {
+      const o = S.d.returns.find(r => String(r.id) === String(id));
+      ask(`${o.from}: ${money(num_(o.amount), o.cur)}. Точно ${did(S.d.me, 'получил')}?`).then(yes => yes && run(async () => {
+        setData(await api('confirmReturn', { id }));
+        return afterReturn(S.d.returns.find(r => String(r.id) === String(id)));
+      }));
+    },
     late: id => run(async () => setData(await api('confirmReturn', { id, got: false }))),
     preview: day => { S.preview = S.preview !== (day || true) && (day || true); S.text = null; render(); },
     send: day => {
