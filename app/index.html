@@ -145,16 +145,17 @@
   .rates { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
   .rates .card { flex: 1 1 auto; margin: 0; padding: 8px 12px; white-space: nowrap; }
   /* конвертер одной строкой: поле растягивается, итог со значком не влез — переносится целиком. Шрифт 16: при меньшем iPhone увеличит страницу */
-  .conv { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 12px 10px; }
+  .conv { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 8px; padding: 12px; }
   .conv .inp { flex: 1 1 0; min-width: 70px; } /* 70 — видно «250 000» */
   .conv input { padding: 10px 6px; font-size: 16px; }
   .conv .done { width: 30px; }
   .conv .inp:focus-within input { padding-right: 30px; }
   .conv .inp:not(:focus-within) .done { display: none; } /* ✓ — пока печатают: на неактивный нет места */
   .conv select { flex: none; padding: 10px 16px 10px 6px; background-size: 8px 6px; background-position: right 5px center; font-size: 16px; }
-  .conv .res { display: flex; align-items: center; gap: 3px; }
+  .conv .res { display: flex; flex-basis: 100%; justify-content: flex-end; align-items: center; gap: 6px; } /* итог — всегда второй строкой, справа: место под него есть сразу */
   .conv .sep { color: var(--hint); }
-  .conv output { font-size: 16px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .conv .to svg { display: block; width: 28px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .conv output { font-size: 20px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .conv .tool { width: 26px; }
   select { min-height: 44px; padding: 10px 32px 10px 12px; border: 0; border-radius: 10px; -webkit-appearance: none; appearance: none; color: var(--text); font-family: inherit; font-size: 17px; line-height: 22px;
     background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%238e8e93' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E") no-repeat right 12px center; }
@@ -228,7 +229,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=53"></script>
-<script src="app.js?v=53"></script>
+<script src="../apps-script/Logic.js?v=54"></script>
+<script src="app.js?v=54"></script>
 </body>
 </html>

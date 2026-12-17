@@ -145,14 +145,15 @@ assert.deepEqual(flat(await page.locator('.rates > .card').allInnerTexts()), ['1
   assert.equal(await state(), '0,5 USD 12 500 VND');
   await sum.fill('abc');
   assert.equal(await state(), ' USD 0 VND', 'не число — 0');
-  // одной строкой; «Скопировать» кладёт итог без пробелов
+  // сумма, валюты и стрелка — строкой, итог — второй строкой, справа; «Скопировать» кладёт итог без пробелов
   await sum.fill('100');
   // ✓ в поле, как везде, — пока оно активно: прячет клавиатуру
   assert.equal(await page.locator('.conv .done').isVisible(), true);
   await page.click('.conv .done');
   assert.deepEqual([await page.evaluate(() => document.activeElement.tagName), await page.locator('.conv .done').isVisible()], ['BODY', false]);
-  const mid = await page.locator('.conv > *').evaluateAll(l => l.map(e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }));
-  assert.ok(Math.max(...mid) - Math.min(...mid) < 4, 'всё в одну строку: ' + mid);
+  const box = await page.locator('.conv > *').evaluateAll(l => l.map(e => { const r = e.getBoundingClientRect(); return [r.top + r.height / 2, r.right]; }));
+  const mid = box.slice(0, -1).map(x => x[0]), res = box.at(-1);
+  assert.ok(Math.max(...mid) - Math.min(...mid) < 4 && res[0] > mid[0] + 20 && Math.abs(res[1] - box.at(-2)[1]) < 2, 'итог — под валютой «в какую»: ' + box);
   await page.evaluate(() => { navigator.clipboard.writeText = t => (window.copied = t, Promise.resolve()); });
   await page.click('.conv [data-act=copy]');
   assert.deepEqual([await page.evaluate(() => window.copied), await page.locator('#toast').innerText()], ['2500000', 'Скопировано: 2500000']);

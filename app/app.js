@@ -687,11 +687,12 @@
     if (!curs.includes(v.from) || !curs.includes(v.to)) [v.from, v.to] = curs; // первый раз или валюты другой поездки
     const pick = (k, label) => `<select data-c="${k}" aria-label="${label}">${curs.map(c => `<option${c === v[k] ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
     return `<div class="card conv">${numInput('data-c="sum" aria-label="Сколько перевести"', v.sum, '0')}` +
-      `${pick('from', 'Из какой валюты')}<span class="sep">→</span>${pick('to', 'В какую валюту')}` +
+      `${pick('from', 'Из какой валюты')}<span class="sep to">${TO}</span>${pick('to', 'В какую валюту')}` +
       `<span class="res"><span class="sep">=</span><output>${converted()}</output>${tool('copy', '', COPY, 'Скопировать')}</span></div>`;
   }
   const converted = () => fmt_(convert_((num_(S.conv.sum) || 0) * S.d.rates[S.conv.from], S.conv.to, S.d.rates));
   const UNDO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+  const TO = '<svg viewBox="0 0 28 12" aria-hidden="true"><path d="M1 6h25M21 1l5 5-5 5"/></svg>'; // длинная стрелка конвертера: в шрифтах такой нет
   const COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>';
   // В буфер обмена: Clipboard API; нет его или отказал — старым способом, через выделение
   const copyText = t => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject(new Error('нет Clipboard API'))).catch(() => {
