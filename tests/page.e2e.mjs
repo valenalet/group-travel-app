@@ -435,15 +435,15 @@ const owe = t => page.locator(`h3:text-is("${t}")`).evaluateAll(([h]) => {
 const moves = async () => [flat(await owe('Получить')), flat(await owe('Отдать'))];
 const pair = k => page.locator(`[data-act=pair][data-v="${k}"]`), under = k => page.locator(`[data-act=pair][data-v="${k}"] + .why`);
 // долги по парам: каждый объясняется расходами, а не «меньше переводов». Аня видит только свои: кому должна она и кто должен ей
-// возврат Дины записала Вера: у Ани в строке Дины — его сумма и ✓ / ✕; у остальных — ✓
-assert.deepEqual(await moves(), [['Вера 600 000 VND ✓', 'Дина 320 000 VND ✓ ✕'], ['Борис 860 000 VND ✓', 'Глеб 60 000 VND ✓']]);
+// возврат Дины записала Вера: у Ани в строке Дины — его сумма и ✓, у остальных — долг и ✓
+assert.deepEqual(await moves(), [['Вера 600 000 VND ✓', 'Дина 320 000 VND ✓'], ['Борис 860 000 VND ✓', 'Глеб 60 000 VND ✓']]);
 assert.match(await main(), /\n#11 Ужин — ждём сумму: Борис, Вера\. Пока их части поровну\n/, 'чьих сумм ждём — под переводами');
 assert.match(await main(), /Расходы, строка 6: «Петя» нет в «Участниках»/, 'строка, испорченная руками, — в «Не посчитано»');
 // нажатие на строку, а не на «Отдал», раскрывает, из чего сложился долг: таблица, столбец на каждого. Глеб отдал Ане больше,
 // чем был должен за ужин: возврат — в столбце Ани; «Всего» — есть суммы у обоих
 await pair('Аня→Глеб').locator('.grow').click();
 const table = k => under(k).locator('tr').evaluateAll(rs => rs.map(r => [...r.cells].map(c => c.textContent.replace(/\s/g, ' ') + (c.className && c.textContent ? ' ' + c.className : '')).join(' | ')));
-assert.deepEqual(await table('Аня→Глеб'), [' | Аня | Глеб', 'Ужин в порту |  | 320 000 plus', 'Глеб вернул | 500 000 minus | ', 'Обед |  | 120 000 plus', 'Всего | 500 000 minus | 440 000 plus']);
+assert.deepEqual(await table('Аня→Глеб'), ['За что | Аня | Глеб', 'Ужин в порту |  | 320 000 plus', 'Глеб вернул | 500 000 minus | ', 'Обед |  | 120 000 plus', 'Всего | 500 000 minus | 440 000 plus']);
 if (OUT) await shot('06-balance');
 await pair('Аня→Борис').locator('.grow').click();
 assert.deepEqual([await under('Аня→Глеб').count(), await page.locator('.why table').count()], [0, 1], 'раскрыта одна пара');
@@ -451,23 +451,20 @@ await pair('Аня→Борис').locator('.grow').click();
 assert.equal(await page.locator('.why table').count(), 0, 'второе нажатие сворачивает');
 // долг только в одну сторону: «Всего» повторило бы сумму строки
 await pair('Дина→Аня').locator('.grow').click();
-assert.deepEqual(await table('Дина→Аня'), [' | Аня | Дина', 'Ужин в порту |  | 320 000 plus', 'Обед |  | 120 000 plus']);
+assert.deepEqual(await table('Дина→Аня'), ['За что | Аня | Дина', 'Ужин в порту |  | 320 000 plus', 'Обед |  | 120 000 plus']);
 await pair('Дина→Аня').locator('.grow').click();
-// ✕ («Ещё нет») — остаётся ✓, долг тот же; ✓ — возврат в долгах. Отдельной карточки «Вернули?» нет, под строкой у Ани пусто
+// в строке Дины только ✓: не получила — не нажимает. ✓ — после вопроса возврат в долгах. Отдельной карточки «Вернули?» нет, под строкой у Ани пусто
 const dina = pair('Дина→Аня'), icons = () => dina.locator('button').evaluateAll(l => l.map(x => x.innerText + ' ' + x.getAttribute('aria-label')));
-assert.deepEqual([await icons(), await page.locator('h3:text-is("Вернули?")').count(), await under('Дина→Аня').count()], [['✓ Получила', '✕ Ещё нет'], 0, 0]);
+assert.deepEqual([await icons(), await page.locator('h3:text-is("Вернули?")').count(), await under('Дина→Аня').count()], [['✓ Получила'], 0, 0]);
 assert.doesNotMatch(await main(), /Нажми на строку/);
-assert.deepEqual(await page.evaluate(() => {
-  document.querySelector('[data-act=late]').click();
-  return [...document.querySelectorAll('main button')].filter(b => getComputedStyle(b).opacity < 1).map(b => b.innerText);
-}), ['✕'], 'пока идёт запись, бледнеет только нажатая кнопка');
-await dina.locator('[data-act=late]').waitFor({ state: 'detached' });
-assert.deepEqual([flat([await dina.innerText()])[0], await icons(), await page.locator('h3:text-is("Ждём возврат")').count()], ['Дина 320 000 VND ✓', ['✓ Получила'], 0]);
-if (OUT) await shot('06a-late');
 const tile = async () => { await page.click('[data-act=back]'); return flat([await page.locator('.tile[data-v=balance]').innerText()])[0]; };
-assert.equal(await tile(), '⚖️ Баланс 1', 'деньги не вернули — число на плитке горит');
+assert.equal(await tile(), '⚖️ Баланс 1', 'возврат ждёт ответа — число на плитке горит');
 await tab('balance');
-await dina.locator('[data-act=confirm]').click();
+assert.deepEqual(await page.evaluate(async () => {
+  document.querySelector('[data-act=confirm]').click();
+  await null; // запись начинается после ответа на вопрос
+  return [...document.querySelectorAll('main button')].filter(b => getComputedStyle(b).opacity < 1).map(b => b.innerText);
+}), ['✓'], 'пока идёт запись, бледнеет только нажатая кнопка');
 await toast(/^Записано\. Дина ещё должна 120 000 VND$/);
 assert.equal(dialogs.at(-1), 'Дина: 320 000 VND. Точно получила?', '✓ — после вопроса');
 assert.equal(await page.locator('[data-act=confirm]').count(), 0);
@@ -496,15 +493,15 @@ await toast(/^Записано\. Вера тебе больше не должн�
 assert.equal(dialogs.at(-1), 'Вера: 600 000 VND. Точно получила?');
 assert.deepEqual(await moves(), [['Дина 120 000 VND ✓'], ['Борис 860 000 VND', 'Глеб 60 000 VND ✓']]);
 assert.match(flat([await page.locator('[data-act=ren][data-v="Вера"]').innerText()])[0], /^Вера \+130 000 VND заплатила 3 280 000 · потратила 3 750 000 · отдала 600 000$/);
-// «По людям» — наверху, «История» — внизу: мои возвраты, новые сверху, у каждого ↶
-const heads = await page.locator('main h3').allInnerTexts();
-assert.deepEqual([heads[0], heads.at(-1)], ['По людям', 'История']);
-const backs = () => page.locator('h3:text-is("История") + .card .item').evaluateAll(l => l.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
+// «По людям» — наверху, «История возвратов» — внизу, свёрнута: мои возвраты по дням, новые сверху, у каждого ↶
+assert.deepEqual([await page.locator('main h3').first().innerText(), await page.locator('[data-act=undo]').count()], ['По людям', 0]);
+await btn('История возвратов').click();
+const backs = () => page.locator('.item:has([data-act=undo])').evaluateAll(l => l.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
 const was = await backs();
-assert.deepEqual(was.filter(s => /^(Вера|Борис|Дина) /.test(s)).map(s => s.replace(/ · \d\d\.\d\d/, '')),
-  ['Вера получила 600 000 VND', 'Борис отдала · ждём, что Борис подтвердит 860 000 VND', 'Дина получила 320 000 VND']);
+assert.deepEqual(was.slice(0, 3), ['Вера получила 600 000 VND', 'Борис отдала · ждём, что Борис подтвердит 860 000 VND', 'Дина получила 320 000 VND']);
+assert.match(await page.locator('[data-act=log] + h3').innerText(), /^Сегодня, /);
 // ↶ — после вопроса возврат отменён: у Бориса снова ✓, «ждём» под строкой нет
-await page.locator('h3:text-is("История") + .card .item', { hasText: 'Борис' }).locator('[data-act=undo]').click();
+await page.locator('.item:has([data-act=undo])', { hasText: 'Борис' }).locator('[data-act=undo]').click();
 await toast(/^Возврат отменён$/);
 assert.equal(dialogs.at(-1), 'Борис: 860 000 VND. Отменить возврат?');
 assert.deepEqual([flat(await owe('Отдать'))[0], await under('Аня→Борис').count(), (await backs()).length], ['Борис 860 000 VND ✓', 0, was.length - 1]);
@@ -1062,7 +1059,7 @@ assert.equal(await p2.inputValue('input[data-k="amount"]'), '150 000');
 assert.equal(await p2.locator('#save').isDisabled(), false, '«Сохранить» ожила');
 await p2.reload();
 await p2.evaluate(() => document.querySelector('nav [data-v=balance]').click());
-assert.deepEqual(await p2.locator('body.stale [data-act=confirm], body.stale [data-act=late]').evaluateAll(b => b.map(x => x.disabled)), [true, true], '✓ и ✕ ждут свежие данные');
+assert.deepEqual(await p2.locator('body.stale [data-act=confirm]').evaluateAll(b => b.map(x => x.disabled)), [true], '✓ ждёт свежие данные');
 await p2.locator('body:not(.stale)').waitFor();
 await p2.evaluate(() => document.querySelector('nav [data-v=expense]').click());
 wait = 0;

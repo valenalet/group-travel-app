@@ -15,7 +15,7 @@
   // pair — раскрытый долг в «Балансе» («от→кому»); man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
   // one — key человека, чья страница открыта
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', ren: null, preview: false, text: null,
-    ev: null, card: null, past: false, tf: null, busy: false, stale: false, fill: null, pair: '', man: null, one: '', conv: { sum: '', from: '', to: '' } };
+    ev: null, card: null, past: false, log: false, tf: null, busy: false, stale: false, fill: null, pair: '', man: null, one: '', conv: { sum: '', from: '', to: '' } };
   const $app = document.getElementById('app'), BOOT = $app.innerHTML;
   let hit = {}; // data-* нажатой кнопки: бледнеет, пока идёт запись (render)
   let nav = 0; // номер перехода: ответ сервера, пришедший после следующего перехода, экран не трогает
@@ -53,7 +53,7 @@
   const keep = d => store('trip-' + d.trip.id, JSON.stringify(d));
   // Пока данные прошлого запуска: дата и всё, что пишет в таблицу, неактивны — их «Сегодня» могло быть вчерашним
   // ✎ и ＋ стартового экрана — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера
-  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave], [data-act=confirm], [data-act=late], [data-act=paid], [data-act=undo], [data-act=editTrip], [data-act=man]';
+  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=renSave], [data-act=confirm], [data-act=paid], [data-act=undo], [data-act=editTrip], [data-act=man]';
 
   const pause = i => new Promise(ok => setTimeout(ok, 1000 * 2 ** i));
   // Ответ сервера {ok, result} или {ok: false, error, busy?}; тестовый режим отвечает так же
@@ -512,7 +512,7 @@
   function whyHtml(t, cv) {
     const me = S.d.me, two = [me, t.from === me ? t.to : t.from], all = n => t.fresh.reduce((s, it) => s + (it.from === n ? it.amount : 0), 0);
     const line = (name, of) => `<tr><td>${esc(name)}</td>` + two.map((n, i) => `<td class="${i ? 'plus' : 'minus'}">${of(n) ? fmt_(cv(of(n))) : ''}</td>`).join('') + '</tr>';
-    return `<table><thead><tr><td></td>${two.map(n => `<th>${esc(n)}</th>`).join('')}</tr></thead><tbody>` +
+    return `<table><thead><tr><td>За что</td>${two.map(n => `<th>${esc(n)}</th>`).join('')}</tr></thead><tbody>` +
       t.fresh.map(it => line(it.kind === 'return' ? it.to + ' ' + did(it.to, 'вернул') : it.row.what || 'Без названия', n => it.from === n && it.amount)).join('') +
       '</tbody>' + (two.every(all) ? `<tfoot>${line('Всего', all)}</tfoot>` : '') + '</table>';
   }
@@ -531,10 +531,9 @@
     const d = S.d, c = S.cur, b = debts(), cv = v => convert_(v, c, d.rates);
     // нажатие на строку (не на ✓) раскрывает под ней, из чего сложился долг; раскрыта одна. Возврат этой пары, который ждёт
     // подтверждения второго, — тоже под строкой: в сумме его ещё нет, а ✓ у отдавшего нет — второй раз не запишет. Ждёт меня — в строке
-    // сумма возврата и ✓ / ✕ (ответил «Ещё нет» — остаётся ✓). Возврат мне без долга в мою сторону — отдельной строкой в «Получить»
+    // сумма возврата и ✓ (не получил — просто не нажимает). Возврат мне без долга в мою сторону — отдельной строкой в «Получить»
     const incoming = r => `<div class="sum">${esc(money(num_(r.amount), r.cur))}</div>` +
-      `<button class="btn small icon" data-act="confirm" data-v="${esc(r.id)}" aria-label="${did(d.me, 'Получил')}">✓</button>` +
-      (isLate(r) ? '' : `<button class="btn small ghost icon" data-act="late" data-v="${esc(r.id)}" aria-label="Ещё нет">✕</button>`);
+      `<button class="btn small icon" data-act="confirm" data-v="${esc(r.id)}" aria-label="${did(d.me, 'Получил')}">✓</button>`;
     const item = (t, i) => {
       const key = t.from + '→' + t.to, of = n => known(n) === t.from || known(n) === t.to;
       const why = pending().filter(r => of(r.from) && of(r.to) && known(r.to) !== d.me).map(r => `<div>${isLate(r) ? esc(r.to) + ' ещё не ' + did(r.to, 'получил') : 'ждём, что ' + esc(r.to) + ' подтвердит'}: ${esc(money(cv(num_(r.amount) * num_(r.rate)), c))}</div>`)
@@ -576,18 +575,18 @@
       h += '<h3 class="day">Не посчитано</h3><div class="card">' + d.problems.map(p => `<div class="item err">${esc(p)}</div>`).join('') +
         '<div class="hint" style="margin-top:6px">Поправь эти строки в таблице поездки</div></div>';
     }
-    // мои возвраты: отданные (и те, что ждут подтверждения) и полученные; ждущие моего ответа — в «Получить» с ✓ / ✕.
-    // ↶ отменяет возврат (cancel): долг возвращается, строка в таблице остаётся «Отменена»
+    // мои возвраты по дням, свёрнуты, как прошедшие дни плана: отданные (и те, что ждут подтверждения) и полученные; ждущие моего
+    // ответа — в «Получить» с ✓. ↶ отменяет возврат (cancel): долг возвращается, строка в таблице остаётся «Отменена»
     const log = d.returns.filter(r => (known(r.from) === d.me ? r.status !== 'Отменена' : known(r.to) === d.me && r.status === 'Активна'))
       .sort((x, y) => String(y.date).localeCompare(x.date) || y.id - x.id); // в один день — по номеру: новые сверху
-    if (log.length) {
-      h += '<h3 class="day">История</h3><div class="card">' + log.map(r => {
-        const gave = known(r.from) === d.me, note = [did(d.me, gave ? 'отдал' : 'получил'), day(r.date),
-          awaiting_(r.status) && (isLate(r) ? r.to + ' ещё не ' + did(r.to, 'получил') : 'ждём, что ' + r.to + ' подтвердит')].filter(Boolean).join(' · ');
-        return `<div class="item"><div class="grow"><div class="t">${esc(gave ? r.to : r.from)}</div><div class="hint">${esc(note)}</div></div>` +
-          `<div class="sum">${esc(money(num_(r.amount), r.cur))}</div><button class="btn small ghost icon" data-act="undo" data-v="${esc(r.id)}" aria-label="Отменить">${UNDO}</button></div>`;
-      }).join('') + '</div>';
-    }
+    const row = r => {
+      const gave = known(r.from) === d.me, note = [did(d.me, gave ? 'отдал' : 'получил'),
+        awaiting_(r.status) && (isLate(r) ? r.to + ' ещё не ' + did(r.to, 'получил') : 'ждём, что ' + r.to + ' подтвердит')].filter(Boolean).join(' · ');
+      return `<div class="item"><div class="grow"><div class="t">${esc(gave ? r.to : r.from)}</div><div class="hint">${esc(note)}</div></div>` +
+        `<div class="sum">${esc(money(num_(r.amount), r.cur))}</div><button class="btn small ghost icon" data-act="undo" data-v="${esc(r.id)}" aria-label="Отменить">${UNDO}</button></div>`;
+    };
+    if (log.length) h += `<button class="btn ghost" data-act="log">${S.log ? 'Скрыть историю возвратов' : 'История возвратов'}</button>` + (!S.log ? ''
+      : [...new Set(log.map(r => r.date))].map(t => `<h3 class="day">${esc(dayTitle(t))}</h3><div class="card">` + log.filter(r => r.date === t).map(row).join('') + '</div>').join(''));
     return h;
   }
 
@@ -824,7 +823,6 @@
         return afterReturn(S.d.returns.find(r => String(r.id) === String(id)));
       }));
     },
-    late: id => run(async () => setData(await api('confirmReturn', { id, got: false }))),
     undo: id => {
       const o = S.d.returns.find(r => String(r.id) === String(id));
       ask(`${known(o.from) === S.d.me ? o.to : o.from}: ${money(num_(o.amount), o.cur)}. Отменить возврат?`).then(yes => yes && run(async () => {
@@ -865,6 +863,7 @@
     tag: n => { S.ev.tag[n] = !S.ev.tag[n]; render(); },
     tagAll: () => { const on = !names().every(n => S.ev.tag[n]); S.ev.tag = Object.fromEntries(names().map(n => [n, on])); render(); },
     past: () => { S.past = !S.past; render(); },
+    log: () => { S.log = !S.log; render(); },
     saveEv: () => run(async () => {
       const id = S.ev.id, r = await api('savePlan', { id: id || undefined, data: evCheck().data });
       setData(r);
@@ -1064,7 +1063,7 @@
   function show(d) {
     setData(d);
     S.cur = d.trip.curs[0]; // валюта «Баланса» — основная
-    Object.assign(S, { view: 'trip', tf: null, ev: null, card: null, past: false, ren: null, preview: false, fill: null, pair: '' });
+    Object.assign(S, { view: 'trip', tf: null, ev: null, card: null, past: false, log: false, ren: null, preview: false, fill: null, pair: '' });
     blank();
     render();
   }
