@@ -15,7 +15,7 @@
   // pair — раскрытый долг в «Балансе» («от→кому»); man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
   // one — key человека, чья страница открыта
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', ren: null, preview: false, text: null,
-    ev: null, card: null, past: false, tf: null, busy: false, stale: false, fill: null, pair: '', man: null, one: '' };
+    ev: null, card: null, past: false, tf: null, busy: false, stale: false, fill: null, pair: '', man: null, one: '', conv: { sum: '', from: '', to: '' } };
   const $app = document.getElementById('app'), BOOT = $app.innerHTML;
   let hit = {}; // data-* нажатой кнопки: бледнеет, пока идёт запись (render)
   let nav = 0; // номер перехода: ответ сервера, пришедший после следующего перехода, экран не трогает
@@ -690,8 +690,26 @@
 
   // Курсы, по которым считаются долги: 1 дорогой валюты в дешёвой, какая бы ни была основной, — «1 RUB = 320 VND», а не «1 VND = 0 RUB»
   function ratesHtml() {
-    const [main, ...rest] = S.d.trip.curs, one = (a, b, v) => `<div class="card"><div class="hint">1 ${esc(a)}</div><b>${esc(money(round_(v, v < 100 ? 2 : 0), b))}</b></div>`;
-    return !rest.length ? '' : '<h3 class="day">Курс</h3><div class="rates">' + rest.map(c => { const r = S.d.rates[c]; return r < 1 ? one(main, c, 1 / r) : one(c, main, r); }).join('') + '</div>';
+    const curs = S.d.trip.curs, R = S.d.rates, one = (a, b, v) => `<div class="card"><div class="hint">1 ${esc(a)}</div><b>${esc(money(round_(v, v < 100 ? 2 : 0), b))}</b></div>`;
+    return curs.length < 2 ? '' : '<h3 class="day">Курс</h3><div class="rates">' + curs.flatMap((a, i) => curs.slice(i + 1).map(b => (R[b] < R[a] ? one(a, b, R[a] / R[b]) : one(b, a, R[b] / R[a])))).join('') +
+      '</div>' + convHtml();
+  }
+
+  // Быстрый пересчёт по этим же курсам: сверху число и его валюта, снизу результат. Выбор живёт, пока открыто приложение
+  function convHtml() {
+    const curs = S.d.trip.curs, v = S.conv;
+    if (!curs.includes(v.from) || !curs.includes(v.to)) [v.from, v.to] = curs; // первый раз или валюты другой поездки
+    const pick = (k, label) => `<select data-c="${k}" aria-label="${label}">${curs.map(c => `<option${c === v[k] ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
+    return `<div class="card conv">${numInput('data-c="sum" aria-label="Сколько перевести"', v.sum, '0')}${pick('from', 'Из какой валюты')}<output>${converted()}</output>${pick('to', 'В какую валюту')}</div>`;
+  }
+  const converted = () => fmt_(convert_((num_(S.conv.sum) || 0) * S.d.rates[S.conv.from], S.conv.to, S.d.rates));
+  function conv(el) {
+    const v = S.conv, k = el.dataset.c, was = v[k];
+    if (k === 'sum') spaced(el);
+    v[k] = el.value;
+    if (v.from === v.to) v[k === 'from' ? 'to' : 'from'] = was; // выбрали ту же валюту — меняются местами
+    $app.querySelectorAll('.conv select').forEach(s => (s.value = v[s.dataset.c]));
+    $app.querySelector('.conv output').textContent = converted();
   }
 
   // Первый экран поездки: под названием — день поездки, плитки разделов, курсы и план на сегодня. Событие из него открывается здесь же
@@ -910,6 +928,7 @@
   }
   document.addEventListener('input', e => {
     const el = e.target, k = el.dataset.k, s = el.dataset.s, p = el.dataset.p;
+    if (el.dataset.c != null) return conv(el);
     if (el.dataset.r != null) { S.ren.name = el.value; return; }
     if (el.dataset.x != null) { S.text = el.value; return fit(); }
     if (el.dataset.w != null) { spaced(el); S.fill.amount = el.value; return refresh(); }

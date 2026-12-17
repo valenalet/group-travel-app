@@ -127,8 +127,25 @@ assert.match(await page.locator('.head .hint').innerText(), YEARS);
 assert.equal(await page.locator('.head [data-act=editTrip]').count(), 0, 'поездку правят со стартового экрана, не из шапки');
 // под плитками — курсы и план на сегодня; вписать сумму «Рыбного ресторана» и подтвердить возврат Дины — в разделах
 assert.equal(flat([await page.locator('.head + .days').innerText()])[0], '4 день из 14 29%', 'сразу под названием, над плитками');
-assert.deepEqual(flat(await page.locator('main > .card').allInnerTexts()), ['9:00 Завтрак Отель 14:00 Выезд на пляж Холл отеля А Б']);
-assert.deepEqual(flat(await page.locator('.rates > .card').allInnerTexts()), ['1 USD 25 000 VND', '1 RUB 320 VND'], 'курсы — отдельными плашками');
+assert.deepEqual(flat(await page.locator('main > .card:not(.conv)').allInnerTexts()), ['9:00 Завтрак Отель 14:00 Выезд на пляж Холл отеля А Б']);
+assert.deepEqual(flat(await page.locator('.rates > .card').allInnerTexts()), ['1 USD 25 000 VND', '1 RUB 320 VND', '1 USD 78,13 RUB'], 'курсы — отдельными плашками, каждая пара валют');
+// конвертер под курсами: число, из какой валюты, в какую; выбрали ту же валюту — меняются местами
+{
+  const sum = page.locator('.conv input'), from = page.locator('[data-c=from]'), to = page.locator('[data-c=to]');
+  const state = async () => [await sum.inputValue(), await from.inputValue(), flat([await page.locator('.conv output').innerText()])[0], await to.inputValue()].join(' ');
+  assert.equal(await state(), ' VND 0 USD');
+  await sum.pressSequentially('1250000');
+  assert.equal(await state(), '1 250 000 VND 50 USD');
+  await to.selectOption('RUB');
+  assert.equal(await state(), '1 250 000 VND 3 906,25 RUB');
+  await from.selectOption('RUB');
+  assert.equal(await state(), '1 250 000 RUB 400 000 000 VND', 'местами');
+  await from.selectOption('USD');
+  await sum.fill('0.5');
+  assert.equal(await state(), '0,5 USD 12 500 VND');
+  await sum.fill('abc');
+  assert.equal(await state(), ' USD 0 VND', 'не число — 0');
+}
 assert.doesNotMatch(await main(), /Потрачено|Мой баланс/, 'итоги в обзоре ничего не дают сделать');
 assert.match((await page.locator('h3.day').allInnerTexts()).join('|'), /^Курс\|Сегодня, \d\d\.\d\d$/, 'заголовки — над карточками');
 assert.deepEqual(flat(await page.locator('[data-act=ev]').allInnerTexts()).map(s => s.split(' ')[0]), ['9:00', '14:00'], 'только сегодняшнее');
@@ -733,7 +750,7 @@ await enter(2);
 assert.match(flat([await page.locator('.days').innerText()])[0], /^\d+ (день|дня|дней) до поездки$/, 'до поездки — сколько осталось, без полосы');
 assert.equal(await page.locator('[data-act=newEv]').count(), 0, 'до поездки «Сегодня» и ＋ в обзоре нет');
 if (OUT) await shot('09b-before-trip');
-assert.equal(await page.locator('main > .card').count(), 0, 'на сегодня пусто');
+assert.equal(await page.locator('main > .card:not(.conv)').count(), 0, 'на сегодня пусто');
 await tab('plan');
 assert.match(await main(), /Вылет/);
 assert.equal(await page.locator('[data-act=preview]').count(), 0, 'чата нет — отправлять некуда');
@@ -1067,13 +1084,13 @@ await p2.locator('body:not(.stale)').waitFor();
 wait = 0;
 // вход в поездку из памяти телефона и «назад» — снова список
 // основная валюта — рубль: курс донга — сколько донгов за рубль, иначе вышло бы «1 VND = 0 RUB». Валюта одна — курсов нет
-for (const [curs, want] of [[['RUB', 'USD', 'VND'], ['1 USD 78,13 RUB', '1 RUB 320 VND']], [['RUB'], []]]) {
+for (const [curs, want] of [[['RUB', 'USD', 'VND'], ['1 USD 78,13 RUB', '1 RUB 320 VND', '1 USD 25 000 VND']], [['RUB'], []]]) {
   reply = { ok: true, result: { ...LOAD, trip: { ...LOAD.trip, curs }, rates: { RUB: 1, USD: 78.125, VND: 0.003125 } } };
   await p2.click('[data-act=trip][data-v="1"]');
   await p2.locator('.tiles').waitFor();
   await p2.locator('body:not(.stale)').waitFor();
   assert.deepEqual(flat(await p2.locator('.rates > .card').allInnerTexts()), want);
-  assert.equal(await p2.locator('h3:text-is("Курс")').count(), want.length ? 1 : 0);
+  assert.deepEqual([await p2.locator('h3:text-is("Курс")').count(), await p2.locator('.conv').count()], want.length ? [1, 1] : [0, 0]);
   reply = { ok: true, result: HOME };
   await p2.click('[data-act=back]');
   await p2.locator('body:not(.stale) [data-act=trip]').first().waitFor();
