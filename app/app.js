@@ -516,14 +516,6 @@
       '</tbody>' + (two.every(all) ? `<tfoot>${line('Всего', all)}</tfoot>` : '') + '</table>';
   }
 
-  // Что стало с долгом после ✓: пара — как в «Балансе»
-  function afterReturn(r) {
-    const me = S.d.me, other = known(known(r.from) === me ? r.to : r.from), t = other && debts().my.find(x => [x.from, x.to].includes(other));
-    const left = t && money(convert_(t.amount, S.cur, S.d.rates), S.cur);
-    return 'Записано' + (!other ? '' : t ? (t.to === me ? `. ${other} ещё ${did(other, 'должен', 'должна')} ${left}` : `. Теперь ${t.from} → ${t.to}: ${left}`)
-      : known(r.to) === me ? `. ${other} тебе больше не ${did(other, 'должен', 'должна')}` : '. Долга больше нет');
-  }
-
   // Под человеком в «По людям» — с кем он в долгах. «Получить» / «Отдать» — долг пары за траты (pairDebts_ без возвратов), «Осталось» —
   // с возвратами, со знаком: плюс — ему. «Итого» по «Осталось» — его итог в строке. Кружки на узком экране прячет CSS
   function peerHtml(n, cv) {
@@ -541,19 +533,16 @@
 
   function balanceHtml() {
     const d = S.d, c = S.cur, b = debts(), cv = v => convert_(v, c, d.rates), cash = v => money(v, c);
-    // нажатие на строку (не на ✓) раскрывает под ней, из чего сложился долг; раскрыта одна. ✓ — возврат на весь долг (ACT.paid)
+    // «Отдать» — кому должен я; кто должен мне — в «По людям». Нажатие на строку (не на ✓) раскрывает под ней, из чего сложился долг;
+    // раскрыта одна. ✓ — возврат на весь долг (ACT.paid), номер строки — в общем debts().my: по нему его найдёт ✓
     const item = (t, i) => {
-      const key = t.from + '→' + t.to, get = t.to === d.me, who = get ? t.from : t.to;
-      return `<div class="card debt"><div class="item tap" data-act="pair" data-v="${esc(key)}">${ava(who)}<div class="grow">${esc(who)}</div>` +
-        `<div class="sum ${get ? 'plus' : 'minus'}">${esc(pm((get ? 1 : -1) * cv(t.amount), cash))}</div>` +
-        `<button class="btn small ghost icon" data-act="paid" data-v="${i}" aria-label="${did(d.me, get ? 'Получил' : 'Отдал')}">✓</button></div>` +
+      const key = t.from + '→' + t.to;
+      return `<div class="card debt"><div class="item tap" data-act="pair" data-v="${esc(key)}">${ava(t.to)}<div class="grow">${esc(t.to)}</div>` +
+        `<div class="sum minus">${esc(pm(-cv(t.amount), cash))}</div>` +
+        `<button class="btn small ghost icon" data-act="paid" data-v="${i}" aria-label="${did(d.me, 'Отдал')}">✓</button></div>` +
         (S.pair === key ? `<div class="why hint">${whyHtml(t, cv)}</div>` : '') + '</div>';
     };
-    // me — моё место в долге; номер строки — в общем debts().my: по нему его найдёт ✓
-    const list = (title, me) => {
-      const rows = b.my.map((t, i) => (t[me] === d.me ? item(t, i) : '')).join('');
-      return rows && `<h3 class="day">${title}</h3>${rows}`;
-    };
+    const give = b.my.map((t, i) => (t.from === d.me ? item(t, i) : '')).join('');
     // «По людям»: итог каждого; нажатие раскрывает, с кем он в долгах (peerHtml), раскрыт один. Переименовать — на странице человека
     let h = '<h3 class="day">По людям</h3>' + names().map(n => {
       const v = cv(b.balances[n]);
@@ -563,7 +552,7 @@
     // текст — как уйдёт в чат; должники в начале строк станут там упоминаниями (sendDebts)
     h += S.preview ? '<div class="card">' + askSend(debtText_(b.moves, d.people, c, d.rates, false), '') + '</div>'
       : '<button class="btn ghost" data-act="preview">Отправить в чат долги всех</button>';
-    h += b.my.length ? list('Получить', 'to') + list('Отдать', 'from') : '<div class="card hint">Ты в расчёте со всеми</div>';
+    h += '<h3 class="day">Отдать</h3>' + (give || `<div class="card hint">${b.my.length ? 'Ты никому не ' + did(d.me, 'должен', 'должна') : 'Ты в расчёте со всеми'}</div>`);
     if (d.problems.length) {
       h += '<h3 class="day">Не посчитано</h3><div class="card">' + d.problems.map(p => `<div class="item err">${esc(p)}</div>`).join('') +
         '<div class="hint" style="margin-top:6px">Поправь эти строки в таблице поездки</div></div>';
@@ -801,9 +790,9 @@
     paid: i => {
       const t = debts().my[i], d = S.d, amount = convert_(t.amount, S.cur, d.rates);
       run(async () => {
-        const r = await api('save', { kind: 'return', data: { date: d.today, from: t.from, to: t.to, amount, cur: S.cur } });
-        setData(r);
-        return afterReturn(S.d.returns.find(x => String(x.id) === String(r.id)));
+        setData(await api('save', { kind: 'return', data: { date: d.today, from: t.from, to: t.to, amount, cur: S.cur } }));
+        const left = debts().my.find(x => [x.from, x.to].includes(t.to)); // остаток — разве что от округления
+        return 'Записано. ' + (left ? `Теперь ${left.from} → ${left.to}: ${money(convert_(left.amount, S.cur, S.d.rates), S.cur)}` : 'Долга больше нет');
       });
     },
     pair: k => { S.pair = S.pair === k ? '' : k; render(); },
