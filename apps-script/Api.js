@@ -15,8 +15,6 @@ const API = {
     if (old && norm_(old.status) === 'отменена') throw new Error('Запись отменена: её уже не исправить');
     o.rate = old && String(old.cur).trim().toUpperCase() === o.cur && Number(old.rate) > 0 ? old.rate : rates_(trip, write)[o.cur];
     const id = old ? old.id : Math.max(0, ...readRows_(key, 'id').map(r => Number(r.id) || 0)) + 1;
-    // Возврат входит в долги, когда получатель подтвердит, что получил (confirmReturn): записал или исправил не он — снова ждёт
-    if (req.kind === 'return') o.status = o.to === me ? 'Активна' : 'Ждёт подтверждения';
     writeRow_(key, Object.assign(old ? { row: old.row } : { id, status: 'Активна', by: me }, o, { editedBy: me, edited: stamp_(trip) }));
     return Object.assign({ id }, apiLoad_(trip, user, write));
   },
@@ -46,18 +44,6 @@ const API = {
     const next = normWait_(list.map(s => (s === mine ? { name: s.name, amount: v } : s)), total, cur), split = splitExpense_(total, next, cur);
     if (split.error) throw new Error(split.error);
     writeRow_('expenses', { row: old.row, shares: sharesText_(next), editedBy: me, edited: stamp_(trip) });
-    return apiLoad_(trip, user, write);
-  },
-  // Ответ получателя на возврат, записанный другим: получил — входит в долги; got: false («Ещё нет») — не входит, подтвердить можно позже.
-  // Пишет только статус, как fillShare — только «Доли»
-  confirmReturn: (req, user, write) => {
-    const trip = reqTrip_(req, user), me = access_(trip, user, write);
-    write();
-    const old = record_('returns', req.id), st = norm_(old.status);
-    if (st === 'отменена') throw new Error('Возврат отменён: его уже не подтвердить');
-    if (norm_(old.to) !== norm_(me)) throw new Error('Подтвердить может только ' + old.to);
-    if (!awaiting_(st)) throw new Error('Возврат уже подтверждён');
-    writeRow_('returns', { row: old.row, status: req.got === false ? 'Ещё не получен' : 'Активна', editedBy: me, edited: stamp_(trip) });
     return apiLoad_(trip, user, write);
   },
   // Стартовый экран: свои поездки с теми, кто едет, компания без Telegram ID (первым — сам), можно ли создать поездку и править компанию,
@@ -260,7 +246,7 @@ function apiLoad_(trip, user, write) {
     noId().forEach(p => writeRow_('plan', { row: p.row, id: ++max }));
   }
   const rows = key => readRows_(key, 'id').map(r =>
-    Object.assign(r, { date: isoOf_(r.date), status: canon_(r.status, ['Активна', 'Отменена', ...RETURN_WAITS]), edited: isoOf_(r.edited, true) }));
+    Object.assign(r, { date: isoOf_(r.date), status: canon_(r.status, ['Активна', 'Отменена']), edited: isoOf_(r.edited, true) }));
   // заголовок курсов: на какой день курс ЦБ и у каких валют вписан свой (основная — всегда 1)
   const R = readRows_('rates', 'cur').filter(r => trip.curs.slice(1).includes(String(r.cur).trim().toUpperCase()));
   const expenses = rows('expenses'), returns = rows('returns'), list = v => String(v).split(',').map(s => s.trim()).filter(Boolean);

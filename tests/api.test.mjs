@@ -462,42 +462,22 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   const E2 = { ID: 2, Дата: today, 'За что': 'Такси', Сумма: 30, Валюта: 'USD', Курс: 25000, Платил: 'Аня', Доли: 'Аня: 10; Борис: 33,33%; Вера',
     Статус: 'Активна', Записал: 'Борис', Изменил: 'Борис', Изменено: 'сейчас', Комментарий: '' };
   assert.deepEqual(row('Расходы', 3), E2);
-  // Возврат записала Вера, а не получатель: ждёт, пока Аня подтвердит. В долги не входит и не ошибка
+  // Возврат записала Вера, а не получатель: в долгах сразу, кто бы ни записал (ошибся — отменят)
   r = ok(vera, 'save', back());
   assert.equal(r.id, 1);
-  const R1 = { ID: 1, Дата: today, Кто: 'Борис', Кому: 'Аня', Сумма: 4, Валюта: 'USD', Курс: 25000, Статус: 'Ждёт подтверждения',
+  const R1 = { ID: 1, Дата: today, Кто: 'Борис', Кому: 'Аня', Сумма: 4, Валюта: 'USD', Курс: 25000, Статус: 'Активна',
     Записал: 'Вера', Изменил: 'Вера', Изменено: 'сейчас' };
   assert.deepEqual(row('Возвраты', 2), R1);
-  assert.deepEqual(r.returns.map(x => [x.row, x.id, x.date, x.from, x.to, x.amount, x.cur, x.rate, x.status, x.by]), [[2, 1, today, 'Борис', 'Аня', 4, 'USD', 25000, 'Ждёт подтверждения', 'Вера']]);
-  assert.deepEqual([r.problems, run(fake).balances_(r.expenses, r.returns, ['Аня', 'Борис', 'Вера']).balances.Борис], [[], -350000]);
-  // confirmReturn: подтверждает только получатель; ошибка — ничего не записано
-  const waiting = books();
-  fail(boris, 'confirmReturn', { id: 1 }, /^Подтвердить может только Аня$/);
-  fail(anya, 'confirmReturn', { id: 9 }, /Этой записи уже нет/);
-  fail(boris, 'confirmReturn', { id: 1, got: false }, /^Подтвердить может только Аня$/);
-  assert.equal(books(), waiting);
-  // «Ещё нет»: в долги по-прежнему не входит и не ошибка, подтвердить можно потом; правка не получателем — снова вопрос
-  const late = Object.assign({}, R1, { Статус: 'Ещё не получен', Изменил: 'Аня' });
-  r = ok(anya, 'confirmReturn', { id: 1, got: false });
-  assert.deepEqual(row('Возвраты', 2), late);
-  assert.deepEqual([r.returns[0].status, r.problems, run(fake).balances_(r.expenses, r.returns, ['Аня', 'Борис', 'Вера']).balances.Борис], ['Ещё не получен', [], -350000]);
-  ok(vera, 'save', Object.assign(back(), { id: 1 }));
-  assert.deepEqual(row('Возвраты', 2), R1);
-  ok(anya, 'confirmReturn', { id: 1, got: false });
-  r = ok(anya, 'confirmReturn', { id: 1 });
-  assert.deepEqual(row('Возвраты', 2), Object.assign({}, R1, { Статус: 'Активна', Изменил: 'Аня' }));
-  assert.deepEqual([r.returns[0].status, run(fake).balances_(r.expenses, r.returns, ['Аня', 'Борис', 'Вера']).balances.Борис], ['Активна', -250000]);
-  fail(anya, 'confirmReturn', { id: 1 }, /^Возврат уже подтверждён$/);
-  fail(anya, 'confirmReturn', { id: 1, got: false }, /^Возврат уже подтверждён$/);
-  // Правка не получателем — снова ждёт; получатель сохранил сам — сразу «Активна», и новый тоже
+  assert.deepEqual(r.returns.map(x => [x.row, x.id, x.date, x.from, x.to, x.amount, x.cur, x.rate, x.status, x.by]), [[2, 1, today, 'Борис', 'Аня', 4, 'USD', 25000, 'Активна', 'Вера']]);
+  assert.deepEqual([r.problems, run(fake).balances_(r.expenses, r.returns, ['Аня', 'Борис', 'Вера']).balances.Борис], [[], -250000]);
+  // правка — статус прежний, и новый тоже «Активна»
   ok(boris, 'save', Object.assign(back(), { id: 1 }));
   assert.deepEqual(row('Возвраты', 2), Object.assign({}, R1, { Изменил: 'Борис' }));
   ok(anya, 'save', Object.assign(back(), { id: 1 }));
-  assert.deepEqual(row('Возвраты', 2), Object.assign({}, R1, { Статус: 'Активна', Изменил: 'Аня' }));
+  assert.deepEqual(row('Возвраты', 2), Object.assign({}, R1, { Изменил: 'Аня' }));
   r = ok(anya, 'save', back({ amount: 1 }));
   assert.deepEqual([r.id, row('Возвраты', 3).Статус], [2, 'Активна']);
   ok(anya, 'cancel', { kind: 'return', id: 2 });
-  fail(anya, 'confirmReturn', { id: 2 }, /^Возврат отменён: его уже не подтвердить$/);
 
   // Ошибки формы: ничего не записано. Три доли по 33,33% от 100 — не весь расход
   const before = books();
@@ -995,9 +975,7 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   // меньше переводов дало бы «Вера → Борис 300 000, Вера → Аня 200 000»: такой перевод ни одним расходом не объяснить
   assert.equal(debts(), 'Кто кому переводит:\n' + VERA_A + ' → Аня: 500 000 VND\n' + ANYA_A + ' → Борис: 300 000 VND');
   api(fake, VERA, 'save', { trip: '1', kind: 'return', data: { date: today, from: 'Вера', to: 'Аня', amount: 500000, cur: 'VND' } });
-  assert.equal(debts(), 'Кто кому переводит:\n' + VERA_A + ' → Аня: 500 000 VND\n' + ANYA_A + ' → Борис: 300 000 VND', 'ждёт подтверждения — не считается');
-  api(fake, ANYA, 'confirmReturn', { trip: '1', id: 1 });
-  assert.equal(debts(), 'Кто кому переводит:\n' + ANYA_A + ' → Борис: 300 000 VND');
+  assert.equal(debts(), 'Кто кому переводит:\n' + ANYA_A + ' → Борис: 300 000 VND', 'возврат записала Вера, а не получатель, — в долгах сразу');
 }
 
 // ---------- sendPlan: текст плана со страницы — в чат поездки как есть. В таблицу не пишет, утренний план не отменяет ----------

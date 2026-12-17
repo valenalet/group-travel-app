@@ -183,8 +183,6 @@
   .time { flex: none; width: 46px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .preview { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--field); white-space: pre-line; }
   .preview:first-child { margin-top: 0; }
-  .send { margin-top: 10px; }
-  .under { margin: -6px 4px 12px; } /* подпись под карточкой */
   .btn.small.icon { min-width: 44px; padding: 0; font-size: 18px; } /* ✓ / ✕ в строке долга */
   /* под строкой долга — таблица: траты слева, столбец на каждого из двоих */
   .item:has(+ .why) { border-bottom: 0; }
@@ -195,6 +193,12 @@
   .why tbody td:first-child { color: var(--text); }
   .why tfoot td { border-top: 1px solid var(--line); padding-top: 8px; padding-bottom: 0; font-weight: 600; }
   .why tbody:last-child tr:last-child td { padding-bottom: 0; }
+  /* под человеком в «По людям»: четыре столбца — на узком экране мельче, на самом узком без кружков */
+  .why .nw { display: inline-flex; align-items: center; gap: 6px; }
+  .why .ava { width: 20px; height: 20px; font-size: 10px; }
+  .debt .item > .ava { width: 32px; height: 32px; font-size: 14px; }
+  @media (max-width: 389px) { .why.wide { font-size: 13px; } .why.wide :is(td, th) { padding-left: 8px; } }
+  @media (max-width: 339px) { .why .ava { display: none; } }
   nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
   nav button { flex: 1; min-height: 56px; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--hint); font-size: 12px; line-height: 14px; }
   nav button span { font-size: 20px; line-height: 22px; }
@@ -226,7 +230,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=46"></script>
-<script src="app.js?v=46"></script>
+<script src="../apps-script/Logic.js?v=47"></script>
+<script src="app.js?v=47"></script>
 </body>
 </html>
