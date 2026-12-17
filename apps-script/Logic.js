@@ -219,12 +219,13 @@ function mention_(p) {
     : html_(p.name);
 }
 
-// «Кто кому переводит» в валюте cur: пары с долгом из pairDebts_. html — разметка Telegram с упоминанием должника, иначе просто имена
+// «Кто кому переводит» в валюте cur: пары с долгом из pairDebts_. html — разметка Telegram с упоминанием должника, иначе просто имена.
+// Строки одного должника — подряд, блоком; блоки — через пустую строку, в порядке, в каком должник встретился первый раз
 function debtText_(transfers, people, cur, rates, html) {
   if (!transfers.length) return 'Все в расчёте';
   const debtor = name => { const p = people.find(x => x.name === name) || { name }; return html ? mention_(p) : name; };
-  return 'Кто кому переводит:\n' + transfers.map(t =>
-    debtor(t.from) + ' → ' + (html ? html_(t.to) : t.to) + ': ' + fmt_(convert_(t.amount, cur, rates)) + ' ' + cur).join('\n');
+  const line = t => debtor(t.from) + ' → ' + (html ? html_(t.to) : t.to) + ': ' + fmt_(convert_(t.amount, cur, rates)) + ' ' + cur;
+  return 'Кто кому переводит:\n\n' + [...new Set(transfers.map(t => t.from))].map(n => transfers.filter(t => t.from === n).map(line).join('\n')).join('\n\n');
 }
 
 // «14:00 — Выезд, Аэропорт, ссылка»; без времени — только текст. html — текст экранирован для parse_mode HTML

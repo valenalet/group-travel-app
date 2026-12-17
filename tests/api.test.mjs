@@ -541,13 +541,13 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   assert.deepEqual(ok(anya, 'sendDebts', { cur: 'VND' }), {});
   fake.lock.busy = false;
   assert.deepEqual(msgs().at(-1), { method: 'sendMessage', chat_id: '-101', parse_mode: 'HTML', reply_markup: button,
-    text: 'Кто кому переводит:\n<a href="tg://user?id=3">Вера</a> → Аня: 250 000 VND\n@boris → Аня: 150 000 VND' });
+    text: 'Кто кому переводит:\n\n<a href="tg://user?id=3">Вера</a> → Аня: 250 000 VND\n\n@boris → Аня: 150 000 VND' });
   // Telegram не принял упоминания — те же имена текстом, кнопка на месте; не принял и текст — ошибка странице
   fake.fail.sendMessage = p => p.parse_mode && "Bad Request: can't parse entities";
   ok(anya, 'sendDebts', { cur: 'RUB' });
   assert.deepEqual(msgs().slice(-2).map(m => [m.parse_mode, m.text, m.reply_markup]), [
-    ['HTML', 'Кто кому переводит:\n<a href="tg://user?id=3">Вера</a> → Аня: 781,25 RUB\n@boris → Аня: 468,75 RUB', button],
-    [undefined, 'Кто кому переводит:\nВера → Аня: 781,25 RUB\nБорис → Аня: 468,75 RUB', button]]);
+    ['HTML', 'Кто кому переводит:\n\n<a href="tg://user?id=3">Вера</a> → Аня: 781,25 RUB\n\n@boris → Аня: 468,75 RUB', button],
+    [undefined, 'Кто кому переводит:\n\nВера → Аня: 781,25 RUB\n\nБорис → Аня: 468,75 RUB', button]]);
   fake.fail.sendMessage = 'Forbidden: bot was kicked from the group chat';
   fail(anya, 'sendDebts', { cur: 'VND' }, /Telegram не принял сообщение/);
   delete fake.fail.sendMessage;
@@ -978,9 +978,9 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   spend(BORIS, 'Борис', 'Аня', 300000);
   const ANYA_A = '<a href="tg://user?id=1">Аня</a>', VERA_A = '<a href="tg://user?id=3">Вера</a>';
   // меньше переводов дало бы «Вера → Борис 300 000, Вера → Аня 200 000»: такой перевод ни одним расходом не объяснить
-  assert.equal(debts(), 'Кто кому переводит:\n' + VERA_A + ' → Аня: 500 000 VND\n' + ANYA_A + ' → Борис: 300 000 VND');
+  assert.equal(debts(), 'Кто кому переводит:\n\n' + VERA_A + ' → Аня: 500 000 VND\n\n' + ANYA_A + ' → Борис: 300 000 VND');
   api(fake, VERA, 'save', { trip: '1', kind: 'return', data: { date: today, from: 'Вера', to: 'Аня', amount: 500000, cur: 'VND' } });
-  assert.equal(debts(), 'Кто кому переводит:\n' + ANYA_A + ' → Борис: 300 000 VND', 'возврат записала Вера, а не получатель, — в долгах сразу');
+  assert.equal(debts(), 'Кто кому переводит:\n\n' + ANYA_A + ' → Борис: 300 000 VND', 'возврат записала Вера, а не получатель, — в долгах сразу');
 }
 
 // ---------- sendPlan: текст плана со страницы — в чат поездки как есть. В таблицу не пишет, утренний план не отменяет ----------

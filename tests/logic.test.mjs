@@ -143,8 +143,11 @@ assert.equal(L.mention_({ name: 'Вера & Ко' }), 'Вера &amp; Ко');
 const people = [{ name: 'Аня', id: 1 }, { name: 'Борис', id: 2, nick: 'boris' }, { name: 'Вера', id: 3 }];
 const tr = [{ from: 'Борис', to: 'Аня', amount: 300000 }, { from: 'Вера', to: 'Аня', amount: 150000 }];
 assert.equal(L.debtText_(tr, people, 'VND', RATES, true),
-  'Кто кому переводит:\n@boris → Аня: 300 000 VND\n<a href="tg://user?id=3">Вера</a> → Аня: 150 000 VND');
-assert.equal(L.debtText_(tr, people, 'USD', RATES, false), 'Кто кому переводит:\nБорис → Аня: 11,81 USD\nВера → Аня: 5,91 USD');
+  'Кто кому переводит:\n\n@boris → Аня: 300 000 VND\n\n<a href="tg://user?id=3">Вера</a> → Аня: 150 000 VND');
+assert.equal(L.debtText_(tr, people, 'USD', RATES, false), 'Кто кому переводит:\n\nБорис → Аня: 11,81 USD\n\nВера → Аня: 5,91 USD');
+// строки одного должника — блоком, блоки — через пустую строку, по первому появлению должника
+assert.equal(L.debtText_([{ from: 'Борис', to: 'Аня', amount: 3 }, { from: 'Вера', to: 'Аня', amount: 2 }, { from: 'Борис', to: 'Вера', amount: 1 }], people, 'VND', RATES, false),
+  'Кто кому переводит:\n\nБорис → Аня: 3 VND\nБорис → Вера: 1 VND\n\nВера → Аня: 2 VND');
 assert.equal(L.debtText_([], people, 'VND', RATES, true), 'Все в расчёте');
 assert.equal(L.planText_([{ what: 'Сим-карта', where: ' ', link: '', time: '' }, { what: 'Обед', where: 'Кафе <А>', link: 'https://example.com', time: 0.5 }], '2026-12-20'),
   'План на 20.12.2026:\nСим-карта\n12:00 — Обед, Кафе <А>, https://example.com');

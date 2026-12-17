@@ -505,16 +505,17 @@ await toast(/^Возврат отменён$/);
 assert.equal(dialogs.at(-1), 'Борис: 860 000 VND. Отменить возврат?');
 assert.deepEqual([await gives(), (await backs()).length], [['Б Борис -860 000 VND ✓'], was.length - 1]);
 if (OUT) await shot('07b-history');
-// в чат — долги всех, не только мои: сначала текст, как уйдёт, его можно поправить, потом отправка
+// в чат — долги всех, не только мои: сначала текст, как уйдёт, его можно поправить, потом отправка. Строки одного должника — блоком,
+// блоки — через пустую строку
 await btn('Отправить в чат долги всех').click();
-const all = 'Кто кому переводит:\nГлеб → Борис: 2 250 000 VND\nАня → Борис: 860 000 VND\nГлеб → Вера: 820 000 VND\n' +
-  'Вера → Борис: 790 000 VND\nДина → Борис: 650 000 VND\nВера → Аня: 600 000 VND\nДина → Аня: 440 000 VND\nДина → Вера: 100 000 VND';
+const all = 'Кто кому переводит:\n\nГлеб → Борис: 2 250 000 VND\nГлеб → Вера: 820 000 VND\n\nАня → Борис: 860 000 VND\n\n' +
+  'Вера → Борис: 790 000 VND\nВера → Аня: 600 000 VND\n\nДина → Борис: 650 000 VND\nДина → Аня: 440 000 VND\nДина → Вера: 100 000 VND';
 assert.equal(await page.locator('.card [data-x]').inputValue(), all);
 if (OUT) await shot('07c-debts-send');
 let sent = page.waitForEvent('console', m => m.text().startsWith('[тест] в чат'));
 await page.click('[data-act=send]');
 await toast(/Отправлено в чат/);
-assert.match((await sent).text(), /<a href="tg:\/\/user\?id=4">Глеб<\/a> → Борис: 2 250 000 VND\n<a href="tg:\/\/user\?id=1">Аня<\/a> → Борис: 860 000 VND\n[^]*\n@dina → Борис: 650 000 VND/, 'в чат — с упоминаниями');
+assert.match((await sent).text(), /<a href="tg:\/\/user\?id=4">Глеб<\/a> → Борис: 2 250 000 VND\n<a href="tg:\/\/user\?id=4">Глеб<\/a> → Вера: 820 000 VND\n\n<a href="tg:\/\/user\?id=1">Аня<\/a> → Борис: 860 000 VND\n[^]*\n\n@dina → Борис: 650 000 VND/, 'в чат — с упоминаниями');
 assert.equal(await page.locator('[data-x]').count(), 0);
 // поправленный текст уходит как есть, должники в начале строк — всё равно упоминаниями
 await btn('Отправить в чат долги всех').click();
