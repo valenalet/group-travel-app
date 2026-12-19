@@ -193,12 +193,12 @@
   .why tfoot td { border-top: 1px solid var(--line); padding-top: 8px; padding-bottom: 0; font-weight: 600; }
   .why tbody:last-child tr:last-child td { padding-bottom: 0; }
   /* под человеком в «По людям»: четыре столбца — на узком экране мельче, на самом узком без кружков */
-  /* «К переводу» под «За что»: сумма, валюта, ⧉; курс — ярлыком справа */
-  .pay { margin-top: 14px; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--field); }
+  /* «К переводу» под «За что»: сумма, валюта, ⧉; курс — ярлыком справа. Подложка шире таблицы на 8px — текст и ⧉ ровно по её краям */
+  .pay { margin: 14px -8px 0; padding: 8px; border-radius: 12px; background: var(--field); }
   .pay .line { display: flex; align-items: center; gap: 6px; }
   .pay output { color: var(--text); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .pay select { min-height: 30px; padding: 4px 18px 4px 8px; font-size: 13px; line-height: 18px; background-color: var(--card); background-position: right 6px center; background-size: 8px 6px; }
-  .pay .tool { flex: none; width: 30px; height: 30px; }
+  .pay .tool { flex: none; width: 30px; height: 30px; margin-right: -8px; }
   .pay .tag { display: flex; justify-content: flex-end; margin: 6px 0 2px; }
   .pay .tag span { padding: 2px 8px; border-radius: 999px; background: var(--card); font-size: 12px; line-height: 18px; }
   .why .nw { display: inline-flex; align-items: center; gap: 6px; }
@@ -237,7 +237,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=58"></script>
-<script src="app.js?v=58"></script>
+<script src="../apps-script/Logic.js?v=59"></script>
+<script src="app.js?v=59"></script>
 </body>
 </html>
