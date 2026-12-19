@@ -553,14 +553,12 @@
     h += S.preview ? '<div class="card">' + askSend(debtText_(b.moves, d.people, c, d.rates, false), '') + '</div>'
       : '<button class="btn ghost" data-act="preview">Отправить в чат долги всех</button>';
     h += '<h3 class="day">Отдать</h3>' + (give || `<div class="card hint">${b.my.length ? 'Ты никому не ' + did(d.me, 'должен', 'должна') : 'Ты в расчёте со всеми'}</div>`);
-    // мои возвраты по дням, свёрнуты, как прошедшие дни плана. ↶ отменяет возврат (cancel): долг возвращается, строка в таблице остаётся «Отменена»
-    const log = d.returns.filter(r => r.status === 'Активна' && [known(r.from), known(r.to)].includes(d.me))
+    // что отдал я, по дням, свёрнуто, как прошедшие дни плана (полученные — только в «По людям»). ↶ отменяет возврат (cancel):
+    // долг возвращается, строка в таблице остаётся «Отменена»
+    const log = d.returns.filter(r => r.status === 'Активна' && known(r.from) === d.me)
       .sort((x, y) => String(y.date).localeCompare(x.date) || y.id - x.id); // в один день — по номеру: новые сверху
-    const row = r => {
-      const gave = known(r.from) === d.me;
-      return `<div class="item"><div class="grow"><div class="t">${esc(gave ? r.to : r.from)}</div><div class="hint">${did(d.me, gave ? 'отдал' : 'получил')}</div></div>` +
-        `<div class="sum">${esc(money(num_(r.amount), r.cur))}</div><button class="btn small ghost icon" data-act="undo" data-v="${esc(r.id)}" aria-label="Отменить">${UNDO}</button></div>`;
-    };
+    const row = r => `<div class="item"><div class="grow"><div class="t">${esc(r.to)}</div><div class="hint">${did(d.me, 'отдал')}</div></div>` +
+      `<div class="sum">${esc(money(num_(r.amount), r.cur))}</div><button class="btn small ghost icon" data-act="undo" data-v="${esc(r.id)}" aria-label="Отменить">${UNDO}</button></div>`;
     if (log.length) h += `<button class="btn ghost" data-act="log">${S.log ? 'Скрыть историю возвратов' : 'История возвратов'}</button>` + (!S.log ? ''
       : [...new Set(log.map(r => r.date))].map(t => `<h3 class="day">${esc(dayTitle(t))}</h3><div class="card">` + log.filter(r => r.date === t).map(row).join('') + '</div>').join(''));
     return h;

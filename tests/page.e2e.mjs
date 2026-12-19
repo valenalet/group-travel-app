@@ -493,12 +493,13 @@ assert.deepEqual([await gives(), await page.locator('h3:text-is("Отдать") 
 if (OUT) await shot('07a-paid');
 assert.equal(await tile(), '⚖️ Баланс', 'отдавать некому — числа нет');
 await tab('balance');
-// «По людям» — наверху, «История возвратов» — внизу, свёрнута: мои возвраты по дням, новые сверху, у каждого ↶
+// «По людям» — наверху, «История возвратов» — внизу, свёрнута: что отдала я, по дням, новые сверху, у каждого ↶;
+// полученного (Глеб вернул Ане 20 $) здесь нет
 assert.deepEqual([await page.locator('main h3').first().innerText(), await page.locator('[data-act=undo]').count()], ['По людям', 0]);
 await btn('История возвратов').click();
 const backs = () => page.locator('.item:has([data-act=undo])').evaluateAll(l => l.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
 const was = await backs();
-assert.deepEqual(was.slice(0, 2), ['Борис отдала 860 000 VND', 'Глеб отдала 60 000 VND']);
+assert.deepEqual(was, ['Борис отдала 860 000 VND', 'Глеб отдала 60 000 VND']);
 assert.match(await page.locator('[data-act=log] + h3').innerText(), /^Сегодня, /);
 // ↶ — после вопроса возврат отменён: долг Борису снова с ✓
 await page.locator('.item:has([data-act=undo])', { hasText: 'Борис' }).locator('[data-act=undo]').click();
