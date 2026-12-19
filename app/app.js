@@ -314,7 +314,7 @@
   function formHtml() {
     const f = S.f, ret = S.kind === 'return';
     let h = S.edit || ret ? `<div class="row head"><h2 class="grow">${ret ? 'Возврат' : 'Расход'}${S.edit ? ' #' + esc(S.edit) : ''}</h2>` +
-      '<button class="btn small ghost" data-act="close">Закрыть</button></div>' : '';
+      '<button class="btn small ghost" data-act="close">Закрыть</button></div>' : '<h3 class="day">Новый расход</h3>'; // свой заголовок — не сливаться с «Запиши свою часть» над ней
     h += '<div class="card">' + dateRow('Дата');
     if (ret) {
       h += '<label>Кто отдал</label>' + people('set', n => f.from === n, 'from') + '<label>Кому</label>' + people('set', n => f.to === n, 'to') +
@@ -467,7 +467,7 @@
   function waitHtml() {
     const list = mine();
     return !list.length ? '' : '<h3 class="day">Запиши свою часть</h3><div class="card">' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
-      `<div class="grow"><div class="t">${esc(o.what || 'Без названия')}</div><div class="hint">${esc(paidBy(o))}</div></div>` +
+      `<div class="grow">${esc(o.what || 'Без названия')}</div>` + // кто платил — в самой форме «Моя часть»
       `<div class="sum">${esc(money(num_(o.amount), o.cur))}</div></div>`).join('') + '</div>';
   }
 

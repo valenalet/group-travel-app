@@ -239,7 +239,8 @@ assert.equal(await banner().count(), 0, 'в обзоре — только чис
 await tab('plan');
 assert.equal(await banner().count(), 0, 'над планом её нет');
 await tab('expense');
-assert.equal(flat([await banner().innerText()])[0], 'Рыбный ресторан платил: Борис 2 400 000 VND');
+assert.equal(flat([await banner().innerText()])[0], 'Рыбный ресторан 2 400 000 VND', 'кто платил — уже в форме');
+assert.deepEqual(await page.locator('h3.day').allInnerTexts(), ['Запиши свою часть', 'Новый расход'], 'у формы — свой заголовок');
 await banner().locator('[data-act=fill]').click();
 assert.equal(await page.locator('h2').innerText(), 'Моя часть');
 assert.match(flat([await main()])[0], /Рыбный ресторан \d\d\.\d\d · платил: Борис Всего 2 400 000 VND Борис 900 000 VND Дина 500 000 VND Осталось 1 000 000 VND Ещё не вписали: Глеб Моя часть/);
@@ -949,7 +950,7 @@ await open('?as=4&tgWebAppStartParam=1-balance');
 assert.doesNotMatch(await main(), /ждём сумму/);
 assert.equal(await banner().count(), 0, 'в «Балансе» карточки нет');
 await tab('expense');
-assert.match(flat([await banner().innerText()])[0], /Рыбный ресторан платил: Борис 2 400 000 VND/);
+assert.equal(flat([await banner().innerText()])[0], 'Рыбный ресторан 2 400 000 VND');
 if (OUT) await shot('18-dark-banner-expense');
 await page.click('[data-act=fill]');
 assert.match(await main(), /Ещё не вписали: Аня/);
