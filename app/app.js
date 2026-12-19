@@ -553,7 +553,7 @@
     h += S.preview ? '<div class="card">' + askSend(debtText_(b.moves, d.people, c, d.rates, false), '') + '</div>'
       : '<button class="btn ghost" data-act="preview">Отправить в чат долги всех</button>';
     h += '<h3 class="day">Отдать</h3>' + (give || `<div class="card hint">${b.my.length ? 'Ты никому не ' + did(d.me, 'должен', 'должна') : 'Ты в расчёте со всеми'}</div>`);
-    // что отдал я, по дням, свёрнуто, как прошедшие дни плана (полученные — только в «По людям»). ↶ отменяет возврат (cancel):
+    // что отдал я, по дням, свёрнуто, как прошедшие дни плана (полученные — только в «По людям»). ↶ сразу отменяет возврат (cancel):
     // долг возвращается, строка в таблице остаётся «Отменена»
     const log = d.returns.filter(r => r.status === 'Активна' && known(r.from) === d.me)
       .sort((x, y) => String(y.date).localeCompare(x.date) || y.id - x.id); // в один день — по номеру: новые сверху
@@ -792,13 +792,10 @@
     },
     pair: k => { S.pair = S.pair === k ? '' : k; render(); },
     peer: n => { S.peer = S.peer === n ? '' : n; render(); },
-    undo: id => {
-      const o = S.d.returns.find(r => String(r.id) === String(id));
-      ask(`${known(o.from) === S.d.me ? o.to : o.from}: ${money(num_(o.amount), o.cur)}. Отменить возврат?`).then(yes => yes && run(async () => {
-        setData(await api('cancel', { kind: 'return', id }));
-        return 'Возврат отменён';
-      }));
-    },
+    undo: id => run(async () => { // без вопроса: нажал по ошибке — снова ✓ в «Отдать»
+      setData(await api('cancel', { kind: 'return', id }));
+      return 'Возврат отменён';
+    }),
     preview: day => { S.preview = S.preview !== (day || true) && (day || true); S.text = null; render(); },
     send: day => {
       if (day) S.text = document.querySelector('[data-x]').value; // уйдёт ровно то, что на экране

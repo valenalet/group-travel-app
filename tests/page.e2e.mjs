@@ -501,10 +501,11 @@ const backs = () => page.locator('.item:has([data-act=undo])').evaluateAll(l => 
 const was = await backs();
 assert.deepEqual(was, ['Борис отдала 860 000 VND', 'Глеб отдала 60 000 VND']);
 assert.match(await page.locator('[data-act=log] + h3').innerText(), /^Сегодня, /);
-// ↶ — после вопроса возврат отменён: долг Борису снова с ✓
+// ↶ — сразу, без вопроса: возврат отменён, долг Борису снова с ✓
+const undone = dialogs.length;
 await page.locator('.item:has([data-act=undo])', { hasText: 'Борис' }).locator('[data-act=undo]').click();
 await toast(/^Возврат отменён$/);
-assert.equal(dialogs.at(-1), 'Борис: 860 000 VND. Отменить возврат?');
+assert.equal(dialogs.length, undone, '↶ — без вопроса');
 assert.deepEqual([await gives(), (await backs()).length], [['Б Борис -860 000 VND ✓'], was.length - 1]);
 if (OUT) await shot('07b-history');
 // в чат — долги всех, не только мои: сначала текст, как уйдёт, его можно поправить, потом отправка. Строки одного должника — блоком,
