@@ -244,7 +244,7 @@ assert.deepEqual(await page.locator('h3.day').allInnerTexts(), ['Запиши с
 await banner().locator('[data-act=fill]').click();
 // экран траты: в заголовке — она сама; ниже — у каждого его сумма, открыто только моё поле, кто не вписал — пусто
 assert.equal(await page.locator('h2').innerText(), 'Рыбный ресторан');
-assert.match(flat([await main()])[0], / Рыбный ресторан Закрыть Дата .+, \d\d\.\d\d Сумма 2 400 000 VND Платил Борис Комментарий Каждый впишет, сколько заказал Кто сколько вписал Борис Аня ✓ Глеб Дина Осталось 1 000 000 VND Сохранить$/);
+assert.match(flat([await main()])[0], / Рыбный ресторан Закрыть Дата .+, \d\d\.\d\d Сумма 2 400 000 VND Платил Борис Комментарий Каждый впишет, сколько заказал Кто сколько вписал Борис Аня ✓ Глеб Дина Осталось 1 000 000 Сохранить$/);
 const fields = () => page.locator('.share input').evaluateAll(l => l.map(x => [x.ariaLabel || 'я', x.value, x.disabled]));
 assert.deepEqual(await fields(), [['Борис', '900 000', true], ['я', '', false], ['Глеб', '', true], ['Дина', '500 000', true]]);
 // «назад» закрывает форму, а не поездку
@@ -254,8 +254,11 @@ await banner().locator('[data-act=fill]').click();
 const mine = page.locator('input[data-w]');
 await mine.fill('1000001');
 await wrong(/^Больше остатка: осталось 1 000 000 VND$/, 'больше остатка');
+const left = () => page.locator('.left .sum').innerText();
+assert.equal(await left(), '1 000 000', 'больше остатка — «Осталось» не трогаем');
 await mine.fill('400000');
 assert.equal(await mine.inputValue(), '400 000');
+assert.equal(await left(), '600 000', '«Осталось» — сразу за вводом');
 if (OUT) await shot('03a-fill');
 await save.click();
 await toast(/^Сумма записана$/);

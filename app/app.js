@@ -484,11 +484,13 @@
     if (!exact(v, decimals_(cur))) return { error: whole('Сумма', cur) };
     return v > left ? { error: 'Больше остатка: осталось ' + money(left, cur) } : { data: v };
   }
+  // «Осталось» — за вычетом моей суммы, пока её вписываю (если подходит); без валюты, как в полях над ним
+  const fillLeft = () => { const { cur, left } = fillOf(); return fmt_(round_(left - (fillCheck().data || 0), decimals_(cur))); };
 
   // Экран траты: сверху — о ней без правки (как карточка события), ниже — «Кто сколько вписал»: у каждого поле, открыто только моё;
   // кто ещё не вписал — пусто
   function fillHtml() {
-    const { o, cur, total, list, parts, left } = fillOf(), p = paidBy(o), i = p.indexOf(': '); // «платила: Вера» → подпись и значение
+    const { o, cur, total, list, parts } = fillOf(), p = paidBy(o), i = p.indexOf(': '); // «платила: Вера» → подпись и значение
     const row = (label, v) => (v ? `<label>${label}</label><div class="val">${v}</div>` : '');
     const share = s => (norm_(s.name) === norm_(S.d.me) ? `<div class="row share mine"><span class="grow">${esc(s.name)}</span>` + numInput('data-w', S.fill.amount, '') :
       `<div class="row share"><span class="grow">${esc(s.name)}</span><span class="inp"><input disabled value="${s.wait ? '' : esc(fmt_(parts[s.name]))}" aria-label="${esc(s.name)}"></span>`) + '</div>';
@@ -496,7 +498,7 @@
       `<div class="card"><div class="two"><div>${row('Дата', esc(dayTitle(o.date)))}</div><div>${row('Сумма', esc(money(total, cur)))}</div></div>` +
       row(p[0].toUpperCase() + p.slice(1, i), esc(p.slice(i + 2))) + row('Комментарий', esc(o.note)) + '</div>' +
       '<h3 class="day">Кто сколько вписал</h3><div class="card">' + list.map(share).join('') +
-      `<div class="item left"><div class="grow">Осталось</div><div class="sum">${esc(money(left, cur))}</div></div></div>` +
+      `<div class="item left"><div class="grow">Осталось</div><div class="sum">${esc(fillLeft())}</div></div></div>` +
       '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="fillSave">Сохранить</button>';
   }
 
@@ -947,7 +949,7 @@
     if (el.dataset.c != null) return conv(el);
     if (el.dataset.g != null) { S.gcs[el.dataset.g] = el.value; return render(); }
     if (el.dataset.x != null) { S.text = el.value; return fit(); }
-    if (el.dataset.w != null) { spaced(el); S.fill.amount = el.value; return refresh(); }
+    if (el.dataset.w != null) { spaced(el); S.fill.amount = el.value; $app.querySelector('.left .sum').textContent = fillLeft(); return refresh(); }
     if (field(el) || (!k && s == null && p == null) || el.type === 'date') return;
     if (k === 'amount' || s != null || p != null) spaced(el);
     if (s != null) S.f.share[s] = el.value; else if (p != null) S.f.paid[p] = el.value; else S.f[k] = el.value;
