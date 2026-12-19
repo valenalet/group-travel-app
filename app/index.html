@@ -201,6 +201,11 @@
   .pay .tool { flex: none; width: 30px; height: 30px; margin-right: -8px; }
   .pay .tag { display: flex; justify-content: flex-end; margin: 6px 0 2px; }
   .pay .tag span { padding: 2px 8px; border-radius: 999px; background: var(--card); font-size: 12px; line-height: 18px; }
+  .item[data-act=fill] { min-height: 60px; } /* «Запиши свою часть» — как карточки «Отдать» */
+  /* экран траты: моё поле — у жирного имени; чужие суммы — без правки, но не серые; «Осталось» — итогом */
+  .share.mine .grow { font-weight: 600; }
+  .share input:disabled { opacity: 1; color: var(--text); -webkit-text-fill-color: var(--text); }
+  .item.left { margin-top: 8px; border-top: 1px solid var(--line); border-bottom: 0; font-weight: 600; }
   .why .nw { display: inline-flex; align-items: center; gap: 6px; }
   .why .ava { width: 20px; height: 20px; font-size: 10px; }
   .debt .item > .ava { width: 32px; height: 32px; font-size: 14px; }
@@ -237,7 +242,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=60"></script>
-<script src="app.js?v=60"></script>
+<script src="../apps-script/Logic.js?v=61"></script>
+<script src="app.js?v=61"></script>
 </body>
 </html>

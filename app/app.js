@@ -467,16 +467,15 @@
   function waitHtml() {
     const list = mine();
     return !list.length ? '' : '<h3 class="day">Запиши свою часть</h3><div class="card">' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
-      `<div class="grow">${esc(o.what || 'Без названия')}</div>` + // кто платил — в самой форме «Моя часть»
+      `<div class="grow">${esc(o.what || 'Без названия')}</div>` + // кто платил — на экране траты (fillHtml)
       `<div class="sum">${esc(money(num_(o.amount), o.cur))}</div></div>`).join('') + '</div>';
   }
 
-  // Расход формы «Моя часть»: вписанные суммы, кого ещё ждут, остаток — как считает fillShare (Api.js)
+  // Расход формы «Моя часть»: доли, их суммы, остаток — как считает fillShare (Api.js)
   function fillOf() {
     const o = S.d.expenses.find(x => String(x.id) === String(S.fill.id)), cur = String(o.cur).trim().toUpperCase(), total = num_(o.amount);
     const list = parseShares_(o.shares) || [], parts = splitExpense_(total, list, cur).parts || {}, free = s => s.amount == null && s.pct == null;
-    return { o, cur, total, parts, fixed: list.filter(s => !free(s)), others: list.filter(s => s.wait && norm_(s.name) !== norm_(S.d.me)).map(s => s.name),
-      left: round_(list.filter(free).reduce((a, s) => a + (parts[s.name] || 0), 0), decimals_(cur)) };
+    return { o, cur, total, list, parts, left: round_(list.filter(free).reduce((a, s) => a + (parts[s.name] || 0), 0), decimals_(cur)) };
   }
 
   function fillCheck() {
@@ -486,14 +485,18 @@
     return v > left ? { error: 'Больше остатка: осталось ' + money(left, cur) } : { data: v };
   }
 
+  // Экран траты: сверху — о ней без правки (как карточка события), ниже — «Кто сколько вписал»: у каждого поле, открыто только моё;
+  // кто ещё не вписал — пусто
   function fillHtml() {
-    const { o, cur, total, parts, fixed, others, left } = fillOf();
-    const line = (n, v) => `<div class="item"><div class="grow">${esc(n)}</div><div class="sum">${esc(money(v, cur))}</div></div>`;
-    return '<div class="row head"><h2 class="grow">Моя часть</h2><button class="btn small ghost" data-act="close">Закрыть</button></div>' +
-      `<div class="card"><b class="title">${esc(o.what || 'Без названия')}</b><div class="hint">${esc(day(o.date) + ' · ' + paidBy(o))}</div>` +
-      line('Всего', total) + fixed.map(s => line(s.name, parts[s.name])).join('') + line('Осталось', left) +
-      (others.length ? `<div class="hint" style="margin-top:6px">Ещё не вписали: ${esc(others.join(', '))}</div>` : '') +
-      '<label>Моя часть</label>' + numInput('data-w', S.fill.amount, '0') + '</div>' +
+    const { o, cur, total, list, parts, left } = fillOf(), p = paidBy(o), i = p.indexOf(': '); // «платила: Вера» → подпись и значение
+    const row = (label, v) => (v ? `<label>${label}</label><div class="val">${v}</div>` : '');
+    const share = s => (norm_(s.name) === norm_(S.d.me) ? `<div class="row share mine"><span class="grow">${esc(s.name)}</span>` + numInput('data-w', S.fill.amount, '') :
+      `<div class="row share"><span class="grow">${esc(s.name)}</span><span class="inp"><input disabled value="${s.wait ? '' : esc(fmt_(parts[s.name]))}" aria-label="${esc(s.name)}"></span>`) + '</div>';
+    return `<div class="row head"><h2 class="grow">${esc(o.what || 'Без названия')}</h2><button class="btn small ghost" data-act="close">Закрыть</button></div>` +
+      `<div class="card"><div class="two"><div>${row('Дата', esc(dayTitle(o.date)))}</div><div>${row('Сумма', esc(money(total, cur)))}</div></div>` +
+      row(p[0].toUpperCase() + p.slice(1, i), esc(p.slice(i + 2))) + row('Комментарий', esc(o.note)) + '</div>' +
+      '<h3 class="day">Кто сколько вписал</h3><div class="card">' + list.map(share).join('') +
+      `<div class="item left"><div class="grow">Осталось</div><div class="sum">${esc(money(left, cur))}</div></div></div>` +
       '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="fillSave">Сохранить</button>';
   }
 

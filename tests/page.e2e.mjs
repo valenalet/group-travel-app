@@ -242,8 +242,11 @@ await tab('expense');
 assert.equal(flat([await banner().innerText()])[0], 'Рыбный ресторан 2 400 000 VND', 'кто платил — уже в форме');
 assert.deepEqual(await page.locator('h3.day').allInnerTexts(), ['Запиши свою часть', 'Новый расход'], 'у формы — свой заголовок');
 await banner().locator('[data-act=fill]').click();
-assert.equal(await page.locator('h2').innerText(), 'Моя часть');
-assert.match(flat([await main()])[0], /Рыбный ресторан \d\d\.\d\d · платил: Борис Всего 2 400 000 VND Борис 900 000 VND Дина 500 000 VND Осталось 1 000 000 VND Ещё не вписали: Глеб Моя часть/);
+// экран траты: в заголовке — она сама; ниже — у каждого его сумма, открыто только моё поле, кто не вписал — пусто
+assert.equal(await page.locator('h2').innerText(), 'Рыбный ресторан');
+assert.match(flat([await main()])[0], / Рыбный ресторан Закрыть Дата .+, \d\d\.\d\d Сумма 2 400 000 VND Платил Борис Комментарий Каждый впишет, сколько заказал Кто сколько вписал Борис Аня ✓ Глеб Дина Осталось 1 000 000 VND Сохранить$/);
+const fields = () => page.locator('.share input').evaluateAll(l => l.map(x => [x.ariaLabel || 'я', x.value, x.disabled]));
+assert.deepEqual(await fields(), [['Борис', '900 000', true], ['я', '', false], ['Глеб', '', true], ['Дина', '500 000', true]]);
 // «назад» закрывает форму, а не поездку
 await page.click('[data-act=back]');
 assert.equal(await banner().count(), 1);
@@ -953,7 +956,7 @@ await tab('expense');
 assert.equal(flat([await banner().innerText()])[0], 'Рыбный ресторан 2 400 000 VND');
 if (OUT) await shot('18-dark-banner-expense');
 await page.click('[data-act=fill]');
-assert.match(await main(), /Ещё не вписали: Аня/);
+assert.deepEqual(await fields(), [['Борис', '900 000', true], ['Аня', '', true], ['я', '', false], ['Дина', '500 000', true]], 'у Глеба: Аня ещё не вписала — пусто, открыто его поле');
 if (OUT) await shot('19-dark-fill');
 await tab('history');
 assert.match(await page.locator('[data-act=open]', { hasText: 'Рыбный ресторан' }).innerText(), /ждём: Аня, Глеб .*\nКаждый впишет, сколько заказал\n/, 'форма «Моя часть» закрылась');
