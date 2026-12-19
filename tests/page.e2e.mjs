@@ -253,7 +253,7 @@ assert.equal(await banner().count(), 1);
 await banner().locator('[data-act=fill]').click();
 const mine = page.locator('input[data-w]');
 await mine.fill('1000001');
-await wrong(/^Больше остатка: осталось 1 000 000 VND$/, 'больше остатка');
+await wrong(/^Больше остатка$/, 'больше остатка');
 const left = () => page.locator('.left .sum').innerText();
 assert.equal(await left(), '1 000 000', 'больше остатка — «Осталось» не трогаем');
 await mine.fill('400000');

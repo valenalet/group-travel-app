@@ -482,7 +482,7 @@
     const { cur, left } = fillOf(), v = num_(S.fill.amount);
     if (!(v > 0)) return { error: '' };
     if (!exact(v, decimals_(cur))) return { error: whole('Сумма', cur) };
-    return v > left ? { error: 'Больше остатка: осталось ' + money(left, cur) } : { data: v };
+    return v > left ? { error: 'Больше остатка' } : { data: v }; // сколько осталось — строкой «Осталось» над ним
   }
   // «Осталось» — за вычетом моей суммы, пока её вписываю (если подходит); без валюты, как в полях над ним
   const fillLeft = () => { const { cur, left } = fillOf(); return fmt_(round_(left - (fillCheck().data || 0), decimals_(cur))); };
