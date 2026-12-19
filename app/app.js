@@ -522,7 +522,7 @@
   // «1 дорогая = N дешёвой», чтобы не было «0,00004»
   function payHtml(n, v, g) {
     const d = S.d, c = S.cur, r = d.rates[g];
-    const rate = g === c ? '' : ((d.ownRates || []).includes(g) ? 'Свой курс' : 'ЦБ РФ' + (d.cbrDay ? ' ' + dmy_(d.cbrDay).slice(0, 5) : '')) + ': ' +
+    const rate = g === c ? '' : ((d.ownRates || []).includes(g) ? 'Свой курс' : 'ЦБ РФ' + (d.cbrDay ? ' на ' + dmy_(d.cbrDay) : '')) + ': ' +
       (r >= 1 ? `1 ${g} = ${fmt_(r)} ${c}` : `1 ${c} = ${fmt_(1 / r)} ${g}`);
     return `<div class="pay"><div class="line"><span class="grow">К переводу</span><output>${fmt_(v)}</output>` +
       `<select data-g="${esc(n)}" aria-label="В какой валюте отдать">${d.trip.curs.map(x => `<option${x === g ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>` +
@@ -547,14 +547,14 @@
   function balanceHtml() {
     const d = S.d, c = S.cur, b = debts(), cv = v => convert_(v, c, d.rates), cash = v => money(v, c);
     // «Отдать» — кому должен я; кто должен мне — в «По людям». Нажатие на строку (не на ✓) раскрывает под ней, из чего сложился долг,
-    // и «К переводу»; раскрыта одна. Сумма — в валюте «К переводу». ✓ — возврат на весь долг (ACT.paid), номер строки — в общем
+    // и «К переводу»; раскрыта одна. Сумма — в основной валюте, выбор в «К переводу» её не меняет. ✓ — возврат на весь долг (ACT.paid), номер строки — в общем
     // debts().my: по нему его найдёт ✓
     const item = (t, i) => {
-      const key = t.from + '→' + t.to, g = giveCur(t.to), v = convert_(t.amount, g, d.rates);
+      const key = t.from + '→' + t.to, g = giveCur(t.to);
       return `<div class="card debt"><div class="item tap" data-act="pair" data-v="${esc(key)}">${ava(t.to)}<div class="grow">${esc(t.to)}</div>` +
-        `<div class="sum minus">${esc(pm(-v, x => money(x, g)))}</div>` +
+        `<div class="sum minus">${esc(pm(-cv(t.amount), cash))}</div>` +
         `<button class="btn small ghost icon" data-act="paid" data-v="${i}" aria-label="${did(d.me, 'Отдал')}">✓</button></div>` +
-        (S.pair === key ? `<div class="why hint">${whyHtml(t, cv)}${payHtml(t.to, v, g)}</div>` : '') + '</div>';
+        (S.pair === key ? `<div class="why hint">${whyHtml(t, cv)}${payHtml(t.to, convert_(t.amount, g, d.rates), g)}</div>` : '') + '</div>';
     };
     const give = b.my.map((t, i) => (t.from === d.me ? item(t, i) : '')).join('');
     // «По людям»: итог каждого; нажатие раскрывает, с кем он в долгах (peerHtml), раскрыт один. Переименовать — на странице человека
