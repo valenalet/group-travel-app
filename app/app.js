@@ -15,7 +15,7 @@
   // pair — раскрытый долг в «Балансе» («от→кому»); peer — человек, раскрытый в «По людям»; man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
   // one — key человека, чья страница открыта
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', preview: false, text: null,
-    ev: null, card: null, past: false, log: false, tf: null, busy: false, stale: false, fill: null, pair: '', peer: '', man: null, one: '', conv: { sum: '', from: '', to: '' } };
+    ev: null, card: null, past: false, log: false, tf: null, busy: false, stale: false, fill: null, pair: '', peer: '', man: null, one: '', conv: { sum: '', from: '', to: '' }, gcs: {} };
   const $app = document.getElementById('app'), BOOT = $app.innerHTML;
   let hit = {}; // data-* нажатой кнопки: бледнеет, пока идёт запись (render)
   let nav = 0; // номер перехода: ответ сервера, пришедший после следующего перехода, экран не трогает
@@ -505,6 +505,8 @@
     const d = S.d, b = balances_(d.expenses, d.returns, names()), moves = pairDebts_(d.expenses, d.returns, names(), d.rates, d.trip.curs).filter(t => t.amount);
     return Object.assign(b, { moves, my: moves.filter(t => [t.from, t.to].includes(d.me)) });
   }
+  // в какой валюте отдать этому человеку — выбор в «К переводу» (payHtml), живёт, пока открыта поездка; нет такой в поездке — основная
+  const giveCur = n => (S.d.trip.curs.includes(S.gcs[n]) ? S.gcs[n] : S.cur);
 
   // Из чего сложился долг: всё, что было у пары после последнего полного расчёта (pairDebts_, fresh). Столбец — с кого эта сумма:
   // мой красный, второго зелёный; возврат — у получателя. «Всего» — только когда заняты оба: иначе это та же сумма, что в строке
@@ -514,6 +516,17 @@
     return `<table><thead><tr><td>За что</td>${two.map(n => `<th>${esc(n)}</th>`).join('')}</tr></thead><tbody>` +
       t.fresh.map(it => line(it.kind === 'return' ? it.to + ' ' + did(it.to, 'вернул') : it.row.what || 'Без названия', n => it.from === n && it.amount)).join('') +
       '</tbody>' + (two.every(all) ? `<tfoot>${line('Всего', all)}</tfoot>` : '') + '</table>';
+  }
+
+  // Под «За что» — «К переводу»: долг n в валюте g (v), список валют (data-g → S.gcs) и ⧉. Не основная — ярлык с курсом:
+  // «1 дорогая = N дешёвой», чтобы не было «0,00004»
+  function payHtml(n, v, g) {
+    const d = S.d, c = S.cur, r = d.rates[g];
+    const rate = g === c ? '' : ((d.ownRates || []).includes(g) ? 'Свой курс' : 'ЦБ РФ' + (d.cbrDay ? ' ' + dmy_(d.cbrDay).slice(0, 5) : '')) + ': ' +
+      (r >= 1 ? `1 ${g} = ${fmt_(r)} ${c}` : `1 ${c} = ${fmt_(1 / r)} ${g}`);
+    return `<div class="pay"><div class="line"><span class="grow">К переводу</span><output>${fmt_(v)}</output>` +
+      `<select data-g="${esc(n)}" aria-label="В какой валюте отдать">${d.trip.curs.map(x => `<option${x === g ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>` +
+      tool('copyDebt', n, COPY, 'Скопировать') + '</div>' + (rate ? `<div class="tag"><span>${esc(rate)}</span></div>` : '') + '</div>';
   }
 
   // Под человеком в «По людям» — с кем он в долгах. «Получить» / «Отдать» — долг пары за траты (pairDebts_ без возвратов), «Осталось» —
@@ -533,14 +546,15 @@
 
   function balanceHtml() {
     const d = S.d, c = S.cur, b = debts(), cv = v => convert_(v, c, d.rates), cash = v => money(v, c);
-    // «Отдать» — кому должен я; кто должен мне — в «По людям». Нажатие на строку (не на ✓) раскрывает под ней, из чего сложился долг;
-    // раскрыта одна. ✓ — возврат на весь долг (ACT.paid), номер строки — в общем debts().my: по нему его найдёт ✓
+    // «Отдать» — кому должен я; кто должен мне — в «По людям». Нажатие на строку (не на ✓) раскрывает под ней, из чего сложился долг,
+    // и «К переводу»; раскрыта одна. Сумма — в валюте «К переводу». ✓ — возврат на весь долг (ACT.paid), номер строки — в общем
+    // debts().my: по нему его найдёт ✓
     const item = (t, i) => {
-      const key = t.from + '→' + t.to;
+      const key = t.from + '→' + t.to, g = giveCur(t.to), v = convert_(t.amount, g, d.rates);
       return `<div class="card debt"><div class="item tap" data-act="pair" data-v="${esc(key)}">${ava(t.to)}<div class="grow">${esc(t.to)}</div>` +
-        `<div class="sum minus">${esc(pm(-cv(t.amount), cash))}</div>` +
+        `<div class="sum minus">${esc(pm(-v, x => money(x, g)))}</div>` +
         `<button class="btn small ghost icon" data-act="paid" data-v="${i}" aria-label="${did(d.me, 'Отдал')}">✓</button></div>` +
-        (S.pair === key ? `<div class="why hint">${whyHtml(t, cv)}</div>` : '') + '</div>';
+        (S.pair === key ? `<div class="why hint">${whyHtml(t, cv)}${payHtml(t.to, v, g)}</div>` : '') + '</div>';
     };
     const give = b.my.map((t, i) => (t.from === d.me ? item(t, i) : '')).join('');
     // «По людям»: итог каждого; нажатие раскрывает, с кем он в долгах (peerHtml), раскрыт один. Переименовать — на странице человека
@@ -702,6 +716,7 @@
     a.remove();
     if (!ok) throw new Error('не скопировалось');
   });
+  const copyOut = v => { const t = v.replace(/\s/g, ''); copyText(t).then(() => toast('Скопировано: ' + t), () => toast('Не получилось скопировать', true)); };
   function conv(el) {
     const v = S.conv, k = el.dataset.c, was = v[k];
     if (k === 'sum') spaced(el);
@@ -742,7 +757,8 @@
   const ACT = {
     // в обзор — без формы события, оставленной открытой в «Плане»
     // итог конвертера без пробелов («781,25», «2570700»): так его примет любое поле
-    copy: () => { const t = converted().replace(/\s/g, ''); copyText(t).then(() => toast('Скопировано: ' + t), () => toast('Не получилось скопировать', true)); },
+    copy: () => copyOut(converted()),
+    copyDebt: n => { const t = debts().my.find(x => x.from === S.d.me && x.to === n); if (t) copyOut(fmt_(convert_(t.amount, giveCur(n), S.d.rates))); },
     tab: t => { Object.assign(S, { tab: t, preview: false, fill: null, card: null, pair: '', peer: '' }, t ? {} : { ev: null }); render(); scrollTo(0, 0); },
     trip: id => { S.tab = ''; enter(id).catch(e => { toast(e.message || String(e), true); goHome().catch(fail); }); },
     home: () => goHome().catch(fail),
@@ -780,14 +796,14 @@
       else { blank(); S.tab = back || 'expense'; }
       render();
     },
-    // ✓ в строке долга: возврат на весь долг в основной валюте, без формы и без вопроса, в долгах сразу, кто бы ни нажал. Ошибся — ↶
-    // в «Истории возвратов»; часть долга или другая валюта — правкой возврата в «Истории»
+    // ✓ в строке долга: возврат на весь долг в валюте «К переводу», без формы и без вопроса, в долгах сразу, кто бы ни нажал. Ошибся — ↶
+    // в «Истории возвратов»; часть долга — правкой возврата в «Истории»
     paid: i => {
-      const t = debts().my[i], d = S.d, amount = convert_(t.amount, S.cur, d.rates);
+      const t = debts().my[i], d = S.d, g = giveCur(t.to), amount = convert_(t.amount, g, d.rates);
       run(async () => {
-        setData(await api('save', { kind: 'return', data: { date: d.today, from: t.from, to: t.to, amount, cur: S.cur } }));
-        const left = debts().my.find(x => [x.from, x.to].includes(t.to)); // остаток — разве что от округления
-        return 'Записано. ' + (left ? `Теперь ${left.from} → ${left.to}: ${money(convert_(left.amount, S.cur, S.d.rates), S.cur)}` : 'Долга больше нет');
+        setData(await api('save', { kind: 'return', data: { date: d.today, from: t.from, to: t.to, amount, cur: g } }));
+        const left = debts().my.find(x => [x.from, x.to].includes(t.to)); // остаток — разве что от округления: его гасит eps в pairDebts_
+        return 'Записано. ' + (left ? `Теперь ${left.from} → ${left.to}: ${money(convert_(left.amount, g, S.d.rates), g)}` : 'Долга больше нет');
       });
     },
     pair: k => { S.pair = S.pair === k ? '' : k; render(); },
@@ -926,6 +942,7 @@
   document.addEventListener('input', e => {
     const el = e.target, k = el.dataset.k, s = el.dataset.s, p = el.dataset.p;
     if (el.dataset.c != null) return conv(el);
+    if (el.dataset.g != null) { S.gcs[el.dataset.g] = el.value; return render(); }
     if (el.dataset.x != null) { S.text = el.value; return fit(); }
     if (el.dataset.w != null) { spaced(el); S.fill.amount = el.value; return refresh(); }
     if (field(el) || (!k && s == null && p == null) || el.type === 'date') return;
@@ -1019,7 +1036,7 @@
   function show(d) {
     setData(d);
     S.cur = d.trip.curs[0]; // валюта «Баланса» — основная
-    Object.assign(S, { view: 'trip', tf: null, ev: null, card: null, past: false, log: false, preview: false, fill: null, pair: '', peer: '' });
+    Object.assign(S, { view: 'trip', tf: null, ev: null, card: null, past: false, log: false, preview: false, fill: null, pair: '', peer: '', gcs: {} });
     blank();
     render();
   }

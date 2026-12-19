@@ -447,6 +447,17 @@ assert.doesNotMatch(await main(), /Не посчитано|Петя/, 'стро�
 await pair('Аня→Глеб').locator('.grow').click();
 const table = k => under(k).locator('tr').evaluateAll(rs => rs.map(r => [...r.cells].map(c => c.textContent.replace(/\s/g, ' ') + (c.className && c.textContent ? ' ' + c.className : '')).join(' | ')));
 assert.deepEqual(await table('Аня→Глеб'), ['За что | Аня | Глеб', 'Ужин в порту |  | 320 000 plus', 'Глеб вернул | 500 000 minus | ', 'Обед |  | 120 000 plus', 'Всего | 500 000 minus | 440 000 plus']);
+// под «За что» — «К переводу»: сначала основная валюта, курса нет. Другая — пересчёт по курсу, ярлык с курсом, в строке — тоже она;
+// ⧉ копирует число, ✓ запишет возврат в ней
+const toPay = under('Аня→Глеб').locator('.pay'), payNow = async () => [await toPay.locator('output').innerText(), await toPay.locator('select').inputValue(), await toPay.locator('.tag').allInnerTexts()];
+assert.deepEqual(await payNow(), ['60 000', 'VND', []]);
+await toPay.locator('select').selectOption('USD');
+const [sum, cur, [tag]] = await payNow();
+assert.deepEqual([sum, cur, await gives()], ['2,4', 'USD', ['Б Борис -860 000 VND ✓', 'Г Глеб -2,4 USD ✓']], 'валюта — у одного Глеба');
+assert.match(tag, /^ЦБ РФ \d\d\.\d\d: 1 USD = 25 000 VND$/);
+await page.evaluate(() => { navigator.clipboard.writeText = t => (window.copied = t, Promise.resolve()); });
+await toPay.locator('[data-act=copyDebt]').click();
+assert.deepEqual([await page.evaluate(() => window.copied), await page.locator('#toast').innerText()], ['2,4', 'Скопировано: 2,4']);
 if (OUT) await shot('06-balance');
 await pair('Аня→Борис').locator('.grow').click();
 assert.deepEqual([await under('Аня→Глеб').count(), await page.locator('.why table').count()], [0, 1], 'раскрыта одна пара');
@@ -454,7 +465,7 @@ await pair('Аня→Борис').locator('.grow').click();
 assert.equal(await page.locator('.why table').count(), 0, 'второе нажатие сворачивает');
 // в строке только ✓; ✓ — без вопроса возврат на весь долг, сразу в долгах
 const gleb = pair('Аня→Глеб'), icons = () => gleb.locator('button').evaluateAll(l => l.map(x => x.innerText + ' ' + x.getAttribute('aria-label')));
-assert.deepEqual(await icons(), ['✓ Отдала']);
+assert.deepEqual([await icons(), await gives()], [['✓ Отдала'], ['Б Борис -860 000 VND ✓', 'Г Глеб -2,4 USD ✓']], 'свёрнуто — валюта та же');
 assert.doesNotMatch(await main(), /Нажми на строку|подтверд/);
 const tile = async () => { await page.click('[data-act=back]'); return flat([await page.locator('.tile[data-v=balance]').innerText()])[0]; };
 assert.equal(await tile(), '⚖️ Баланс 2', 'число — кому отдать');
@@ -499,7 +510,7 @@ assert.deepEqual([await page.locator('main h3').first().innerText(), await page.
 await btn('История возвратов').click();
 const backs = () => page.locator('.item:has([data-act=undo])').evaluateAll(l => l.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
 const was = await backs();
-assert.deepEqual(was, ['Борис отдала 860 000 VND', 'Глеб отдала 60 000 VND']);
+assert.deepEqual(was, ['Борис отдала 860 000 VND', 'Глеб отдала 2,4 USD'], 'Глебу — в выбранной валюте');
 assert.match(await page.locator('[data-act=log] + h3').innerText(), /^Сегодня, /);
 // ↶ — сразу, без вопроса: возврат отменён, долг Борису снова с ✓
 const undone = dialogs.length;
