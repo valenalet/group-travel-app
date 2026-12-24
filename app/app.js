@@ -1,4 +1,4 @@
-// Страница поездок в Telegram: стартовый экран (поездки, компания, новая поездка) и поездка — план, расход, баланс, история.
+// Страница поездок в Telegram: поездка (главная, план, расход, баланс, история) и страница «Поездки» (поездки, компания, новая поездка).
 // Таблицу читает и пишет Apps Script (apps-script/Api.js); доли и долги считает apps-script/Logic.js — тот же файл, что на сервере.
 // Без ?api= страница работает на подделках из mock.js
 (() => {
@@ -8,14 +8,14 @@
   const Q = new URLSearchParams(location.search), API = Q.get('api') || '';
   const V = 8; // API_VERSION в Api.js
   const NO_TRIP = 'Нет доступа к поездке';
-  // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки ('' — обзор с плитками разделов); kind — форма расхода ('expense') или возврата ('return');
+  // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки ('' — главная); kind — форма расхода ('expense') или возврата ('return');
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса;
   // preview — видно, что уйдёт в чат: true — «кто кому», дата — план на этот день; text — он же, если его поправили (null — как есть); ev — форма события; card — ID события в карточке; past — видны прошедшие дни плана; tf — форма поездки;
   // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — форма «Моя часть» {id, amount};
   // pair — раскрытый долг в «Балансе» («от→кому»); peer — человек, раскрытый в «По людям»; man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
-  // one — key человека, чья страница открыта
+  // one — key человека, чья страница открыта; at — ID поездки на «Главной»: к ней ведёт меню со страницы «Поездки»
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', preview: false, text: null,
-    ev: null, card: null, past: false, log: false, tf: null, busy: false, stale: false, fill: null, pair: '', peer: '', man: null, one: '', conv: { sum: '', from: '', to: '' }, gcs: {} };
+    ev: null, card: null, past: false, log: false, tf: null, busy: false, stale: false, fill: null, pair: '', peer: '', man: null, one: '', at: '', conv: { sum: '', from: '', to: '' }, gcs: {} };
   const $app = document.getElementById('app'), BOOT = $app.innerHTML;
   let hit = {}; // data-* нажатой кнопки: бледнеет, пока идёт запись (render)
   let nav = 0; // номер перехода: ответ сервера, пришедший после следующего перехода, экран не трогает
@@ -54,7 +54,7 @@
   const cached = k => { try { return JSON.parse(stored(k)); } catch (e) { return null; } };
   const keep = d => store('trip-' + d.trip.id, JSON.stringify(d));
   // Пока данные прошлого запуска: дата и всё, что пишет в таблицу, неактивны — их «Сегодня» могло быть вчерашним
-  // ✎ и ＋ стартового экрана — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера
+  // ✎ и ＋ страницы «Поездки» — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера
   const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=paid], [data-act=undo], [data-act=editTrip], [data-act=man]';
 
   const pause = i => new Promise(ok => setTimeout(ok, 1000 * 2 ** i));
@@ -133,14 +133,14 @@
     `<div class="row" style="margin-top:8px"><button class="btn small" data-act="send" data-v="${day}">Отправить</button>` +
     `<button class="btn small ghost" data-act="preview" data-v="${day}">Отмена</button></div>`;
 
-  /* ---------- стартовый экран, страница и форма человека, форма поездки ---------- */
+  /* ---------- страница «Поездки», страница и форма человека, форма поездки ---------- */
 
   function homeHtml() {
     const h = S.h;
     // без единой поездки ＋ можно не заметить — вместо него большая кнопка
     const big = h.canCreate && !h.trips.length;
     // ✎ — рядом с кнопкой карточки, а не в ней: кнопку в кнопку не вложить
-    let out = '<div class="home">' + head('Поездки', h.canCreate && !big ? tool('newTrip', '', '＋', 'Создать поездку') : '') + (h.trips.length ? h.trips.map(t => `<div class="trip"><button class="card" data-act="trip" data-v="${esc(t.id)}">` +
+    let out = '<div class="home">' + head('Поездки', h.canCreate && !big ? tool('newTrip', '', '＋', 'Создать поездку') : '') + (h.trips.length ? h.trips.map(t => `<div class="trip"><button class="card${String(t.id) === String(S.at) ? ' cur' : ''}" data-act="trip" data-v="${esc(t.id)}">` +
       `<b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div>${faces(t.people)}</button>` +
       tool('editTrip', t.id, '✎', 'Изменить поездку «' + t.name + '»') + '</div>').join('')
       : '<div class="card hint">Поездок пока нет. ' + (h.canCreate ? 'Создай первую' : 'Попроси, чтобы тебя добавили в поездку, — она появится здесь') + '</div>');
@@ -466,7 +466,7 @@
   // Расходы, где ждут мою сумму. Кто не едет, того нет в people: вписывать ему нечего, fillShare не примет
   const mine = () => (known(S.d.me) ? S.d.expenses.filter(o => o.status !== 'Отменена' && waits(o).some(n => norm_(n) === norm_(S.d.me))) : []);
 
-  // Карточка — во вкладке «Расход», где записывают суммы; в обзоре про неё говорит число на плитке. Над открытой формой её нет (render)
+  // Карточка — во вкладке «Расход», где записывают суммы; в меню про неё говорит число на «Расходе». Над открытой формой её нет (render)
   function waitHtml() {
     const list = mine();
     return !list.length ? '' : '<h3 class="day">Запиши свою часть</h3><div class="card">' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
@@ -687,7 +687,7 @@
     return h + (e.id ? '<button class="btn danger" data-act="cancelEv">Отменить событие</button>' : '');
   }
 
-  /* ---------- обзор поездки ---------- */
+  /* ---------- главная поездки ---------- */
 
   const plural = (n, one, few, many) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
   const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5); // дней от a до b (ISO)
@@ -734,22 +734,18 @@
     $app.querySelector('.conv output').textContent = converted();
   }
 
-  // Первый экран поездки: под названием — день поездки, плитки разделов, курсы и план на сегодня. Событие из него открывается здесь же
-  // (planHtml), без меню снизу
+  // Главная поездки: под названием — кто едет, день поездки, курсы и план на сегодня. Событие из него открывается здесь же (planHtml)
   function overHtml() {
     if (S.ev || (S.card && evOf(S.card))) return planHtml();
     const d = S.d, t = d.trip, iso = s => /^\d{4}-\d\d-\d\d$/.test(s || '');
-    // n — сколько ждёт меня в разделе: своя часть расхода, кому отдать; сами блоки — там
-    const tile = (v, icon, name, n, why) => `<button class="tile" data-act="tab" data-v="${v}"><span>${icon}</span>${name}${n ? `<b class="badge" aria-label="${why}: ${n}">${n}</b>` : ''}</button>`;
-    let h = '';
+    let h = d.people.length ? head('Кто едет', '') + '<div class="card crowd">' + d.people.map(p => who(p.name, '', '', null, norm_(p.name) === norm_(d.me))).join('') + '</div>' : '';
     if (iso(t.start) && iso(t.end)) {
       const all = gap(t.start, t.end) + 1, k = gap(t.start, d.today) + 1, days = n => plural(n, 'день', 'дня', 'дней');
       const pct = Math.round(100 * Math.min(k / all, 1)) + '%';
       h += '<div class="days"><div class="big">' + (k < 1 ? days(1 - k).replace(/^\d+/, '<b>$&</b>') + ' до поездки' : k > all ? 'Поездка закончилась' : `<b>${k}</b> день из ${all}`) + '</div>' +
         (k < 1 ? '' : `<div class="row"><div class="bar"><i style="width:${pct}"></i></div><b>${pct}</b></div>`) + '</div>';
     }
-    h += '<div class="tiles">' + tile('plan', '🗓️', 'План') + tile('expense', '✏️', 'Расход', mine().length, 'ждут твоей части') +
-      tile('balance', '⚖️', 'Баланс', debts().my.filter(x => x.from === d.me).length, 'надо отдать') + tile('history', '🧾', 'История') + '</div>' + ratesHtml();
+    h += ratesHtml();
     const today = planRows().filter(p => p.date === d.today);
     return h + (t.start <= d.today && d.today <= t.end ? dayHtml(d.today, today, tool('newEv', '', '＋', 'Добавить событие на сегодня')) : daysHtml(today)); // в поездке — и в пустой день
   }
@@ -757,20 +753,26 @@
   /* ---------- действия и запуск ---------- */
 
   // Что закроет «назад»: форма человека (обратно в форму поездки или на его страницу), форма поездки, страница человека, «Моя часть», события, карточка события, открытая запись или возврат; иначе — раздел (ACT.back)
-  // событие открывают и из «Сегодня» обзора: там же его карточка и форма, «назад» — снова обзор
+  // событие открывают и из «Сегодня» главной: там же его карточка и форма, «назад» — снова главная
   const planLike = () => !S.tab || S.tab === 'plan';
   const sub = () => (S.man ? 'man' : S.tf ? 'tf' : one() ? 'one' : S.fill ? 'fill' : planLike() && S.ev ? 'ev' : planLike() && S.card && evOf(S.card) ? 'card'
     : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : '');
 
   const ACT = {
-    // в обзор — без формы события, оставленной открытой в «Плане»
+    // на главную — без формы события, оставленной открытой в «Плане»; со страницы «Поездки» — в поездку на «Главной»
     // итог конвертера без пробелов («781,25», «2570700»): так его примет любое поле
     copy: () => copyOut(converted()),
     copyDebt: n => { const t = debts().my.find(x => x.from === S.d.me && x.to === n); if (t) copyOut(fmt_(convert_(t.amount, giveCur(n), S.d.rates))); },
-    tab: t => { Object.assign(S, { tab: t, preview: false, fill: null, card: null, pair: '', peer: '' }, t ? {} : { ev: null }); render(); scrollTo(0, 0); },
-    trip: id => { S.tab = ''; enter(id).catch(e => { toast(e.message || String(e), true); goHome().catch(fail); }); },
+    tab: t => {
+      if (t === 'trips') return ACT.home();
+      if (S.view !== 'trip') return ACT.trip(S.at, t);
+      Object.assign(S, { tab: t, preview: false, fill: null, card: null, pair: '', peer: '' }, t ? {} : { ev: null });
+      render();
+      scrollTo(0, 0);
+    },
+    trip: (id, tab = '') => { S.tab = tab; enter(id).catch(e => { toast(e.message || String(e), true); goHome().catch(fail); }); },
     home: () => goHome().catch(fail),
-    back: () => (sub() ? ACT.close() : S.tab ? ACT.tab('') : ACT.home()), // из раздела — в обзор, из обзора — на стартовый экран
+    back: () => (sub() ? ACT.close() : S.tab ? ACT.tab('') : ACT.home()), // из раздела — на главную
     set: (v, k) => { S.f[k] = v; render(); },
     on: n => { S.f.off[n] = !S.f.off[n]; render(); },
     // «Все»: отмечены все — снять всех, иначе отметить всех
@@ -796,7 +798,7 @@
     close: () => {
       const s = sub(), back = S.back;
       if (s === 'man') S.man = null;
-      else if (s === 'tf') return ACT.home(); // форму поездки открывают со стартового экрана — на него и возвращаемся, со свежим списком
+      else if (s === 'tf') return ACT.home(); // форму поездки открывают со страницы «Поездки» — на неё и возвращаемся, со свежим списком
       else if (s === 'one') S.one = '';
       else if (s === 'ev') S.ev = null; // у события из карточки — обратно в карточку
       else if (s === 'card') S.card = null;
@@ -892,8 +894,8 @@
     saveTrip: () => run(async () => {
       const t = S.tf, r = await api('saveTrip', { trip: t.id || undefined, data: tripCheck().data });
       scrollTo(0, 0);
-      if (t.id) { keep(r); goHome().catch(fail); return 'Поездка сохранена'; } // правят со стартового экрана — на него, со свежим списком
-      nav++; // список стартового экрана, если ещё идёт, уже не нужен
+      if (t.id) { keep(r); goHome().catch(fail); return 'Поездка сохранена'; } // правят со страницы «Поездки» — на неё, со свежим списком
+      nav++; // список «Поездок», если ещё идёт, уже не нужен
       S.tab = 'plan';
       show(r);
       return 'Поездка «' + r.trip.name + '» создана';
@@ -905,16 +907,22 @@
   function render() {
     const inTrip = S.view === 'trip' && !S.tf;
     if (inTrip && S.fill && !mine().some(o => String(o.id) === String(S.fill.id))) S.fill = null; // уже вписали (правкой расхода)
-    document.querySelector('nav').hidden = !inTrip || !S.tab; // в обзоре разделы — плитками
-    document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === S.tab));
+    // меню — в поездке и на странице «Поездки», если есть куда вернуться; числа — сколько ждёт меня: своя часть расхода, скольким отдать
+    const menu = document.querySelector('nav'), n = S.d && String(S.d.trip.id) === String(S.at) ? { expense: mine().length, balance: debts().my.filter(x => x.from === S.d.me).length } : {};
+    menu.hidden = !S.at || !!(S.tf || S.man || one());
+    menu.querySelectorAll('button').forEach(b => {
+      b.classList.toggle('on', b.dataset.v === (S.view === 'trip' ? S.tab : 'trips'));
+      const c = b.querySelector('.badge');
+      if (c) { c.textContent = n[b.dataset.v] || ''; c.hidden = !n[b.dataset.v]; }
+    });
     $app.innerHTML = S.man ? manHtml() : S.tf ? tripFormHtml() : one() ? oneHtml(one()) : !inTrip ? homeHtml() : headHtml() + (S.fill ? fillHtml()
       : (S.tab === 'expense' && !sub() ? waitHtml() : '') + { '': overHtml, plan: planHtml, expense: formHtml, balance: balanceHtml, history: histHtml }[S.tab]());
     if (S.stale) $app.querySelectorAll(STALE).forEach(b => (b.disabled = true));
-    if (BB) BB[S.view === 'trip' || S.tf || S.man || one() ? 'show' : 'hide']();
+    if (BB) BB[(S.view === 'trip' ? S.tab || sub() : S.tf || S.man || one()) ? 'show' : 'hide'](); // на главной «назад» некуда
     refresh();
     fit();
-    // идёт запись: бледнеет только нажатая кнопка, остальные ждут с прежним видом (.hold); плитки разделов работают, как меню снизу
-    if (S.busy) $app.querySelectorAll('button:enabled:not([data-act=tab])').forEach(b => {
+    // идёт запись: бледнеет только нажатая кнопка, остальные ждут с прежним видом (.hold); меню снизу работает
+    if (S.busy) $app.querySelectorAll('button:enabled').forEach(b => {
       b.disabled = true;
       b.classList.toggle('hold', b.dataset.act !== hit.act || b.dataset.v !== hit.v);
     });
@@ -922,7 +930,7 @@
 
   function headHtml() {
     const t = S.d.trip;
-    return '<div class="row head">' + (BB ? '' : '<button class="back" data-act="back" aria-label="Назад">‹</button>') +
+    return '<div class="row head">' + (BB || !(S.tab || sub()) ? '' : '<button class="back" data-act="back" aria-label="Назад">‹</button>') +
       `<div class="grow"><b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div></div></div>`;
   }
 
@@ -1013,19 +1021,20 @@
     settle();
   }
 
-  // Поездка на экран: сразу данные прошлого запуска с этого телефона (запись неактивна, сверху полоска), свежие — с сервера
+  // Поездка на экран: сразу данные прошлого запуска с этого телефона (запись неактивна, сверху полоска), свежие — с сервера.
+  // trip нет — поездку выберет сервер (идущая, иначе ближайшая), а пока на экране та, что была на «Главной» в прошлый раз
   async function enter(trip) {
-    const my = ++nav, fresh = api('load', { trip }), old = cached('trip-' + trip);
+    const key = 'trip-' + (trip || stored('at')), my = ++nav, fresh = api('load', { trip }), old = cached(key);
     document.body.classList.add('stale'); // полоска сверху, пока идут свежие
     if (old) { S.stale = true; show(old); }
-    else if (S.view) { S.busy = true; render(); } // со стартового экрана без кэша: до ответа кнопки не нажимаются
+    else if (S.view) { S.busy = true; render(); } // со страницы «Поездки» без кэша: до ответа кнопки не нажимаются
     let d;
     try {
       d = await fresh;
     } catch (e) {
       // сервер отказал (нет доступа, приложение обновилось) — прошлые данные не показываем. Нет связи или очередь — остаёмся на них
       const refused = !old || (e.server && !e.busy);
-      if (refused) store('trip-' + trip, null);
+      if (refused) store(key, null);
       if (my !== nav) return;
       if (refused) throw e;
       return toast('Нет связи: на экране данные прошлого запуска, записать пока нельзя. Открой приложение заново', true);
@@ -1044,7 +1053,8 @@
   function show(d) {
     setData(d);
     S.cur = d.trip.curs[0]; // валюта «Баланса» — основная
-    Object.assign(S, { view: 'trip', tf: null, ev: null, card: null, past: false, log: false, preview: false, fill: null, pair: '', peer: '', gcs: {} });
+    Object.assign(S, { view: 'trip', at: d.trip.id, tf: null, ev: null, card: null, past: false, log: false, preview: false, fill: null, pair: '', peer: '', gcs: {} });
+    store('at', d.trip.id);
     blank();
     render();
   }
@@ -1070,11 +1080,11 @@
       if (BB) BB.onClick(() => { if (!S.busy) ACT.back(); });
     }
     if (!API) { await loadScript('../tests/fakes.js'); await loadScript('mock.js'); }
-    // ссылка из чата t.me/<бот>?startapp=<ID поездки> (обзор) или <ID>-<экран> — сразу в поездку (в trip уходит только ID); без неё — стартовый экран
+    // ссылка из чата t.me/<бот>?startapp=<ID поездки> (главная) или <ID>-<экран> — в эту поездку (в trip уходит только ID);
+    // без неё — в идущую, иначе в ближайшую; поездок нет — на страницу «Поездки»
     const m = /^(.+?)(?:-(expense|balance|plan|history))?$/.exec((tg && tg.initDataUnsafe.start_param) || Q.get('tgWebAppStartParam') || '');
-    if (!m) return goHome();
-    S.tab = m[2] || '';
-    await enter(m[1]);
+    S.tab = m && m[2] || '';
+    await enter(m ? m[1] : '').catch(e => { if (m || e.message !== NO_TRIP) throw e; return goHome(); });
   }
 
   start().catch(fail);
