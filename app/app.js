@@ -6,7 +6,7 @@
   const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData ? Telegram.WebApp : null;
   const BB = tg && tg.isVersionAtLeast('6.1') ? tg.BackButton : null; // нет её — «назад» стрелкой в шапке поездки
   const Q = new URLSearchParams(location.search), API = Q.get('api') || '';
-  const V = 8; // API_VERSION в Api.js
+  const V = 9; // API_VERSION в Api.js
   const NO_TRIP = 'Нет доступа к поездке';
   // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки ('' — главная); kind — форма расхода ('expense') или возврата ('return');
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса;
@@ -15,7 +15,7 @@
   // pair — раскрытый долг в «Балансе» («от→кому»); peer — человек, раскрытый в «По людям»; man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
   // one — key человека, чья страница открыта; at — ID поездки на «Главной»: к ней ведёт меню со страницы «Поездки»
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', preview: false, text: null,
-    ev: null, card: null, past: false, log: false, tf: null, busy: false, stale: false, fill: null, pair: '', peer: '', man: null, one: '', at: '', conv: { sum: '', from: '', to: '' }, gcs: {} };
+    ev: null, card: null, past: false, log: false, tf: null, busy: false, stale: false, fill: null, pair: '', peer: '', man: null, one: '', at: '', choose: false, conv: { sum: '', from: '', to: '' }, gcs: {} };
   const $app = document.getElementById('app'), BOOT = $app.innerHTML;
   let hit = {}; // data-* нажатой кнопки: бледнеет, пока идёт запись (render)
   let nav = 0; // номер перехода: ответ сервера, пришедший после следующего перехода, экран не трогает
@@ -54,8 +54,8 @@
   const cached = k => { try { return JSON.parse(stored(k)); } catch (e) { return null; } };
   const keep = d => store('trip-' + d.trip.id, JSON.stringify(d));
   // Пока данные прошлого запуска: дата и всё, что пишет в таблицу, неактивны — их «Сегодня» могло быть вчерашним
-  // ✎ и ＋ страницы «Поездки» — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера
-  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=paid], [data-act=undo], [data-act=editTrip], [data-act=man]';
+  // ＋ человека — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера. Карточка поездки — нет: её форму editTrip грузит заново
+  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=paid], [data-act=undo], [data-act=man]';
 
   const pause = i => new Promise(ok => setTimeout(ok, 1000 * 2 ** i));
   // Ответ сервера {ok, result} или {ok: false, error, busy?}; тестовый режим отвечает так же
@@ -139,10 +139,9 @@
     const h = S.h;
     // без единой поездки ＋ можно не заметить — вместо него большая кнопка
     const big = h.canCreate && !h.trips.length;
-    // ✎ — рядом с кнопкой карточки, а не в ней: кнопку в кнопку не вложить
-    let out = '<div class="home">' + head('Поездки', h.canCreate && !big ? tool('newTrip', '', '＋', 'Создать поездку') : '') + (h.trips.length ? h.trips.map(t => `<div class="trip"><button class="card${String(t.id) === String(S.at) ? ' cur' : ''}" data-act="trip" data-v="${esc(t.id)}">` +
-      `<b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div>${faces(t.people)}</button>` +
-      tool('editTrip', t.id, '✎', 'Изменить поездку «' + t.name + '»') + '</div>').join('')
+    // карточка — настройки поездки; переключают поездку названием на «Главной»
+    let out = '<div class="home">' + head('Поездки', h.canCreate && !big ? tool('newTrip', '', '＋', 'Создать поездку') : '') + (h.trips.length ? h.trips.map(t => `<button class="card trip${String(t.id) === String(S.at) ? ' cur' : ''}" data-act="editTrip" data-v="${esc(t.id)}">` +
+      `<b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div>${faces(t.people)}</button>`).join('')
       : '<div class="card hint">Поездок пока нет. ' + (h.canCreate ? 'Создай первую' : 'Попроси, чтобы тебя добавили в поездку, — она появится здесь') + '</div>');
     if (big) out += '<button class="btn" data-act="newTrip">Создать поездку</button>';
     if (h.canCreate) {
@@ -180,7 +179,7 @@
       `<label>День рождения</label><input type="date" data-m="bday" min="1900-01-01" max="${utcToday()}" value="${esc(m.bday)}">` +
       '<label>Ник в Telegram</label>' + text('nick', '@ник', 'autocapitalize="off" spellcheck="false"') +
       '<div class="hint" style="margin-top:6px">По нику бот узнает человека, когда тот откроет приложение</div>' +
-      (m.key ? '<div class="hint" style="margin-top:6px">Имя и пол изменятся во всех поездках</div>' : '') + '</div>' +
+      (m.key ? '<div class="hint" style="margin-top:6px">Имя и пол изменятся во всех поездках</div>' : m.trip ? '<div class="hint" style="margin-top:6px">Человек появится в этой поездке и в компании</div>' : '') + '</div>' +
       '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="saveMan">Сохранить</button>';
   }
 
@@ -738,7 +737,8 @@
   function overHtml() {
     if (S.ev || (S.card && evOf(S.card))) return planHtml();
     const d = S.d, t = d.trip, iso = s => /^\d{4}-\d\d-\d\d$/.test(s || '');
-    let h = d.people.length ? head('Кто едет', '') + '<div class="card crowd">' + d.people.map(p => who(p.name, '', '', null, norm_(p.name) === norm_(d.me))).join('') + '</div>' : '';
+    // кружок — страница человека, ＋ — новый человек сразу в поездке и в компании
+    let h = head('Кто едет', tool('man', '', '＋', 'Добавить человека в поездку и в компанию')) + (d.people.length ? '<div class="card crowd">' + d.people.map(p => who(p.name, 'who', p.name, null, norm_(p.name) === norm_(d.me))).join('') + '</div>' : '');
     if (iso(t.start) && iso(t.end)) {
       const all = gap(t.start, t.end) + 1, k = gap(t.start, d.today) + 1, days = n => plural(n, 'день', 'дня', 'дней');
       const pct = Math.round(100 * Math.min(k / all, 1)) + '%';
@@ -764,6 +764,7 @@
     copy: () => copyOut(converted()),
     copyDebt: n => { const t = debts().my.find(x => x.from === S.d.me && x.to === n); if (t) copyOut(fmt_(convert_(t.amount, giveCur(n), S.d.rates))); },
     tab: t => {
+      S.choose = false;
       if (t === 'trips') return ACT.home();
       if (S.view !== 'trip') return ACT.trip(S.at, t);
       Object.assign(S, { tab: t, preview: false, fill: null, card: null, pair: '', peer: '' }, t ? {} : { ev: null });
@@ -772,6 +773,13 @@
     },
     trip: (id, tab = '') => { S.tab = tab; enter(id).catch(e => { toast(e.message || String(e), true); goHome().catch(fail); }); },
     home: () => goHome().catch(fail),
+    // название на «Главной» — список поездок: сразу прошлый, свежий — с сервера
+    choose: () => {
+      S.choose = !S.choose;
+      S.h = S.h || cached('home');
+      render();
+      if (S.choose) api('home').then(h => { setHome(h); if (S.choose) render(); }, e => { if (!S.h) { S.choose = false; render(); toast(e.message || String(e), true); } });
+    },
     back: () => (sub() ? ACT.close() : S.tab ? ACT.tab('') : ACT.home()), // из раздела — на главную
     set: (v, k) => { S.f[k] = v; render(); },
     on: n => { S.f.off[n] = !S.f.off[n]; render(); },
@@ -862,25 +870,37 @@
     })),
     // компания
     one: key => { S.one = key; render(); scrollTo(0, 0); },
+    // кружок в «Кто едет»: ключа у людей поездки нет — в компании ищем по нику, иначе по имени. Список компании — прошлый, нет там — свежий
+    who: n => run(async () => {
+      const p = S.d.people.find(x => x.name === n) || {}, nick = cleanNick_(p.nick);
+      const find = () => S.h && ((nick && S.h.company.find(x => cleanNick_(x.nick) === nick)) || S.h.company.find(x => norm_(x.name) === norm_(n)));
+      S.h = S.h || cached('home');
+      if (!find()) setHome(await api('home'));
+      if (!find()) throw new Error('«' + n + '» нет в компании: обнови страницу');
+      S.one = find().key;
+      scrollTo(0, 0);
+    }),
+    // trip — форма открыта в поездке: сервер вернёт и её, новый человек будет и в ней
     man: key => {
-      const p = S.h.company.find(x => x.key === key) || { name: '', nick: '', sex: '', bday: '' };
-      S.man = { key, name: p.name, nick: p.nick && '@' + cleanNick_(p.nick), sex: p.sex, bday: p.bday };
+      const p = (S.h && S.h.company.find(x => x.key === key)) || { name: '', nick: '', sex: '', bday: '' };
+      S.man = { key, trip: S.view === 'trip' && !S.tf ? S.d.trip.id : '', name: p.name, nick: p.nick && '@' + cleanNick_(p.nick), sex: p.sex, bday: p.bday };
       render();
       scrollTo(0, 0);
     },
     sex: v => { S.man.sex = v; render(); },
     // новый человек из формы поездки сразу в ней отмечен
     saveMan: () => run(async () => {
-      const m = S.man, r = await api('savePerson', { key: m.key || undefined, data: manCheck().data });
+      const m = S.man, { load, ...r } = await api('savePerson', { key: m.key || undefined, trip: m.trip || undefined, data: manCheck().data });
       setHome(r);
+      if (load) setData(load);
       if (S.tf && !m.key) S.tf.pick[r.key] = true;
       Object.assign(S, { man: null, one: m.key && r.key }); // свой key после первой правки — уже строка «Компании»
-      return m.key ? 'Сохранено' : '«' + m.name.trim() + '» — в компании';
+      return m.key ? 'Сохранено' : '«' + m.name.trim() + '» — в ' + (m.trip ? 'поездке и в компании' : 'компании');
     }),
     // поездка
     newTrip: () => tripForm(null),
-    // ✎ на карточке: поездка — тем же load, что при входе, и сразу её форма. Ответ, ещё идущий с сервера, экран уже не трогает
-    editTrip: id => run(async () => { nav++; setData(await api('load', { trip: id })); tripForm(S.d.trip); }),
+    // карточка на «Поездках»: поездка — тем же load, что при входе, и сразу её форма. Список, ещё идущий с сервера, экран уже не трогает
+    editTrip: id => run(async () => { nav++; document.body.classList.remove('stale'); S.stale = false; setData(await api('load', { trip: id })); tripForm(S.d.trip); }),
     self: () => { S.tf.self = !S.tf.self; render(); },
     pick: k => { S.tf.pick[k] = !S.tf.pick[k]; render(); },
     curAdd: () => {
@@ -928,11 +948,16 @@
     });
   }
 
+  // на «Главной» название открывает список поездок: нажатие на другую переключает, на эту — закрывает
   function headHtml() {
-    const t = S.d.trip;
-    return '<div class="row head">' + (BB || !(S.tab || sub()) ? '' : '<button class="back" data-act="back" aria-label="Назад">‹</button>') +
-      `<div class="grow"><b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div></div></div>`;
+    const t = S.d.trip, main = !(S.tab || sub()), name = (x, more = '') => `<b class="title">${esc(x.name)}${more}</b><div class="hint">${esc(range(x))}</div>`;
+    if (!main) return '<div class="row head">' + (BB ? '' : '<button class="back" data-act="back" aria-label="Назад">‹</button>') + `<div class="grow">${name(t)}</div></div>`;
+    return `<div class="row head"><button class="grow" data-act="choose" aria-expanded="${S.choose}">` + name(t, CHEV) + '</button></div>' + (!S.choose ? ''
+      : '<div class="card choose">' + (S.h ? S.h.trips.map(x => String(x.id) === String(t.id)
+        ? `<div class="item tap" data-act="choose"><div class="grow">${name(x)}</div><span class="ok">✓</span></div>`
+        : `<div class="item tap" data-act="trip" data-v="${esc(x.id)}"><div class="grow">${name(x)}</div></div>`).join('') : '<div class="hint">Загружаю поездки…</div>') + '</div>');
   }
+  const CHEV = '<svg class="chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1.5 1.5 6 6l4.5-4.5"/></svg>';
 
   document.addEventListener('click', e => {
     // ссылка внутри строки плана не открывает карточку события. В Telegram t.me — его методом, иначе он закроет приложение,
@@ -1053,7 +1078,7 @@
   function show(d) {
     setData(d);
     S.cur = d.trip.curs[0]; // валюта «Баланса» — основная
-    Object.assign(S, { view: 'trip', at: d.trip.id, tf: null, ev: null, card: null, past: false, log: false, preview: false, fill: null, pair: '', peer: '', gcs: {} });
+    Object.assign(S, { view: 'trip', at: d.trip.id, choose: false, tf: null, ev: null, card: null, past: false, log: false, preview: false, fill: null, pair: '', peer: '', gcs: {} });
     store('at', d.trip.id);
     blank();
     render();

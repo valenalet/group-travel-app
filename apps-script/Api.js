@@ -2,7 +2,7 @@
 // Страница шлёт POST без ?s= телом-строкой {action, v, initData, trip, ...}; doPost (Main.js) передаёт его в apiPost_.
 // Ответ: {ok: true, result} или {ok: false, error, busy?}. Ответ ContentService уходит редиректом 302 — браузер проходит его сам.
 
-const API_VERSION = 8; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
+const API_VERSION = 9; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
 
 // Действие: (req, user, write) → result. Всё, что пишет в таблицу, сначала зовёт write()
 const API = {
@@ -57,7 +57,8 @@ const API = {
       canCreate, me: all[0].name, photos: photos_((canCreate ? all : []).concat(...trips.map(t => t.people))),
     };
   },
-  // Человек компании: новый (key нет) или правка. Правка меняет его сразу во всех поездках. Ответ — как home, key — кого сохранили
+  // Человек компании: новый (key нет) или правка. Правка меняет его сразу во всех поездках. Ответ — как home, key — кого сохранили.
+  // trip — со страницы поездки: новый (＋ в «Кто едет») — ещё и в её «Участники», в load — она после записи
   savePerson: (req, user, write) => {
     write();
     const d = req.data || {}, { all, canCreate } = companyOf_(user), nick = cleanNick_(d.nick), name = String(d.name == null ? '' : d.name).trim();
@@ -67,9 +68,12 @@ const API = {
     if (nick && !/^[a-z0-9_]{5,32}$/.test(nick) && nick !== cleanNick_(x.nick)) bad_('Ник');
     const sex = sex_(d.sex) || bad_('Пол'), bday = d.bday ? isoDate_(d.bday, 'День рождения') : '';
     if (bday && (bday < '1900' || bday > new Date().toISOString().slice(0, 10))) bad_('День рождения');
+    const trip = req.trip ? tripById_(req.trip) : null;
+    if (trip) access_(trip, user, write);
     // имя не меняли — в поездках, где человек записан иначе, оно остаётся своим
-    const row = savePerson_(user, all, x, { name: name === x.name && name ? null : name, nick, sex, bday });
-    return Object.assign({ key: req.key && req.key !== 'me' ? req.key : 'c:' + row }, API.home(req, user));
+    const { row, name: put } = savePerson_(user, all, x, { name: name === x.name && name ? null : name, nick, sex, bday });
+    if (trip && !req.key) { at_(trip); writeRow_('people', { name: put, nick, sex }); } // имя и ник savePerson_ проверил и по людям этой поездки
+    return Object.assign({ key: req.key && req.key !== 'me' ? req.key : 'c:' + row }, API.home(req, user), trip ? { load: apiLoad_(trip, user, write) } : {});
   },
   // Новая поездка (trip нет) или правка своей. Новая: таблица на Диске владельца, вкладки, строка «Поездок», «Участники» —
   // выбранные и создатель (self: false — сам не едет). Всё, что может не пройти, проверяем до создания таблицы: иначе на Диске остались бы пустые таблицы

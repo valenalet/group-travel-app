@@ -174,7 +174,7 @@ function companyOf_(user) {
 }
 
 // Человек компании x (из all; нового там нет) → имя, ник, пол из o (нет поля — не меняем) сразу во всех его поездках и в «Компании», день рождения — только в ней.
-// Занятое имя и ник не пройдут до первой записи. Только под очередью → номер строки «Компании»
+// Занятое имя и ник не пройдут до первой записи. Только под очередью → номер строки «Компании» и имя, с которым он записан
 // shortcut: таблицы пишутся по очереди; обрыв посередине оставит в части поездок старое имя — сохранить ещё раз
 function savePerson_(user, all, x, o) {
   const others = [].concat(...all.filter(y => y !== x).map(y => [y].concat(y.at.map(a => a.p))));
@@ -189,7 +189,7 @@ function savePerson_(user, all, x, o) {
     writeRow_('people', { row: p.row, nick, sex });
   });
   const c = { name, id: x.id, nick: o.nick != null ? o.nick : cleanNick_(x.nick), sex: o.sex || x.sex, bday: o.bday };
-  return (x.rows.length ? x.rows.map(row => ({ row })) : [{ by: user.id }]).map(r => saveMainRow_(COMPANY, Object.assign(r, c)))[0];
+  return { row: (x.rows.length ? x.rows.map(row => ({ row })) : [{ by: user.id }]).map(r => saveMainRow_(COMPANY, Object.assign(r, c)))[0], name };
 }
 
 // Строка вкладки def главной таблицы по o.row или o.id: есть — меняет только переданные поля (null и undefined — нет), нет — новая строка.

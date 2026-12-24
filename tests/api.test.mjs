@@ -815,6 +815,15 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   assert.deepEqual(api(fake, { id: 2, first_name: 'Boris' }, 'load', { trip: '2' }).sex, { анна: 'Ж', boris: 'М' });
   const made = api(fake, ANYA, 'saveTrip', { data: { name: 'Ещё', start: '2027-01-10', end: '2027-01-20', tz: 'Europe/Moscow', curs: ['RUB'], morning: '', people: [] } });
   assert.deepEqual([made.me, made.sex], ['Анна', { анна: 'Ж' }]);
+
+  // ＋ в «Кто едет» (trip): новый — и в «Компании», и в «Участниках» этой поездки, в ответе — её load. Не своя поездка — ничего не записано
+  const before = books();
+  assert.throws(() => api(fake, GLEB, 'savePerson', { trip: '1', data: { name: 'Зоя', sex: 'Ж' } }), /Нет доступа к поездке/);
+  assert.equal(books(), before);
+  h = api(fake, ANYA, 'savePerson', { trip: '1', data: { name: ' Зоя ', nick: '@Zoya_Trip', sex: 'Ж' } });
+  assert.deepEqual([people('main').at(-1), h.load.people.at(-1), h.company.filter(p => p.name === 'Зоя').length, company().at(-1).slice(0, 4)],
+    [['Зоя', 'zoya_trip', 'Ж'], { name: 'Зоя', nick: 'zoya_trip' }, 1, ['Зоя', '', 'zoya_trip', 'Ж']]);
+  assert.equal(api(fake, ANYA, 'savePerson', { key: h.company.find(p => p.name === 'Евгения').key, trip: '1', data: { name: 'Евгения', sex: 'Ж' } }).load.people.filter(p => p.name === 'Евгения').length, 1, 'правка с trip — в поездку второй раз не пишет');
 }
 
 // ---------- события «Плана»: создать, исправить, опрос в чат, отменить ----------
