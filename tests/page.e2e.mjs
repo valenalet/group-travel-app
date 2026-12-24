@@ -110,7 +110,7 @@ assert.deepEqual(await page.locator('.trip[data-v="1"] .faces .ava').evaluateAll
   ['фото', 'фото', 'В', 'фото', 'Д'], 'фото из Telegram — у Ани, Бориса и Глеба; у Веры скрыто, Дина ещё не заходила — буква');
 const YEARS = /^\d\d\.\d\d\.\d{4} – \d\d\.\d\d\.\d{4}$/;
 for (const r of await page.locator('.trip .hint').allInnerTexts()) assert.match(r, YEARS, 'даты поездки — с годом, и в этом году тоже');
-assert.deepEqual([await page.locator('nav .on').getAttribute('data-v'), await page.locator('.trip.cur').getAttribute('data-v')], ['trips', '1'], 'меню есть и здесь; поездка с «Главной» — в рамке');
+assert.deepEqual([await page.locator('nav .on').getAttribute('data-v'), await page.locator('.trip').evaluateAll(l => l.map(x => getComputedStyle(x).boxShadow))], ['trips', ['none', 'none']], 'меню есть и здесь; карточки без подсветки');
 assert.equal(await btn('Создать поездку').count(), 0, 'поездки есть — вместо большой кнопки ＋');
 const signs = await page.locator('.home .tool').evaluateAll(l => l.map(x => x.getBoundingClientRect()).map(r => Math.round((r.left + r.right) / 2)));
 assert.ok(signs.length === 2 && new Set(signs).size === 1, '＋ поездок и компании — одним столбиком: ' + signs);
@@ -146,7 +146,9 @@ assert.equal(await page.locator('.choose').count(), 0, 'второе нажат�
 await enter(2);
 assert.equal(await page.locator('.head .title').innerText(), 'Вторая поездка');
 await leave();
-assert.equal(await page.locator('.trip.cur').getAttribute('data-v'), '2', 'в рамке — новая');
+await tab('');
+await main1();
+assert.equal(await page.locator('.head .title').innerText(), 'Вторая поездка', '«Главная» со страницы «Поездки» — в выбранную');
 await enter(1);
 assert.equal(await page.locator('.head .title').innerText(), 'Тестовая поездка');
 // под названием — кто едет, день поездки, курсы и план на сегодня; вписать сумму «Рыбного ресторана» — в разделе
@@ -249,9 +251,11 @@ assert.ok((await planned).text().includes(planText + '\nБерём:\nкрем\n�
 assert.equal(await text.count(), 0, 'отправлено — снова события');
 assert.equal((await evs())[2], '10:30 Экскурсия на острова Пристань В Д', 'сам план прежний');
 assert.equal(await page.locator('[data-act=past]').innerText(), 'Прошедшие дни', 'без числа');
+const planes = () => page.locator('main > .tools [data-act=preview]').count(), ahead = await planes();
 await page.click('[data-act=past]');
 assert.equal(await page.locator('[data-act=past]').innerText(), 'Скрыть прошедшие дни');
 assert.match(await main(), /Прогулка по старому городу/);
+assert.equal(await planes(), ahead, 'у прошедших дней самолётика нет: они уже прошли');
 // «Поездки» — список, и снова в поездку
 await leave();
 await enter(1);

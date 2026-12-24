@@ -140,7 +140,7 @@
     // без единой поездки ＋ можно не заметить — вместо него большая кнопка
     const big = h.canCreate && !h.trips.length;
     // карточка — настройки поездки; переключают поездку названием на «Главной»
-    let out = '<div class="home">' + head('Поездки', h.canCreate && !big ? tool('newTrip', '', '＋', 'Создать поездку') : '') + (h.trips.length ? h.trips.map(t => `<button class="card trip${String(t.id) === String(S.at) ? ' cur' : ''}" data-act="editTrip" data-v="${esc(t.id)}">` +
+    let out = '<div class="home">' + head('Поездки', h.canCreate && !big ? tool('newTrip', '', '＋', 'Создать поездку') : '') + (h.trips.length ? h.trips.map(t => `<button class="card trip" data-act="editTrip" data-v="${esc(t.id)}">` +
       `<b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div>${faces(t.people)}</button>`).join('')
       : '<div class="card hint">Поездок пока нет. ' + (h.canCreate ? 'Создай первую' : 'Попроси, чтобы тебя добавили в поездку, — она появится здесь') + '</div>');
     if (big) out += '<button class="btn" data-act="newTrip">Создать поездку</button>';
@@ -634,9 +634,9 @@
       (map ? web(map, 'Открыть карту', ' class="btn"') : '') + '<button class="btn ghost" data-act="editEv">Изменить</button>';
   }
 
-  // День плана: в заголовке — самолётик (план на день в чат; нет чата или событий — нет и его) и plus, в карточке — события или,
+  // День плана: в заголовке — самолётик (план на день в чат; нет чата или событий, день прошёл — нет и его) и plus, в карточке — события или,
   // после самолётика, текст, который уйдёт
-  const dayHtml = (iso, rows, plus) => head(dayTitle(iso), (rows.length && S.d.trip.chat ? tool('preview', iso, SEND, 'Отправить в чат план на ' + dmy_(iso)) : '') + plus) +
+  const dayHtml = (iso, rows, plus) => head(dayTitle(iso), (rows.length && S.d.trip.chat && iso >= S.d.today ? tool('preview', iso, SEND, 'Отправить в чат план на ' + dmy_(iso)) : '') + plus) +
     (!rows.length ? '<div class="card hint">На сегодня планов нет' : '<div class="card">' + (S.preview === iso ? askSend(planText_(rows, iso), iso) : rows.map(evItem).join(''))) + '</div>';
   const daysHtml = rows => [...new Set(rows.map(p => p.date))].map(iso => dayHtml(iso, rows.filter(p => p.date === iso), '')).join('');
 
