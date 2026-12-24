@@ -111,10 +111,13 @@
 
   /* ---------- картинки людей ---------- */
 
-  // Кружок с первой буквой; цвет — от имени, одинаковый при каждом запуске
+  // Кружок: фото из Telegram (photos в ответе сервера — сначала того экрана, где мы), без него — первая буква; цвет — от имени,
+  // одинаковый при каждом запуске
   const ava = name => {
     const n = String(name), hue = [...norm_(n)].reduce((a, c) => (a * 31 + c.codePointAt(0)) % 360, 0);
-    return `<span class="ava" style="background:hsl(${hue} 50% 45%)" aria-hidden="true">${esc(([...n.trim()][0] || '?').toUpperCase())}</span>`;
+    const src = (S.view === 'trip' ? [S.d, S.h] : [S.h, S.d]).map(x => x && x.photos && x.photos[norm_(n)]).find(Boolean);
+    return `<span class="ava" style="background:hsl(${hue} 50% 45%)" aria-hidden="true">` +
+      (src ? `<img src="${esc(src)}" alt="">` : esc(([...n.trim()][0] || '?').toUpperCase())) + '</span>';
   };
   // С именем под кружком; act — кружок-кнопка, с on — переключатель
   const who = (name, act, v, on, me) => (act ? `<button class="who${on ? ' on' : ''}" data-act="${act}" data-v="${esc(v)}"${on == null ? '' : ` aria-pressed="${!!on}"`}>` : '<span class="who">') +

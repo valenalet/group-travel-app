@@ -54,7 +54,7 @@ const API = {
       trips: trips.map(t => ({ id: t.id, name: t.name, start: t.start, end: t.end, curs: t.curs, chat: !!t.chat,
         people: going_(t.people).map(p => ({ name: p.name, nick: p.nick })) })),
       company: canCreate ? all.map(p => ({ key: p.key, name: p.name, nick: p.nick, sex: p.sex, bday: p.bday, me: p.me })) : [],
-      canCreate, me: all[0].name,
+      canCreate, me: all[0].name, photos: photos_((canCreate ? all : []).concat(...trips.map(t => t.people))),
     };
   },
   // Человек компании: новый (key нет) или правка. Правка меняет его сразу во всех поездках. Ответ — как home, key — кого сохранили
@@ -235,6 +235,10 @@ function checkInit_(initData) {
 // ---------- Что отдаём странице ----------
 
 // Поездка запроса; trip нет — первая из доступных: идущая, иначе ближайшая. Пускать ли — решает access_
+// Фото для кружков страницы: имя → картинка. Только то, что положил бот (photo_), — не ссылки, вписанные руками
+function photos_(list) {
+  return Object.fromEntries(list.filter(p => /^data:image\/jpeg;base64,[\w+/=]+$/.test(p.photo)).map(p => [norm_(p.name), p.photo]));
+}
 function reqTrip_(req, user) { return req.trip ? tripById_(req.trip) : myTrips_(user)[0] || null; }
 
 // Баланс страница считает сама из expenses, returns и rates тем же Logic.js — сервер отдаёт только строки.
@@ -259,6 +263,7 @@ function apiLoad_(trip, user, write) {
       morning: trip.morning == null ? '' : hhmm_(trip.morning / 1440), chat: !!trip.chat },
     people: people.map(p => ({ name: p.name, nick: p.nick })),
     sex: Object.fromEntries(everyone.filter(p => sex_(p.sex)).map(p => [norm_(p.name), sex_(p.sex)])), // и не едущих: они записывают и правят
+    photos: photos_(everyone),
     rates, expenses, returns,
     cbrDay: R.map(r => isoOf_(r.day)).filter(Boolean).sort().pop() || '', ownRates: R.filter(r => num_(r.own) > 0).map(r => String(r.cur).trim().toUpperCase()),
     plan: readRows_('plan', 'what').filter(p => norm_(p.status) !== 'отменено').map(p => Object.assign(p, {

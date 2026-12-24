@@ -47,23 +47,25 @@ function allowed_(trip, user) {
 function going_(people) { return people.filter(p => !p.away); }
 
 // Пускает в поездку → имя в «Участниках», иначе «Нет доступа к поездке». Делает её таблицу текущей.
-// Кого нет в «Участниках» — вписывает (register_). write() — встать в очередь (queue_): знакомый человек в неё не встаёт
+// Кого нет в «Участниках» — вписывает (register_), у кого нет фото — берёт из Telegram (photo_: вне очереди, как getChatMember).
+// write() — встать в очередь (queue_): знакомый человек с фото или без него, но недавно спрошенный, в неё не встаёт
 function access_(trip, user, write) {
   if (!trip || trip.done || !allowed_(trip, user)) throw new Error('Нет доступа к поездке');
   at_(trip);
-  const p = person_(readRows_('people', 'name'), user);
-  if (p && p.id !== '') return p.name;
+  const p = person_(readRows_('people', 'name'), user), photo = p && p.photo ? '' : photo_(user);
+  if (p && p.id !== '' && !photo) return p.name;
   write();
-  return register_(user);
+  return register_(user, photo ? { photo } : undefined);
 }
 
-// Человек в «Участниках» текущей поездки → его имя. Уже есть — как есть; заранее вписанный @ник получает Telegram ID;
+// Человек в «Участниках» текущей поездки → его имя. Уже есть — как есть; заранее вписанный @ник получает Telegram ID, без фото — more.photo;
 // новый — с именем из Telegram, а занятое (без учёта регистра) — с первой буквой фамилии, потом с номером. Только под очередью.
 // Пол — из more или «Компании». more — ещё поля новой строки, той же записью: правку строки, ещё не дописанной в таблицу, flushWrites_ отправил бы раньше неё
 function register_(user, more) {
   const people = readRows_('people', 'name'), p = person_(people, user);
   if (p) {
-    if (p.id === '') writeRow_('people', { row: p.row, id: user.id });
+    const o = { row: p.row, id: p.id === '' ? user.id : null, photo: more && more.photo && !p.photo ? more.photo : null };
+    if (o.id != null || o.photo) writeRow_('people', o);
     return p.name;
   }
   const clean = s => String(s || '').replace(/[:;,]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -142,7 +144,7 @@ function companyOf_(user) {
     : a.nick && b.nick ? cleanNick_(a.nick) === cleanNick_(b.nick) : norm_(a.name) === norm_(b.name));
   const find = p => (person_([p], user) ? all.find(x => x.me) : all.find(x => !x.me && same(x, p)));
   const add = (p, key) => {
-    const x = { key, name: p.name, id: p.id, nick: p.nick, sex: '', bday: '', me: !!person_([p], user), at: [], rows: [] };
+    const x = { key, name: p.name, id: p.id, nick: p.nick, sex: '', bday: '', photo: '', me: !!person_([p], user), at: [], rows: [] };
     all.push(x);
     return x;
   };
@@ -150,6 +152,7 @@ function companyOf_(user) {
     if (x.id === '') x.id = p.id;
     if (!x.nick) x.nick = p.nick;
     if (!x.sex) x.sex = sex_(p.sex);
+    if (!x.photo) x.photo = p.photo || ''; // у строк «Компании» фото нет
     if (!x.bday && p.bday) x.bday = isoOf_(p.bday);
   };
   trips.concat(past).forEach(t => t.people.forEach(p => {

@@ -167,6 +167,7 @@
   .bar i { display: block; height: 100%; background: var(--btn); }
   /* люди: кружок с первой буквой, цвет — от имени (app.js, ava) */
   .ava { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #fff; font-size: 18px; font-weight: 600; }
+  .ava img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; } /* фото из Telegram */
   .faces { display: flex; margin-top: 8px; }
   .faces .ava { width: 30px; height: 30px; margin-right: -6px; font-size: 13px; box-shadow: 0 0 0 2px var(--card); }
   .faces .more { background: linear-gradient(var(--field), var(--field)), var(--card); color: var(--hint); font-size: 12px; } /* непрозрачный: лежит на соседнем */
@@ -248,7 +249,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=65"></script>
-<script src="app.js?v=65"></script>
+<script src="../apps-script/Logic.js?v=66"></script>
+<script src="app.js?v=66"></script>
 </body>
 </html>

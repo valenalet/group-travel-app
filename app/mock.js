@@ -16,6 +16,15 @@
     const sources = await Promise.all(FILES.map(f => fetch('../apps-script/' + f + '.js', { cache: 'no-store' }).then(r => r.text())));
     // журнал сервера («Курсы: ЦБ», «Telegram не подключён») в консоль не пускаем, ошибки — пускаем
     const fake = window.Fakes.create({ console: { log() {}, warn() {}, error: (...a) => console.error(...a) } });
+    // Фото в Telegram — у Ани, Бориса и Глеба (рисунок-заглушка): бот возьмёт его, когда человек впервые что-то сделает в поездке.
+    // У Веры фото скрыто, Дина ещё не заходила — кружки с буквой
+    const face = hue => {
+      const c = Object.assign(document.createElement('canvas'), { width: 160, height: 160 }), g = c.getContext('2d');
+      g.fillStyle = `hsl(${hue} 55% 78%)`; g.fillRect(0, 0, 160, 160);
+      g.fillStyle = `hsl(${hue} 40% 38%)`; g.beginPath(); g.arc(80, 66, 30, 0, 7); g.fill(); g.beginPath(); g.ellipse(80, 162, 58, 52, 0, 0, 7); g.fill();
+      return c.toDataURL('image/jpeg', 0.8).split(',')[1];
+    };
+    Object.assign(fake.photos, { 1: face(30), 2: face(200), 4: face(140) });
     // каждый вызов — новый запуск скрипта, как запрос в Apps Script
     const load = () => window.Fakes.load(sources, fake.globals), version = load().API_VERSION;
     const run = (req, who) => load().apiRun_(Object.assign({ v: version }, req), who || WHO); // v страницы, если есть, перекроет

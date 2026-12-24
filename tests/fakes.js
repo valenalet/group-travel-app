@@ -28,7 +28,8 @@
     // waitLock падает, tryLock даёт false, пока busy; taken — сколько раз вставали в очередь
     const lock = { busy: false, taken: 0 };
     // Telegram: members['<чат>:<user>'] — статус в чате (нет — 'left'); fail[метод] — текст ошибки или функция (payload) → текст или ничего
-    const members = {}, fail = {};
+    // photos[user] — его фото в Telegram: JPEG в base64 (нет — фото нет или оно скрыто настройками)
+    const members = {}, fail = {}, photos = {};
     // Сайты: что ответят (null — недоступен, fetch бросает); log — все запросы к ним, кроме Telegram
     const web = { cbr: CBR_XML, cbrJson: CBR_JSON, deepseek: 'Ответ ассистента', log: [] };
 
@@ -123,6 +124,10 @@
         : method === 'sendPoll' ? { message_id: ++msgSeq, poll: { id: '5' + String(++pollSeq).padStart(18, '0') } }
         : method === 'getMe' ? { id: 999, is_bot: true, username: 'test_trip_bot' }
         : method === 'getChatMember' ? { status: members[p.chat_id + ':' + p.user_id] || 'left', user: { id: p.user_id } }
+        // размеры фото — от меньшего к большему, как у Telegram
+        : method === 'getUserProfilePhotos' ? { total_count: photos[p.user_id] ? 1 : 0,
+          photos: photos[p.user_id] ? [[{ file_id: 's' + p.user_id, width: 160, height: 160 }, { file_id: 'b' + p.user_id, width: 640, height: 640 }]] : [] }
+        : method === 'getFile' ? { file_id: p.file_id, file_path: 'photos/' + p.file_id + '.jpg' }
         : true;
       return response(200, JSON.stringify({ ok: true, result }));
     }
@@ -130,6 +135,10 @@
       o = o || {};
       const payload = /json/.test(o.contentType || '') ? JSON.parse(o.payload) : o.payload;
       const host = url.split('/')[2].replace(/^www\./, '');
+      if (host === 'api.telegram.org' && url.includes('/file/')) { // файл из getFile: photos/s1.jpg
+        const b64 = photos[url.match(/(\d+)\.jpg$/)[1]];
+        return { getResponseCode: () => 200, getBlob: () => ({ getBytes: () => Array.from(atob(b64), c => signed(c.charCodeAt(0))) }) };
+      }
       if (host === 'api.telegram.org') return telegram(url.split('/').pop(), payload);
       web.log.push({ url, payload });
       const text = {
@@ -177,6 +186,7 @@
           return p.replace(/yyyy|MM|dd|HH|mm|ss/g, k => t[PARTS[k]]);
         },
         newBlob: s => ({ getBytes: () => Array.from(bytes(s), signed) }),
+        base64Encode: b => btoa(Array.from(b, x => String.fromCharCode(x & 255)).join('')),
         computeDigest: (alg, s) => Array.from(needCrypto().createHash(alg).update(bytes(s)).digest(), signed),
         computeHmacSha256Signature: (value, key) => Array.from(needCrypto().createHmac('sha256', bytes(key)).update(bytes(value)).digest(), signed),
       },
@@ -216,7 +226,7 @@
     // Строки данных объектами { заголовок: значение }
     const rowsOf = (id, name) => { const rows = tab(id, name); return rows.slice(1).map(r => Object.fromEntries(rows[0].map((h, i) => [h, r[i] == null ? '' : r[i]]))); };
 
-    return { globals, props, cache, lock, sent, members, fail, web, triggers, logs, books, book, tab, addRow, rowsOf };
+    return { globals, props, cache, lock, sent, members, fail, photos, web, triggers, logs, books, book, tab, addRow, rowsOf };
   }
 
   // Новый запуск скрипта, как каждый запрос в Apps Script: кэши уровня файла пустые, данные — в подделках.

@@ -425,7 +425,7 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   assert.deepEqual(L, { today, me: 'Аня',
     trip: { id: '1', name: 'Тестовая поездка', curs: ['VND', 'USD', 'RUB'], start: L.trip.start, end: L.trip.end, tz: 'Asia/Ho_Chi_Minh', morning: '8:00', chat: true },
     bot: 'test_trip_bot',
-    people: [{ name: 'Аня', nick: '' }, { name: 'Борис', nick: 'boris' }, { name: 'Вера', nick: '' }], sex: {},
+    people: [{ name: 'Аня', nick: '' }, { name: 'Борис', nick: 'boris' }, { name: 'Вера', nick: '' }], sex: {}, photos: {},
     rates: { VND: 1, USD: 25000, RUB: 320 }, expenses: [], returns: [], cbrDay: '2026-12-13', ownRates: [],
     plan: [{ row: 2, id: 1, date: '2026-12-13', time: '9:00', what: 'Выезд', where: 'Отель', link: '', tag: [], going: [], notGoing: [], poll: false,
       status: 'Активно', by: '', editedBy: '', edited: '', note: '' },
@@ -562,7 +562,7 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   assert.deepEqual([r.me, r.people[1]], ['Боря', { name: 'Боря', nick: 'boris' }]);
   assert.deepEqual([row('Расходы', 2)['Доли'], row('Расходы', 3)['Доли'], row('Расходы', 3)['Записал'], row('Возвраты', 2)['Кто']],
     ['Аня; Боря; Вера', 'Аня: 10; Боря: 33,33%; Вера', 'Боря', 'Боря']);
-  assert.deepEqual(fake.rowsOf('main', 'Участники')[1], { Имя: 'Боря', 'Telegram ID': 2, Ник: 'boris', 'Не едет': '', Пол: '' });
+  assert.deepEqual(fake.rowsOf('main', 'Участники')[1], { Имя: 'Боря', 'Telegram ID': 2, Ник: 'boris', 'Не едет': '', Пол: '', Фото: '' });
   fail(anya, 'rename', { old: 'Петя', name: 'Пётр' }, /«Петя» нет в «Участниках»/);
   fail(anya, 'rename', { old: 'Боря', name: 'аня' }, /Имя «Аня» уже занято/);
 
@@ -643,23 +643,23 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
     // один человек из двух поездок — одна запись; сама Аня — первой; Telegram ID нет
     company: [['1:2', 'Аня'], ['1:3', 'Борис', 'boris'], ['1:4', 'Вера'], ['1:5', 'Дина', '@Dina_Trip'], ['2:3', 'Глеб']]
       .map(([key, name, nick = ''], i) => ({ key, name, nick, sex: '', bday: '', me: !i })),
-    canCreate: true, me: 'Аня',
+    canCreate: true, me: 'Аня', photos: {},
   });
   // Глеб — только во второй поездке: первой и людей из неё не видит
   const g = api(fake, GLEB, 'home', {});
   assert.deepEqual([g.trips.map(t => t.id), g.company.map(p => p.name), g.canCreate], [['2'], ['Глеб', 'Аня', 'Боря', 'Динара', 'вера'], true]);
   // Чужой: ни поездок, ни компании, создавать нельзя. Участник только завершённой поездки — создавать может
-  assert.deepEqual(api(fake, STRANGER, 'home', {}), { trips: [], company: [], canCreate: false, me: 'Ира' });
+  assert.deepEqual(api(fake, STRANGER, 'home', {}), { trips: [], company: [], canCreate: false, me: 'Ира', photos: {} });
   fake.book('trip-old');
   run(fake).setupTrip_('trip-old');
   fake.addRow('trip-old', 'Участники', { Имя: 'Дина', 'Telegram ID': 5 });
   fake.addRow('trip-old', 'Участники', { Имя: 'Глеб', 'Telegram ID': 4 });
   // Люди завершённой поездки остаются в компании: из них собирают следующую
-  assert.deepEqual(api(fake, DINA, 'home', {}), { trips: [], company: [{ key: '3:2', name: 'Дина', nick: '', sex: '', bday: '', me: true }, { key: '3:3', name: 'Глеб', nick: '', sex: '', bday: '', me: false }], canCreate: true, me: 'Дина' });
+  assert.deepEqual(api(fake, DINA, 'home', {}), { trips: [], company: [{ key: '3:2', name: 'Дина', nick: '', sex: '', bday: '', me: true }, { key: '3:3', name: 'Глеб', nick: '', sex: '', bday: '', me: false }], canCreate: true, me: 'Дина', photos: {} });
   // Поездок нет совсем — создавать и собирать компанию может любой
   const empty = world();
   run(empty).setup();
-  assert.deepEqual(api(empty, STRANGER, 'home', {}), { trips: [], company: [{ key: 'me', name: 'Ира', nick: '', sex: '', bday: '', me: true }], canCreate: true, me: 'Ира' });
+  assert.deepEqual(api(empty, STRANGER, 'home', {}), { trips: [], company: [{ key: 'me', name: 'Ира', nick: '', sex: '', bday: '', me: true }], canCreate: true, me: 'Ира', photos: {} });
 }
 
 // ---------- новая поездка и правка поездки ----------
@@ -729,7 +729,7 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   // Старая таблица без колонок «Не едет» и «Пол»: colsOf_ допишет их справа при первом чтении
   fake.tab('main', 'Участники')[0].splice(3);
   api(fake, ANYA, 'load', { trip: '1' });
-  assert.deepEqual(fake.tab('main', 'Участники')[0], ['Имя', 'Telegram ID', 'Ник', 'Не едет', 'Пол']);
+  assert.deepEqual(fake.tab('main', 'Участники')[0], ['Имя', 'Telegram ID', 'Ник', 'Не едет', 'Пол', 'Фото']);
 
   // Правка: основную валюту при записях не поменять, старые валюты не убрать
   api(fake, ANYA, 'save', { trip: '1', kind: 'expense', data: { date: '2026-12-13', what: 'Ужин', amount: 100000, cur: 'VND', payers: [{ name: 'Аня' }], shares: [{ name: 'Аня' }] } });
@@ -744,7 +744,7 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   let e = edit(ANYA, '1', { curs: ['VND', 'USD', 'RUB', 'EUR'], morning: '', people: [{ key: key(ANYA, 'Глеб') }] });
   assert.deepEqual([e.id, e.trip.name, e.trip.curs, e.trip.morning, e.rates.EUR, e.people.at(-1)], ['1', 'Вьетнам', ['VND', 'USD', 'RUB', 'EUR'], '', 28960, { name: 'Глеб', nick: '' }]);
   assert.deepEqual([fake.rowsOf('main', 'Поездки')[0]['Утренний план'], run(fake).tripById_(1).morning], ['', null], 'без утреннего плана: ячейка пустая, tick_ утро не шлёт');
-  assert.deepEqual(fake.rowsOf('main', 'Участники').at(-1), { Имя: 'Глеб', 'Telegram ID': 4, Ник: '', 'Не едет': '', Пол: '' });
+  assert.deepEqual(fake.rowsOf('main', 'Участники').at(-1), { Имя: 'Глеб', 'Telegram ID': 4, Ник: '', 'Не едет': '', Пол: '', Фото: '' });
   assert.equal(api(fake, GLEB, 'load', { trip: '1' }).me, 'Глеб');
   // Без записей основную валюту поменять можно: курсы, в том числе свой, пересчитаны от новой
   api(fake, ANYA, 'load', { trip: '2' });
@@ -1001,6 +1001,43 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   fake.fail.sendMessage = 'Forbidden: bot was kicked from the group chat';
   assert.throws(() => send(ANYA, 'План'), /Telegram не принял сообщение/);
   delete fake.fail.sendMessage;
+}
+
+// ---------- фото из Telegram: берёт сам вошедший — в «Фото» строкой data:, странице — по имени, только такие ----------
+{
+  const fake = world();
+  setupTrips(fake);
+  const calls = m => fake.sent.filter(x => x.method === m).length, row = n => fake.rowsOf('main', 'Участники')[n];
+  const jpeg = s => 'data:image/jpeg;base64,' + btoa(s);
+  fake.photos[1] = btoa('\xff\xd8 anya');
+  const L = api(fake, ANYA, 'load', { trip: '1' });
+  assert.deepEqual([row(0).Фото, L.photos], [jpeg('\xff\xd8 anya'), { аня: jpeg('\xff\xd8 anya') }], 'фото — в её строку и странице');
+  assert.deepEqual(fake.sent.filter(x => x.method === 'getFile').map(x => x.file_id), ['s1'], 'берёт маленькое, 160 px');
+  // уже с фото — Telegram не спрашиваем, в очередь не встаём
+  const sent = fake.sent.length, taken = fake.lock.taken;
+  api(fake, ANYA, 'load', { trip: '1' });
+  assert.deepEqual([fake.sent.length, fake.lock.taken], [sent, taken]);
+  // у Веры фото нет или скрыто: буква, снова спросим не раньше чем через 6 часов
+  api(fake, VERA, 'load', { trip: '1' });
+  api(fake, VERA, 'load', { trip: '1' });
+  assert.deepEqual([row(2).Фото, calls('getUserProfilePhotos')], ['', 2]);
+  delete fake.cache.ph3; // прошло 6 часов, а она открыла фото
+  fake.photos[3] = btoa('vera');
+  assert.equal(api(fake, VERA, 'load', { trip: '1' }).photos.вера, jpeg('vera'));
+  // новый участник из чата — сразу с фото
+  fake.members['-101:4'] = 'member';
+  fake.photos[4] = btoa('gleb');
+  api(fake, GLEB, 'load', { trip: '1' });
+  assert.deepEqual([row(3).Имя, row(3).Фото], ['Глеб', jpeg('gleb')]);
+  // ссылку, вписанную руками, странице не отдаём; на стартовом экране — фото людей его поездок
+  const rows = fake.tab('main', 'Участники');
+  rows[2][rows[0].indexOf('Фото')] = 'https://example.com/boris.jpg';
+  assert.deepEqual(Object.keys(api(fake, ANYA, 'home', {}).photos), ['аня', 'вера', 'глеб']);
+  // Telegram не ответил — без фото, вход не ломается
+  fake.fail.getUserProfilePhotos = 'Bad Request: user not found';
+  delete fake.cache.ph2;
+  assert.equal(api(fake, { id: 2, first_name: 'Борис', username: 'boris' }, 'load', { trip: '1' }).me, 'Борис');
+  delete fake.fail.getUserProfilePhotos;
 }
 
 console.log('api: all tests passed');
