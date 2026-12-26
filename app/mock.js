@@ -82,10 +82,8 @@
     run({ action: 'cancel', trip: '1', kind: 'expense', id: coffee }, as(3));
     // возврат записал Глеб — в долгах сразу
     save(4, 'return', { date: day(-1), from: 'Глеб', to: 'Аня', amount: 20, cur: 'USD' });
-    // кто-то поправил «Доли» руками и ошибся в имени: строку не считают и не показывают
-    const sim = save(1, 'expense', { what: 'Сим-карты', amount: 200000, cur: 'VND', payers: by('Аня'), shares: [{ name: 'Аня' }, { name: 'Борис' }] });
-    const rows = fake.tab('main', 'Расходы'), col = h => rows[0].indexOf(h);
-    rows.find(r => r[col('ID')] === sim)[col('Доли')] = 'Аня; Петя';
+    // Аня платила за себя: долгов нет — в «Истории» без значка
+    save(1, 'expense', { what: 'Сим-карта', amount: 200000, cur: 'VND', payers: by('Аня'), shares: [{ name: 'Аня' }] });
     save(2, 'expense', { date: day(-1), what: 'Аренда байков', amount: 1000000, cur: 'VND', payers: [{ name: 'Борис', amount: 600000 }, { name: 'Вера' }],
       shares: [{ name: 'Борис' }, { name: 'Вера' }, { name: 'Глеб' }, { name: 'Дина' }] });
     save(2, 'expense', { date: day(-1), what: 'Рыбный ресторан', amount: 2400000, cur: 'VND', payers: by('Борис'), note: 'Каждый впишет, сколько заказал',

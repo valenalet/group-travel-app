@@ -589,10 +589,15 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   fake.lock.busy = false;
   assert.equal(run(fake).apiRun_({ action: 'load', v: V, trip: '1' }, vera).me, 'Вера');
 
-  // Строка, испорченная руками, в долги не входит (problems у balances_); статус без учёта регистра
-  fake.addRow('main', 'Расходы', { ID: 4, Дата: new Date(), 'За что': 'Руками', Сумма: 100, Валюта: 'VND', Курс: 1, Платил: 'Аня', Доли: 'Аня; Петя', Статус: 'активна' });
+  // Незнакомое имя, вписанное руками, загрузка делает участником (один раз) — строка в долгах. Имя, каким участника не назвать,
+  // не берёт: такая строка в долги не входит (problems у balances_). Статус без учёта регистра
+  const by = n => ({ Дата: new Date(), 'За что': 'Руками', Сумма: 100, Валюта: 'VND', Курс: 1, Платил: 'Аня', Доли: 'Аня; ' + n, Статус: 'активна' });
+  fake.addRow('main', 'Расходы', Object.assign({ ID: 4 }, by('Петя')));
+  fake.addRow('main', 'Расходы', Object.assign({ ID: 5 }, by('Вася, Коля')));
   L = ok(anya, 'load');
-  assert.deepEqual([run(fake).balances_(L.expenses, L.returns, L.people.map(p => p.name)).problems, L.expenses.at(-1).status], [['Расходы, строка 5: «Петя» нет в «Участниках»'], 'Активна']);
+  assert.deepEqual([L.people.map(p => p.name).filter(n => /Петя|Вася/.test(n)), run(fake).balances_(L.expenses, L.returns, L.people.map(p => p.name)).problems, L.expenses.at(-2).status],
+    [['Петя'], ['Расходы, строка 6: «Вася, Коля» нет в «Участниках»'], 'Активна']);
+  assert.equal(ok(anya, 'load').people.length, L.people.length, 'второй раз не дописывает');
 
   // Пока ждали очередь, соседний запрос дописал расход: после очереди таблица перечитана — ID следующий, его строка цела
   const locks = fake.globals.LockService, getLock = locks.getScriptLock;

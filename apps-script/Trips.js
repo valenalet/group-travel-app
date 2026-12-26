@@ -88,6 +88,16 @@ function freeName_(name, people) {
   return name;
 }
 
+// Имена из расходов и возвратов, вписанные руками, которых нет в «Участниках», — по разу. Не годится в имя (freeName_ бросает:
+// занято, пусто, длинное, с «:;,») — не берём: такая строка как была — не в долгах
+function strangers_() {
+  const people = readRows_('people', 'name'), out = [], live = r => norm_(r.status == null ? '' : r.status) !== 'отменена';
+  const add = n => { try { out.push(freeName_(n, people.concat(out.map(name => ({ name }))))); } catch (e) { /* не новое имя */ } };
+  readRows_('expenses', 'id').filter(live).forEach(e => [e.payer, e.shares].forEach(t => (parseShares_(t) || []).forEach(s => add(s.name))));
+  readRows_('returns', 'id').filter(live).forEach(r => [r.from, r.to].forEach(add));
+  return out;
+}
+
 // Новое имя во всех записях текущей поездки, как переименование категории в Финансах. Имена сравниваются без учёта регистра,
 // как в balances_: «аня», поправленная руками, тоже переименуется. Только под очередью → новое имя
 function rename_(old, name) {

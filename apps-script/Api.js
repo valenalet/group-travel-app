@@ -250,7 +250,10 @@ function reqTrip_(req, user) { return req.trip ? tripById_(req.trip) : myTrips_(
 // Баланс страница считает сама из expenses, returns и rates тем же Logic.js — сервер отдаёт только строки.
 // people — кто едет: me не едущего в нём нет
 function apiLoad_(trip, user, write) {
-  const me = access_(trip, user, write), rates = rates_(trip, write), everyone = readRows_('people', 'name'), people = going_(everyone);
+  const me = access_(trip, user, write), rates = rates_(trip, write);
+  // Незнакомое имя в расходе или возврате (правка руками) — новый участник: строка сразу в долгах, а лишнего удаляют из «Участников» и правят запись
+  if (strangers_().length) { write(); strangers_().forEach(name => writeRow_('people', { name })); }
+  const everyone = readRows_('people', 'name'), people = going_(everyone);
   // Событию, вписанному руками, — ID: по нему его правят, отменяют и находят опрос. Очередь — только если такие есть, как у курсов
   const noId = () => readRows_('plan', 'what').filter(p => p.id === '');
   if (noId().length) {

@@ -470,28 +470,25 @@
   // Кто ещё не вписал свою сумму («Имя: ?»)
   const waits = o => (parseShares_(o.shares) || []).filter(s => s.wait).map(s => s.name);
 
-  // Что ещё ждёт расход — значками как в меню: карандаш — «Расход», весы — «Баланс»
-  const mark = (cls, label, d) => `<svg class="mark${cls}" viewBox="0 0 24 24" role="img" aria-label="${label}"><path d="${d}"/></svg>`;
   const PEN_D = 'M4.5 19.5l1-4.5L15.8 4.7a2 2 0 0 1 2.9 0l.6.6a2 2 0 0 1 0 2.9L9 18.5zM14 6.5l3.5 3.5';
-  const PEN = mark('', 'Ждём суммы', PEN_D);
-  const OWE = mark(' owe', 'Ждём возврата', 'M12 4v15.5M8 19.5h8M5 7.5h14M2.5 14L5 7.5 7.5 14a2.5 2.5 0 0 1-5 0zM16.5 14L19 7.5l2.5 6.5a2.5 2.5 0 0 1-5 0z');
 
   // Расходы по дням, новые сверху: кружок того, кто платил, за что, сколько. Подробности — на экране траты (fillHtml).
-  // Значок — про всех: карандаш — кто-то не вписал свою сумму; весы — кто-то не рассчитался (не зачёркнуто под формой, owesHtml).
-  // Пока суммы не вписаны, весов нет: сколько отдавать, ещё неясно. Своё — на плашках: «Запиши свою часть», долги на «Балансе».
+  // Значок на кружке — про всех: карандаш — кто-то не вписал свою сумму; часы — кто-то не рассчитался; ✓ — рассчитались все (pairDebts_).
+  // Пока суммы не вписаны, часов нет: сколько отдавать, ещё неясно. Нет долгов (платил за себя, незнакомое имя в «Долях») — нет значка. Своё — на плашках: «Запиши свою часть», долги на «Балансе».
   // Отменённый зачёркнут; открывается — его можно восстановить. Возвраты — в «Истории» на «Балансе»
   function histHtml() {
-    const d = S.d, owe = new Set(pairDebts_(d.expenses, d.returns, names(), d.rates, d.trip.curs).flatMap(p => p.items)
-      .filter(it => it.kind === 'expense' && it.open).map(it => it.row.id));
+    const d = S.d, items = pairDebts_(d.expenses, d.returns, names(), d.rates, d.trip.curs).flatMap(p => p.items).filter(it => it.kind === 'expense');
+    const owe = new Set(items.filter(it => it.open).map(it => it.row.id)), had = new Set(items.map(it => it.row.id));
     const rows = d.expenses.slice().sort((a, b) => String(b.date + b.edited).localeCompare(a.date + a.edited));
     let h = '', last = null;
     rows.forEach(o => {
       if (o.date !== last) h += (last === null ? '' : '</div>') + `<h3 class="day">${esc(full(o.date))}</h3><div class="card">`;
       last = o.date;
       const on = o.status !== 'Отменена', ps = parseShares_(o.payer), pay = ps && ps.length ? ps.slice(0, 2) : [{ name: String(o.payer) }];
+      const k = !on ? '' : waits(o).length ? 'ask' : owe.has(o.id) ? 'owe' : had.has(o.id) ? 'ok' : '';
       h += `<div class="item tap${on ? '' : ' off'}" data-act="fill" data-v="${esc(o.id)}">` +
-        `<span class="pays${pay.length > 1 ? ' two' : ''}">${pay.map(s => ava(s.name)).join('')}</span>` +
-        `<div class="grow t">${esc(o.what || 'Без названия')}${!on ? '' : waits(o).length ? PEN : owe.has(o.id) ? OWE : ''}</div>` +
+        `<span class="pays">${pay.map(s => ava(s.name)).join('')}${badge(k, { ask: 'Ждём суммы', owe: 'Ждём перевода', ok: 'Все рассчитались' }[k])}</span>` +
+        `<div class="grow t">${esc(o.what || 'Без названия')}</div>` +
         `<div class="sum">${esc(money(num_(o.amount), o.cur))}</div></div>`;
     });
     return h + '</div>';
@@ -542,6 +539,7 @@
     ok: 'M5 12.5l4.5 4.5L19 7',
     owe: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2', // часы
   };
+  const badge = (k, label) => k ? `<i class="${k}" role="img" aria-label="${esc(label)}">${svg(STATUS[k])}</i>` : '';
 
   // Экран траты: сверху — о ней без правки, карандаш — форма (её «Закрыть» вернёт сюда). Ниже — «Кто сколько»: поле у каждого, правится здесь же.
   // Статус — значком на кружке: платил; ждём его сумму (поле в рамке); ждём перевода; рассчитался (долг закрыт, pairDebts_).
@@ -555,7 +553,7 @@
       const own = debts.filter(it => norm_(it.from) === norm_(s.name));
       const k = !on ? '' : payers.includes(norm_(s.name)) ? 'paid' : s.wait ? 'ask' : !own.length ? '' : own.some(it => it.open) ? 'owe' : 'ok';
       const label = { paid: did(s.name, 'платил'), ask: 'ждём сумму', owe: 'ждём перевода', ok: did(s.name, 'рассчитался', 'рассчиталась') }[k];
-      return k && `<i class="${k}" role="img" aria-label="${esc(label)}">${svg(STATUS[k])}</i>`;
+      return badge(k, label);
     };
     const share = s => {
       const v = S.fill.s[s.name] ?? (s.wait || !(s.name in parts) ? '' : fmt_(parts[s.name])), n = esc(s.name);
