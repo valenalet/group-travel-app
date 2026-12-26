@@ -208,12 +208,24 @@
   .pay .tool { flex: none; width: 30px; height: 30px; margin-right: -8px; }
   .pay .tag { display: flex; justify-content: flex-end; margin: 6px 0 2px; }
   .pay .tag span { padding: 2px 8px; border-radius: 999px; background: var(--card); font-size: 12px; line-height: 18px; }
-  .item[data-act=fill] { min-height: 60px; } /* «Запиши свою часть» — как карточки «Отдать» */
-  /* экран траты: моё поле — в синей рамке; чужие суммы — без правки, но не серые; «Осталось» — итогом */
-  .share.mine input { box-shadow: inset 0 0 0 2px var(--btn); }
+  .asks .item { min-height: 60px; } /* «Запиши свою часть» — как карточки «Отдать» */
+  /* экран траты: в шапке «Изменить» и «Закрыть» — значками на квадратах; в «Кто сколько» у кружка — статус: кошелёк (платил), карандаш (ждём сумму),
+     часы (ждём перевода), ✓ (рассчитался); чьей суммы ждём — поле в синей рамке; «Осталось» — под чертой, ячейкой без правки, но не серой */
+  .tool.sq { width: 36px; height: 36px; border-radius: 10px; background: var(--card); }
+  .tool.sq + .tool.sq { margin-left: 4px; }
+  .tool.sq svg { stroke-linecap: round; }
+  .sums .share { gap: 10px; min-height: 52px; }
+  .sums .share:first-child { margin-top: 0; }
+  .sums .ava { width: 36px; height: 36px; font-size: 15px; }
+  .st { position: relative; flex: none; display: inline-grid; }
+  .st i { position: absolute; right: -4px; bottom: -3px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--btn); box-shadow: 0 0 0 2px var(--card); }
+  .st i.ok { background: var(--plus); }
+  .st i.owe { background: #f0932b; }
+  .st svg { width: 12px; height: 12px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+  .share.ask input { box-shadow: inset 0 0 0 2px var(--btn); }
   .share input:disabled { opacity: 1; color: var(--text); -webkit-text-fill-color: var(--text); }
-  .item.left { margin-top: 8px; border-top: 1px solid var(--line); border-bottom: 0; font-weight: 600; }
-  .item.left .sum { flex: 0 0 150px; padding-left: 12px; text-align: left; font-size: 17px; } /* в колонку полей, с текстом в них */
+  .share.left { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-weight: 600; }
+  .share.left input { font-weight: 600; }
   .why .nw { display: inline-flex; align-items: center; gap: 6px; }
   .why .ava { width: 20px; height: 20px; font-size: 10px; }
   .debt .item > .ava { width: 32px; height: 32px; font-size: 14px; }
@@ -258,7 +270,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=72"></script>
-<script src="app.js?v=72"></script>
+<script src="../apps-script/Logic.js?v=73"></script>
+<script src="app.js?v=73"></script>
 </body>
 </html>

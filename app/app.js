@@ -11,7 +11,7 @@
   // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки ('' — главная); kind — форма расхода ('expense') или возврата ('return');
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса;
   // preview — видно, что уйдёт в чат: true — «кто кому», дата — план на этот день; text — он же, если его поправили (null — как есть); ev — форма события; card — ID события в карточке; past — видны прошедшие дни плана; hist — «История расходов» под формой; log — «История возвратов»; tf — форма поездки;
-  // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — форма «Моя часть» {id, amount};
+  // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — экран траты {id, s}: s — что вписали в «Кто сколько» (имя → текст поля);
   // pair — раскрытый долг в «Балансе» («от→кому»); peer — человек, раскрытый в «По людям»; man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
   // one — key человека, чья страница открыта; at — ID поездки на «Главной»: к ней ведёт меню со страницы «Поездки»
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', preview: false, text: null,
@@ -55,7 +55,7 @@
   const keep = d => store('trip-' + d.trip.id, JSON.stringify(d));
   // Пока данные прошлого запуска: дата и всё, что пишет в таблицу, неактивны — их «Сегодня» могло быть вчерашним
   // ＋ человека — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера. Карточка поездки — нет: её форму editTrip грузит заново
-  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=send], [data-act=paid], [data-act=undo], [data-act=man]';
+  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=restore], [data-act=send], [data-act=paid], [data-act=undo], [data-act=man]';
 
   const pause = i => new Promise(ok => setTimeout(ok, 1000 * 2 ** i));
   // Ответ сервера {ok, result} или {ok: false, error, busy?}; тестовый режим отвечает так же
@@ -246,8 +246,8 @@
   const whole = (what, cur) => what + (decimals_(cur) ? ' — не больше двух знаков после запятой' : ' в ' + cur + ' — без дробной части');
 
   // Форма → {data} для save, иначе {error} (пустой — просто не дозаполнено). Те же правила, что в form_ (Api.js)
-  function check() {
-    const f = S.f, d = S.d, cur = f.cur, all = names(), amount = num_(f.amount), digits = decimals_(cur);
+  function check(f = S.f) {
+    const d = S.d, cur = f.cur, all = names(), amount = num_(f.amount), digits = decimals_(cur);
     if (!f.date || !d.trip.curs.includes(cur) || !(amount > 0)) return { error: '' };
     if (!exact(amount, digits)) return { error: whole('Сумма', cur) };
     if (S.kind === 'return') {
@@ -353,8 +353,15 @@
   function refresh() {
     const calc = document.getElementById('calc'), save = document.getElementById('save');
     if (!save) return;
-    const c = S.man ? manCheck() : S.tf ? tripCheck() : S.fill ? fillCheck() : planLike() && S.ev ? evCheck() : check();
+    const fill = sub() === 'fill', c = S.man ? manCheck() : S.tf ? tripCheck() : fill ? fillCheck() : planLike() && S.ev ? evCheck() : check();
     save.disabled = S.stale || !c.data;
+    if (fill) {
+      // у кого своей суммы нет — его доля заново, «Осталось» — тем, кто ещё не вписал. «Сохранить» — когда есть что: правка или ждём сумм
+      const { was, list, parts, left } = fillOf(), l = $app.querySelector('.left input');
+      $app.querySelectorAll('[data-w]').forEach((el, j) => { if (S.fill.s[el.dataset.w] == null && !list[j].wait && list[j].name in parts) el.value = fmt_(parts[list[j].name]); });
+      if (l) l.value = fmt_(left);
+      save.hidden = c.error === '' && !was.some(s => s.wait);
+    }
     calc.className = 'calc' + (c.error ? ' err' : ' hint');
     calc.innerHTML = c.error ? esc(c.error) : c.parts ? owesHtml(c) : '';
     // пустое поле с остатком (rest) — по мере ввода; поле, где сейчас печатают, не трогаем
@@ -405,19 +412,18 @@
   const rec = () => S.edit && S.d[S.kind === 'return' ? 'returns' : 'expenses'].find(x => String(x.id) === String(S.edit));
 
   // Под заголовком открытой записи: кто записал и когда (у строк, записанных до колонки «Записано», — без даты),
-  // ниже — последнее изменение: правка или отмена, с временем. Не меняли — только первая строка (сам поправил в ту же минуту — тоже)
+  // ниже — последнее изменение: правка или отмена. Обе — с датой и временем. Не меняли — только первая строка (сам поправил в ту же минуту — тоже)
   function whoHtml(o) {
     const off = o.status === 'Отменена', made = o.created || '', changed = off || o.editedBy !== o.by || (made !== '' && o.edited !== made);
     const line = (n, verb, at) => { const v = did(n, verb); return `<div class="hint">${esc(v[0].toUpperCase() + v.slice(1) + ': ' + n + (at ? ', ' + at : ''))}</div>`; };
-    const h = (o.by ? line(o.by, 'записал', full(made.slice(0, 10))) : '') +
-      (changed && o.editedBy ? line(o.editedBy, off ? 'отменил' : 'изменил', o.edited && full(o.edited.slice(0, 10)) + o.edited.slice(10)) : '');
+    const at = t => t && full(t.slice(0, 10)) + t.slice(10);
+    const h = (o.by ? line(o.by, 'записал', at(made)) : '') + (changed && o.editedBy ? line(o.editedBy, off ? 'отменил' : 'изменил', at(o.edited)) : '');
     return h && `<div class="stamp">${h}</div>`;
   }
 
-  // Расход из «Истории расходов» или возврат из «Истории возвратов» → поля формы
-  function open(id, kind) {
-    const o = S.d[kind === 'return' ? 'returns' : 'expenses'].find(x => String(x.id) === id), all = names();
-    const f = { date: o.date, amount: fmt_(num_(o.amount)), cur: String(o.cur).trim().toUpperCase(), from: known(o.from), to: known(o.to) };
+  // Запись → поля формы
+  function formOf(o, kind) {
+    const all = names(), f = { date: o.date, amount: fmt_(num_(o.amount)), cur: String(o.cur).trim().toUpperCase(), from: known(o.from), to: known(o.to) };
     if (kind === 'expense') {
       const share = {}, off = Object.fromEntries(all.map(n => [n, true])), pay = {}, paid = {};
       // незнакомое имя (правка таблицы руками) — сохранение его уберёт
@@ -438,7 +444,13 @@
       Object.assign(f, { what: o.what, pay, paid, payParts: Object.keys(paid).length > 0, off, share,
         parts: list.some(s => s.amount != null || s.pct != null || s.wait), note: String(o.note == null ? '' : o.note) });
     }
-    Object.assign(S, { tab: 'expense', kind, edit: o.id, back: kind === 'return' ? 'balance' : 'expense', f });
+    return f;
+  }
+
+  // «Изменить» на экране траты или возврат из «Истории возвратов» → форма
+  function open(id, kind) {
+    const o = S.d[kind === 'return' ? 'returns' : 'expenses'].find(x => String(x.id) === id);
+    Object.assign(S, { tab: 'expense', kind, edit: o.id, back: kind === 'return' ? 'balance' : 'expense', f: formOf(o, kind) });
     render();
     scrollTo(0, 0);
   }
@@ -460,10 +472,11 @@
 
   // Что ещё ждёт расход — значками как в меню: карандаш — «Расход», весы — «Баланс»
   const mark = (cls, label, d) => `<svg class="mark${cls}" viewBox="0 0 24 24" role="img" aria-label="${label}"><path d="${d}"/></svg>`;
-  const PEN = mark('', 'Ждём суммы', 'M4.5 19.5l1-4.5L15.8 4.7a2 2 0 0 1 2.9 0l.6.6a2 2 0 0 1 0 2.9L9 18.5zM14 6.5l3.5 3.5');
+  const PEN_D = 'M4.5 19.5l1-4.5L15.8 4.7a2 2 0 0 1 2.9 0l.6.6a2 2 0 0 1 0 2.9L9 18.5zM14 6.5l3.5 3.5';
+  const PEN = mark('', 'Ждём суммы', PEN_D);
   const OWE = mark(' owe', 'Ждём возврата', 'M12 4v15.5M8 19.5h8M5 7.5h14M2.5 14L5 7.5 7.5 14a2.5 2.5 0 0 1-5 0zM16.5 14L19 7.5l2.5 6.5a2.5 2.5 0 0 1-5 0z');
 
-  // Расходы по дням, новые сверху: кружок того, кто платил, за что, сколько. Подробности — в открытом расходе.
+  // Расходы по дням, новые сверху: кружок того, кто платил, за что, сколько. Подробности — на экране траты (fillHtml).
   // Значок — про всех: карандаш — кто-то не вписал свою сумму; весы — кто-то не рассчитался (не зачёркнуто под формой, owesHtml).
   // Пока суммы не вписаны, весов нет: сколько отдавать, ещё неясно. Своё — на плашках: «Запиши свою часть», долги на «Балансе».
   // Отменённый зачёркнут; открывается — его можно восстановить. Возвраты — в «Истории» на «Балансе»
@@ -476,7 +489,7 @@
       if (o.date !== last) h += (last === null ? '' : '</div>') + `<h3 class="day">${esc(full(o.date))}</h3><div class="card">`;
       last = o.date;
       const on = o.status !== 'Отменена', ps = parseShares_(o.payer), pay = ps && ps.length ? ps.slice(0, 2) : [{ name: String(o.payer) }];
-      h += `<div class="item tap${on ? '' : ' off'}" data-act="open" data-v="${esc(o.id)}" data-k="expense">` +
+      h += `<div class="item tap${on ? '' : ' off'}" data-act="fill" data-v="${esc(o.id)}">` +
         `<span class="pays${pay.length > 1 ? ' two' : ''}">${pay.map(s => ava(s.name)).join('')}</span>` +
         `<div class="grow t">${esc(o.what || 'Без названия')}${!on ? '' : waits(o).length ? PEN : owe.has(o.id) ? OWE : ''}</div>` +
         `<div class="sum">${esc(money(num_(o.amount), o.cur))}</div></div>`;
@@ -492,40 +505,70 @@
   // Карточка — во вкладке «Расход», где записывают суммы; в меню про неё говорит число на «Расходе». Над открытой формой её нет (render)
   function waitHtml() {
     const list = mine();
-    return !list.length ? '' : '<h3 class="day">Запиши свою часть</h3><div class="card">' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
+    return !list.length ? '' : '<h3 class="day">Запиши свою часть</h3><div class="card asks">' + list.map(o => `<div class="item tap" data-act="fill" data-v="${esc(o.id)}">` +
       `<div class="grow">${esc(o.what || 'Без названия')}</div>` + // кто платил — на экране траты (fillHtml)
       `<div class="sum">${esc(money(num_(o.amount), o.cur))}</div></div>`).join('') + '</div>';
   }
 
-  // Расход формы «Моя часть»: доли, их суммы, остаток — как считает fillShare (Api.js)
+  // Экран траты (S.fill): доли из таблицы (was) и с тем, что вписали в «Кто сколько» (list: пустое поле — «впишет сам»), их суммы
+  // и сколько осталось тем, кто ещё не вписал
   function fillOf() {
     const o = S.d.expenses.find(x => String(x.id) === String(S.fill.id)), cur = String(o.cur).trim().toUpperCase(), total = num_(o.amount);
-    const list = parseShares_(o.shares) || [], parts = splitExpense_(total, list, cur).parts || {}, free = s => s.amount == null && s.pct == null;
-    return { o, cur, total, list, parts, left: round_(list.filter(free).reduce((a, s) => a + (parts[s.name] || 0), 0), decimals_(cur)) };
+    const was = parseShares_(o.shares) || [], list = was.map(s => {
+      const v = S.fill.s[s.name];
+      return v == null ? s : String(v).trim() ? { name: s.name, amount: num_(v) } : { name: s.name, wait: true };
+    });
+    const parts = splitExpense_(total, list, cur).parts || {};
+    const left = round_(total - list.reduce((a, s) => a + (s.wait ? 0 : s.amount != null ? s.amount || 0 : parts[s.name] || 0), 0), decimals_(cur));
+    return { o, cur, total, was, list, parts, left };
   }
 
+  // Доли для «Сохранить»: без незнакомых имён (как в форме, formOf), правила — как у form_. Ничего не поменяли — сохранять нечего
   function fillCheck() {
-    const { cur, left } = fillOf(), v = num_(S.fill.amount);
-    if (!(v > 0)) return { error: '' };
-    if (!exact(v, decimals_(cur))) return { error: whole('Сумма', cur) };
-    return v > left ? { error: 'Больше остатка' } : { data: v }; // сколько осталось — строкой «Осталось» над ним
+    const { cur, total, was, list } = fillOf();
+    if (list.every((s, j) => s === was[j])) return { error: '' };
+    const bad = list.find(s => s.amount != null && !exact(s.amount, decimals_(cur)));
+    if (bad) return { error: whole(bad.name + ': сумма', cur) };
+    const next = normWait_(list.map(s => Object.assign({}, s, { name: known(s.name) })).filter(s => s.name), total, cur), split = splitExpense_(total, next, cur);
+    return split.error ? { error: split.error } : { data: next };
   }
-  // «Осталось» — за вычетом моей суммы, пока её вписываю (если подходит); без валюты, как в полях над ним
-  const fillLeft = () => { const { cur, left } = fillOf(); return fmt_(round_(left - (fillCheck().data || 0), decimals_(cur))); };
 
-  // Экран траты: сверху — о ней без правки (как карточка события), ниже — «Кто сколько вписал»: у каждого поле, открыто только моё;
-  // кто ещё не вписал — пусто
+  // Значки: в шапке экрана траты — кнопки, на кружке в «Кто сколько» — что с человеком по этой трате
+  const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const X_D = 'M6.5 6.5l11 11M17.5 6.5l-11 11';
+  const STATUS = {
+    paid: 'M4 8h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 8l11-3.5V8M15.5 14h1', // кошелёк
+    ask: PEN_D,
+    ok: 'M5 12.5l4.5 4.5L19 7',
+    owe: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2', // часы
+  };
+
+  // Экран траты: сверху — о ней без правки, карандаш — форма (её «Закрыть» вернёт сюда). Ниже — «Кто сколько»: поле у каждого, правится здесь же.
+  // Статус — значком на кружке: платил; ждём его сумму (поле в рамке); ждём перевода; рассчитался (долг закрыт, pairDebts_).
+  // Кто кому сколько — на «Балансе». Отменённая — без правки и статусов, с «Восстановить»
   function fillHtml() {
-    const { o, cur, total, list, parts } = fillOf(), p = paidBy(o), i = p.indexOf(': '); // «платила: Вера» → подпись и значение
+    const { o, cur, total, was, parts, left } = fillOf(), p = paidBy(o), i = p.indexOf(': '), on = o.status !== 'Отменена', d = S.d; // «платила: Вера» → подпись и значение
     const row = (label, v) => (v ? `<label>${label}</label><div class="val">${v}</div>` : '');
-    const share = s => (norm_(s.name) === norm_(S.d.me) ? `<div class="row share mine"><span class="grow">${esc(s.name)}</span>` + numInput('data-w', S.fill.amount, '') :
-      `<div class="row share"><span class="grow">${esc(s.name)}</span><span class="inp"><input disabled value="${s.wait ? '' : esc(fmt_(parts[s.name]))}" aria-label="${esc(s.name)}"></span>`) + '</div>';
-    return `<div class="row head"><h2 class="grow">${esc(o.what || 'Без названия')}</h2><button class="btn small ghost" data-act="close">Закрыть</button></div>` +
+    const payers = (parseShares_(o.payer) || []).map(s => norm_(s.name));
+    const debts = on ? pairDebts_(d.expenses, d.returns, names(), d.rates, d.trip.curs).flatMap(t => t.items).filter(it => it.kind === 'expense' && it.row.id === o.id) : [];
+    const status = s => {
+      const own = debts.filter(it => norm_(it.from) === norm_(s.name));
+      const k = !on ? '' : payers.includes(norm_(s.name)) ? 'paid' : s.wait ? 'ask' : !own.length ? '' : own.some(it => it.open) ? 'owe' : 'ok';
+      const label = { paid: did(s.name, 'платил'), ask: 'ждём сумму', owe: 'ждём перевода', ok: did(s.name, 'рассчитался', 'рассчиталась') }[k];
+      return k && `<i class="${k}" role="img" aria-label="${esc(label)}">${svg(STATUS[k])}</i>`;
+    };
+    const share = s => {
+      const v = S.fill.s[s.name] ?? (s.wait || !(s.name in parts) ? '' : fmt_(parts[s.name])), n = esc(s.name);
+      return `<div class="row share${on && s.wait ? ' ask' : ''}"><span class="st">${ava(s.name)}${status(s)}</span><span class="grow">${n}</span>` +
+        (on ? numInput(`data-w="${n}" aria-label="${n}"`, v, '') : `<span class="inp"><input disabled value="${esc(v)}" aria-label="${n}"></span>`) + '</div>';
+    };
+    return `<div class="row head"><h2 class="grow">${esc(o.what || 'Без названия')}</h2><button class="tool sq" data-act="edit" aria-label="Изменить">${svg(PEN_D)}</button>` +
+      `<button class="tool sq" data-act="close" aria-label="Закрыть">${svg(X_D)}</button></div>` + whoHtml(o) +
       `<div class="card"><div class="two"><div>${row('Дата', esc(dayTitle(o.date)))}</div><div>${row('Сумма', esc(money(total, cur)))}</div></div>` +
       row(p[0].toUpperCase() + p.slice(1, i), esc(p.slice(i + 2))) + row('Комментарий', esc(o.note)) + '</div>' +
-      '<h3 class="day">Кто сколько вписал</h3><div class="card">' + list.map(share).join('') +
-      `<div class="item left"><div class="grow">Осталось</div><div class="sum">${esc(fillLeft())}</div></div></div>` +
-      '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="fillSave">Сохранить</button>';
+      '<h3 class="day">Кто сколько</h3><div class="card sums">' + was.map(share).join('') +
+      (on && was.some(s => s.wait) ? `<div class="row share left"><span class="grow">Осталось</span><span class="inp"><input disabled value="${esc(fmt_(left))}" aria-label="Осталось"></span></div>` : '') + '</div>' +
+      (on ? '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="fillSave">Сохранить</button>' : '<button class="btn" data-act="restore">Восстановить</button>');
   }
 
   /* ---------- баланс ---------- */
@@ -777,11 +820,12 @@
 
   /* ---------- действия и запуск ---------- */
 
-  // Что закроет «назад»: форма человека (обратно в форму поездки или на его страницу), форма поездки, страница человека, «Моя часть», события, карточка события, открытая запись или возврат; иначе — раздел (ACT.back)
+  // Что закроет «назад»: форма человека (обратно в форму поездки или на его страницу), форма поездки, страница человека, форма расхода (обратно на экран траты) или возврата,
+  // экран траты, события, карточка события; иначе — раздел (ACT.back)
   // событие открывают и из «Сегодня» главной: там же его карточка и форма, «назад» — снова главная
   const planLike = () => !S.tab || S.tab === 'plan';
-  const sub = () => (S.man ? 'man' : S.tf ? 'tf' : one() ? 'one' : S.fill ? 'fill' : planLike() && S.ev ? 'ev' : planLike() && S.card && evOf(S.card) ? 'card'
-    : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : '');
+  const sub = () => (S.man ? 'man' : S.tf ? 'tf' : one() ? 'one' : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : S.fill ? 'fill'
+    : planLike() && S.ev ? 'ev' : planLike() && S.card && evOf(S.card) ? 'card' : '');
 
   const ACT = {
     // на главную — без формы события, оставленной открытой в «Плане»; со страницы «Поездки» — в поездку на «Главной»
@@ -813,11 +857,23 @@
     pay: n => { S.f.pay[n] = !S.f.pay[n]; render(); },
     payParts: v => { S.f.payParts = !!v; render(); },
     parts: v => { S.f.parts = !!v; render(); },
-    fill: id => { S.fill = { id, amount: '' }; render(); scrollTo(0, 0); },
+    fill: id => { S.fill = { id, s: {} }; render(); scrollTo(0, 0); },
+    // только своя сумма вместо «?» — fillShare: двое, вписавшие разом, не затрут друг друга. Иначе — весь расход, как из формы (save)
     fillSave: () => run(async () => {
-      setData(await api('fillShare', { id: S.fill.id, amount: fillCheck().data }));
-      S.fill = null;
-      return 'Сумма записана';
+      const { o, cur, was, list } = fillOf(), shares = fillCheck().data, j = list.findIndex((s, k) => s !== was[k]);
+      const own = list.every((s, k) => s === was[k] || k === j) && was[j].wait && list[j].amount != null && norm_(list[j].name) === norm_(S.d.me);
+      setData(await (own ? api('fillShare', { id: o.id, amount: list[j].amount }) : api('save', { kind: 'expense', id: o.id, data: { date: o.date, what: o.what,
+        amount: num_(o.amount), cur, note: o.note, payers: (parseShares_(o.payer) || []).map(s => Object.assign({}, s, { name: known(s.name) })), shares } })));
+      if (S.fill) S.fill.s = {}; // пока шла запись, могли уйти в другой раздел
+      return own ? 'Сумма записана' : 'Расход #' + o.id + ' сохранён';
+    }),
+    edit: () => open(String(S.fill.id), 'expense'),
+    // отменённая — снова в долгах, как «Восстановить» в форме: те же поля (formOf), только форму не показываем
+    restore: () => run(async () => {
+      const o = fillOf().o, c = check(formOf(o, 'expense'));
+      if (!c.data) throw new Error(c.error || 'Не сохранить как есть: открой «Изменить»');
+      setData(await api('save', { kind: 'expense', id: o.id, restore: true, data: c.data }));
+      return 'Расход #' + o.id + ' восстановлен';
     }),
     save: () => run(save),
     cancel: () => ask('Отменить ' + (S.kind === 'return' ? 'возврат' : 'расход') + ' #' + S.edit + '? Строка останется в таблице, но в баланс не войдёт.').then(yes => yes && run(async () => {
@@ -952,7 +1008,7 @@
 
   function render() {
     const inTrip = S.view === 'trip' && !S.tf;
-    if (inTrip && S.fill && !mine().some(o => String(o.id) === String(S.fill.id))) S.fill = null; // уже вписали (правкой расхода)
+    if (inTrip && S.fill && !S.d.expenses.some(o => String(o.id) === String(S.fill.id))) S.fill = null; // пропал из таблицы
     // меню — в поездке и на странице «Поездки», если есть куда вернуться; числа — сколько ждёт меня: своя часть расхода, скольким отдать
     const menu = document.querySelector('nav'), n = S.d && String(S.d.trip.id) === String(S.at) ? { expense: mine().length, balance: debts().my.filter(x => x.from === S.d.me).length } : {};
     menu.hidden = !S.at || !!(S.tf || S.man || one());
@@ -961,7 +1017,7 @@
       const c = b.querySelector('.badge');
       if (c) { c.textContent = n[b.dataset.v] || ''; c.hidden = !n[b.dataset.v]; }
     });
-    $app.innerHTML = S.man ? manHtml() : S.tf ? tripFormHtml() : one() ? oneHtml(one()) : !inTrip ? homeHtml() : headHtml() + (S.fill ? fillHtml()
+    $app.innerHTML = S.man ? manHtml() : S.tf ? tripFormHtml() : one() ? oneHtml(one()) : !inTrip ? homeHtml() : headHtml() + (sub() === 'fill' ? fillHtml()
       : (S.tab === 'expense' && !sub() ? waitHtml() : '') + { '': overHtml, plan: planHtml, expense: formHtml, balance: balanceHtml }[S.tab]());
     if (S.stale) $app.querySelectorAll(STALE).forEach(b => (b.disabled = true));
     if (BB) BB[(S.view === 'trip' ? S.tab || sub() : S.tf || S.man || one()) ? 'show' : 'hide'](); // на главной «назад» некуда
@@ -1011,7 +1067,12 @@
     if (el.dataset.c != null) return conv(el);
     if (el.dataset.g != null) { S.gcs[el.dataset.g] = el.value; return render(); }
     if (el.dataset.x != null) { S.text = el.value; return fit(); }
-    if (el.dataset.w != null) { spaced(el); S.fill.amount = el.value; $app.querySelector('.left .sum').textContent = fillLeft(); return refresh(); }
+    if (el.dataset.w != null) { // стёр то, чего и не было, — не правка
+      spaced(el);
+      S.fill.s[el.dataset.w] = el.value;
+      if (!el.value.trim() && !el.defaultValue) delete S.fill.s[el.dataset.w];
+      return refresh();
+    }
     if (field(el) || (!k && s == null && p == null) || el.type === 'date') return;
     if (k === 'amount' || s != null || p != null) spaced(el);
     if (s != null) S.f.share[s] = el.value; else if (p != null) S.f.paid[p] = el.value; else S.f[k] = el.value;

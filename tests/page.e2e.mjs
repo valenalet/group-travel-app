@@ -275,28 +275,37 @@ await tab('expense');
 assert.equal(flat([await banner().innerText()])[0], 'Рыбный ресторан 2 400 000 VND', 'кто платил — уже в форме');
 assert.deepEqual(await page.locator('h3.day').allInnerTexts(), ['Запиши свою часть', 'Новый расход'], 'у формы — свой заголовок');
 await banner().locator('[data-act=fill]').click();
-// экран траты: в заголовке — она сама; ниже — у каждого его сумма, открыто только моё поле, кто не вписал — пусто
+// экран траты: в заголовке — она сама и значки «Изменить», «Закрыть»; ниже — «Кто сколько»: поле у каждого, правится здесь же, кто не вписал — пусто
 assert.equal(await page.locator('h2').innerText(), 'Рыбный ресторан');
-assert.match(flat([await main()])[0], / Рыбный ресторан Закрыть Дата .+, \d\d\.\d\d Сумма 2 400 000 VND Платил Борис Комментарий Каждый впишет, сколько заказал Кто сколько вписал Борис Аня ✓ Глеб Дина Осталось 1 000 000 Сохранить$/);
-const fields = () => page.locator('.share input').evaluateAll(l => l.map(x => [x.ariaLabel || 'я', x.value, x.disabled]));
-assert.deepEqual(await fields(), [['Борис', '900 000', true], ['я', '', false], ['Глеб', '', true], ['Дина', '500 000', true]]);
+assert.deepEqual(await page.locator('.head .tool').evaluateAll(l => l.map(b => b.ariaLabel)), ['Изменить', 'Закрыть']);
+assert.match(flat([await main()])[0], / Рыбный ресторан Записал: Борис, \d\d\.\d\d\.\d{4} \d\d:\d\d Дата .+, \d\d\.\d\d Сумма 2 400 000 VND Платил Борис Комментарий Каждый впишет, сколько заказал Кто сколько .+ Осталось Сохранить$/);
+const fields = () => page.locator('.sums input').evaluateAll(l => l.map(x => [x.ariaLabel, x.value, x.disabled]));
+assert.deepEqual(await fields(), [['Борис', '900 000', false], ['Аня', '', false], ['Глеб', '', false], ['Дина', '500 000', false], ['Осталось', '1 000 000', true]]);
+// статусы — значком на кружке; чьей суммы ждём — поле в рамке. Кто кому сколько — на «Балансе»
+const badges = () => page.locator('.sums .share:not(.left)').evaluateAll(l => l.map(r => r.querySelector('.grow').textContent + ': ' +
+  (r.querySelector('.st i')?.ariaLabel || '—') + (r.classList.contains('ask') ? ', в рамке' : '')));
+assert.deepEqual(await badges(), ['Борис: платил', 'Аня: ждём сумму, в рамке', 'Глеб: ждём сумму, в рамке', 'Дина: ждём перевода']);
 // «назад» закрывает форму, а не поездку
 await page.click('[data-act=back]');
 assert.equal(await banner().count(), 1);
 await banner().locator('[data-act=fill]').click();
-const mine = page.locator('input[data-w]');
+const mine = page.locator('input[data-w="Аня"]');
 await mine.fill('1000001');
-await wrong(/^Больше остатка$/, 'больше остатка');
-const left = () => page.locator('.left .sum').innerText();
-assert.equal(await left(), '1 000 000', 'больше остатка — «Осталось» не трогаем');
+await wrong(/^Доли больше расхода: 2 400 001 из 2 400 000$/, 'больше остатка');
+const left = () => page.locator('.left input').inputValue();
+assert.equal(await left(), '-1', 'больше остатка — «Осталось» с минусом');
 await mine.fill('400000');
 assert.equal(await mine.inputValue(), '400 000');
 assert.equal(await left(), '600 000', '«Осталось» — сразу за вводом');
 if (OUT) await shot('03a-fill');
 await save.click();
-await toast(/^Сумма записана$/);
-assert.equal(await banner().count(), 0, 'вписала — карточки нет');
+await toast(/^Сумма записана$/); // только своя сумма вместо «?» — fillShare
 assert.equal(await shares(7), 'Борис: 900 000; Аня: 400 000; Глеб; Дина: 500 000', 'Глеб остался один — его часть просто остаток');
+// экран остаётся: сумм больше не ждём — ни «Осталось», ни «Сохранить»; теперь Аня должна Борису
+assert.deepEqual([await page.locator('.left').count(), await save.isHidden()], [0, true]);
+assert.deepEqual(await badges(), ['Борис: платил', 'Аня: ждём перевода', 'Глеб: ждём перевода', 'Дина: ждём перевода']);
+await page.click('[data-act=close]');
+assert.equal(await banner().count(), 0, 'вписала — карточки нет');
 
 /* ---------- форма расхода ---------- */
 
@@ -422,48 +431,80 @@ const marks = () => page.locator('[data-act=hist] ~ .card .item:has(.mark)').eva
 assert.deepEqual(await marks(), ['Обед', 'Такси', 'Музей', 'Ужин', 'Экскурсия', 'Аренда байков', 'Рыбный ресторан', 'Ужин в порту', 'Отель, две ночи']
   .map(t => t + ': ' + (t === 'Ужин' ? 'Ждём суммы' : 'Ждём возврата')), 'у «Сим-карт» долгов нет: Петя не в поездке, Аня платила за себя');
 assert.equal(await item('Глеб → Аня').count(), 0, 'возвраты — не здесь, а в «Истории возвратов»');
-// отменённый зачёркнут, но открывается: «Восстановить» вместо «Сохранить» и «Отменить»
+// строка открывает экран траты; карандаш — форма, её «Закрыть» — снова экран траты, ✕ — «История»
+const edit = async t => { await item(t).click(); await page.click('[data-act=edit]'); };
+const shut = async () => { await btn('Закрыть').click(); await page.click('[data-act=close]'); };
+// отменённый зачёркнут, но открывается: без правки и статусов, «Восстановить»
 await item('Кофе').click();
-assert.equal(await page.locator('h2').innerText(), 'Расход #4');
-assert.match(await page.locator('.stamp').innerText(), /^Записал: Глеб, \d\d\.\d\d\.\d{4}\nОтменила: Вера, \d\d\.\d\d\.\d{4} \d\d:\d\d$/);
-assert.deepEqual([await save.innerText(), await page.locator('[data-act=cancel]').count()], ['Восстановить', 0]);
+assert.equal(await page.locator('h2').innerText(), 'Кофе');
+assert.match(await page.locator('.stamp').innerText(), /^Записал: Глеб, \d\d\.\d\d\.\d{4} \d\d:\d\d\nОтменила: Вера, \d\d\.\d\d\.\d{4} \d\d:\d\d$/);
+assert.deepEqual([await page.locator('.sums input:enabled').count(), await page.locator('.st i').count(), await btn('Восстановить').count(), await save.count()], [0, 0, 1, 0]);
 if (OUT) await shot('05b-cancelled');
+// и в форме — «Восстановить» вместо «Сохранить» и «Отменить»
+await page.click('[data-act=edit]');
+assert.equal(await page.locator('h2').innerText(), 'Расход #4');
+assert.deepEqual([await save.innerText(), await page.locator('[data-act=cancel]').count()], ['Восстановить', 0]);
 await btn('Закрыть').click();
-// в записи из «Истории» зачёркнут долг, который пара уже закрыла: Борису, Вере и Глебу Аня сама должна больше, Дина — ещё нет
+assert.equal(await page.locator('h2').innerText(), 'Кофе', '«Закрыть» формы — обратно на экран траты');
+await page.click('[data-act=close]');
+// Аня платила; Борис, Вера и Глеб рассчитались (Аня сама им должна больше), Дина — ещё нет. Ничего не правили и сумм не ждём — «Сохранить» нет
 await item('Ужин в порту').click();
-assert.match(await page.locator('.stamp').innerText(), /^Записала: Аня, \d\d\.\d\d\.\d{4}\nИзменила: Вера, \d\d\.\d\d\.\d{4} \d\d:\d\d$/, 'кто записал и кто изменил — под заголовком');
+assert.match(await page.locator('.stamp').innerText(), /^Записала: Аня, \d\d\.\d\d\.\d{4} \d\d:\d\d\nИзменила: Вера, \d\d\.\d\d\.\d{4} \d\d:\d\d$/, 'кто записал и кто изменил — под заголовком');
+assert.deepEqual(await badges(), ['Аня: платила', 'Борис: рассчитался', 'Вера: рассчиталась', 'Глеб: рассчитался', 'Дина: ждём перевода']);
+assert.equal(await save.isHidden(), true);
+if (OUT) await shot('05a-settled');
+// своя сумма Бориса — остальные делят остаток поровну, сразу; закрыли — правка пропала
+await page.fill('input[data-w="Борис"]', '400000');
+assert.deepEqual((await fields()).map(f => f[1]), ['300 000', '400 000', '300 000', '300 000', '300 000']);
+assert.equal(await save.isEnabled(), true);
+await page.click('[data-act=close]');
+await item('Ужин в порту').click();
+assert.deepEqual((await fields()).map(f => f[1]), ['320 000', '320 000', '320 000', '320 000', '320 000']);
+// в форме — кто кому: зачёркнут долг, который пара уже закрыла
+await page.click('[data-act=edit]');
 assert.deepEqual(flat(await page.locator('#calc .off').allInnerTexts()), ['Аня 320 000 VND', 'Борис → Аня 320 000 VND', 'Вера → Аня 320 000 VND', 'Глеб → Аня 320 000 VND']);
 assert.match(await calc(), /Дина → Аня\s+320 000 VND$/);
-if (OUT) await shot('05a-settled');
-await btn('Закрыть').click();
-// суммы открываются как были: одно пустое поле — остаток
-await item('Музей').click();
+await shut();
+// суммы открываются в форме как были: одно пустое поле — остаток
+await edit('Музей');
 assert.equal(await page.locator('h2').innerText(), 'Расход #10');
 assert.equal(await page.locator('.chip.on[data-act=parts]').innerText(), 'Суммой');
 assert.deepEqual([await share('Аня').inputValue(), await share('Борис').inputValue(), await share('Вера').inputValue()], ['200 000', '300 000', '500 000']);
 assert.equal(await share('Вера').getAttribute('data-auto'), '', 'остаток, а не вписанная сумма');
-await btn('Закрыть').click();
-// процент, вписанный в таблицу руками («Глеб: 25%» у «Экскурсии»), открывается суммой
+await shut();
+// процент, вписанный в таблицу руками («Глеб: 25%» у «Экскурсии»), открывается суммой — и на экране траты, и в форме
 await item('Экскурсия').click();
+assert.deepEqual((await fields()).map(f => f[1]), ['2 000', '2 375', '2 375', '2 250'], 'Борис и Вера — поровну из остатка');
+await page.click('[data-act=edit]');
 assert.equal(await page.locator('.chip.on[data-act=parts]').innerText(), 'Суммой');
 assert.deepEqual(await Promise.all(['Аня', 'Борис', 'Вера', 'Глеб'].map(n => share(n).inputValue())), ['2 000', '', '', '2 250']);
-await btn('Закрыть').click();
+await shut();
 assert.deepEqual([await page.locator('nav .on').getAttribute('data-v'), await page.locator('[data-act=hist]').innerText()], ['expense', 'Скрыть историю'], '«Закрыть» — обратно в «Историю расходов»');
 // и плательщики: «Борис: 600 000; Вера» — суммы, у Веры остаток
-await item('Аренда байков').click();
+await edit('Аренда байков');
 assert.deepEqual(await page.locator('.chip.on[data-act=pay]').allInnerTexts(), ['Борис', 'Вера']);
 assert.equal(await page.locator('.chip.on[data-act=payParts]').innerText(), 'Суммы');
 assert.deepEqual([await page.inputValue('input[data-p="Борис"]'), await page.inputValue('input[data-p="Вера"]')], ['600 000', '400 000']);
-// «назад» из открытой записи закрывает её, а не поездку
+// «назад» из формы — на экран траты, ещё раз — в «Историю», а не из поездки
+await page.click('[data-act=back]');
+assert.equal(await page.locator('h2').innerText(), 'Аренда байков');
+// чужая сумма с экрана траты — весь расход заново (save): плательщики и остальные доли — как были
+await page.fill('input[data-w="Глеб"]', '250 000');
+await save.click();
+await toast(/^Расход #6 сохранён$/);
+assert.deepEqual([await shares(6), await page.evaluate(() => MockApi({ action: 'load', v: 9, trip: '1' }).then(r => r.result.expenses.find(e => e.id === 6).payer))],
+  ['Борис; Вера; Глеб: 250 000; Дина', 'Борис: 600 000; Вера']);
 await page.click('[data-act=back]');
 assert.equal(await page.locator('nav .on').getAttribute('data-v'), 'expense');
-// правка
-await item('Обед').click();
+// правка в форме — после неё снова экран траты
+await edit('Обед');
 assert.equal(await amount.inputValue(), '500 000');
 assert.equal(await page.inputValue('textarea[data-k=note]'), 'Счёт у Ани\nчаевые включены');
 await amount.fill('600000');
 await save.click();
 await toast(/Расход #8 сохранён/);
+assert.deepEqual([await page.locator('h2').innerText(), (await page.locator('main .card .two').innerText()).includes('600 000 VND')], ['Обед', true]);
+await page.click('[data-act=close]');
 assert.match(await item('Обед').innerText(), /600 000 VND/);
 // возврат — в «Истории возвратов» на «Балансе», чужой — без ↶; открывается своей формой, «Закрыть» — обратно туда
 await tab('balance');
@@ -476,17 +517,21 @@ await btn('Закрыть').click();
 assert.equal(await page.locator('nav .on').getAttribute('data-v'), 'balance');
 await page.click('[data-act=log]');
 await expHist();
-// отмена
-await item('Такси').click();
+// отмена — в форме; после неё — экран траты, уже отменённой
+await edit('Такси');
 await btn('Отменить').click();
 await toast(/Расход #9 отменён/);
+assert.equal(await btn('Восстановить').count(), 1);
+await page.click('[data-act=close]');
 assert.equal(await item('Такси').getAttribute('class'), 'item tap off');
-// передумали — «Восстановить»: снова в долгах. И отменяем обратно
+// передумали — «Восстановить» прямо на экране траты: снова в долгах, поля снова правятся. И отменяем обратно
 await item('Такси').click();
-await save.click();
+await btn('Восстановить').click();
 await toast(/^Расход #9 восстановлен$/);
+assert.ok(await page.locator('.sums input:enabled').count() > 0);
+await page.click('[data-act=close]');
 assert.equal(await item('Такси').getAttribute('class'), 'item tap');
-await item('Такси').click();
+await edit('Такси');
 await btn('Отменить').click();
 await toast(/Расход #9 отменён/);
 
@@ -542,11 +587,11 @@ assert.deepEqual(await page.evaluate(async () => {
 await toast(/^Записано\. Долга больше нет$/);
 assert.equal(dialogs.length, asked, '✓ — без вопроса');
 assert.deepEqual([await pair('Аня→Глеб').count(), await page.locator('nav .on').getAttribute('data-v')], [0, 'balance'], 'долг закрыт — строки нет; формы нет — остаёмся в балансе');
-// пара закрыла долг Глеба за ужин — в записи он теперь тоже зачёркнут
+// пара закрыла долг Глеба за ужин — на экране траты он по-прежнему рассчитался
 await expHist();
 await item('Ужин в порту').click();
-assert.deepEqual((await page.locator('#calc .off').allInnerTexts()).map(x => x.split('\n')[0]), ['Аня', 'Борис → Аня', 'Вера → Аня', 'Глеб → Аня'], 'Дина не отдавала — её долг не зачёркнут');
-await btn('Закрыть').click();
+assert.deepEqual(await badges(), ['Аня: платила', 'Борис: рассчитался', 'Вера: рассчиталась', 'Глеб: рассчитался', 'Дина: ждём перевода'], 'Дина не отдавала');
+await page.click('[data-act=close]');
 await tab('balance');
 // «По людям»: итог каждого; нажатие раскрывает, с кем он в долгах: «Получить» / «Отдать» — долг пары за траты, «Осталось» — с возвратами.
 // «Итого» по «Осталось» — тот же итог, что в строке; раскрыт один, второе нажатие сворачивает
@@ -614,12 +659,12 @@ await enter(1);
 await expHist();
 assert.ok(!(await main()).includes('Вера'), 'старого имени в «Истории» нет');
 await item('Экскурсия').click();
-assert.match(await page.locator('.stamp').innerText(), /^Записала: Вероника, \d\d\.\d\d\.\d{4}$/, 'не меняли — одна строка; имя новое');
-assert.deepEqual(await page.locator('.chip.on[data-act=pay]').allInnerTexts(), ['Вероника']);
-await btn('Закрыть').click();
+assert.match(await page.locator('.stamp').innerText(), /^Записала: Вероника, \d\d\.\d\d\.\d{4} \d\d:\d\d$/, 'не меняли — одна строка; имя новое');
+assert.equal(await page.locator('.val', { hasText: 'Вероника' }).count(), 1, 'платила — Вероника');
+await page.click('[data-act=close]');
 await item('Ужин в порту').click();
 assert.match(await page.locator('.stamp').innerText(), /\nИзменила: Вероника, /);
-await btn('Закрыть').click();
+await page.click('[data-act=close]');
 
 /* ---------- план: событие с опросом, правка, отмена ---------- */
 
@@ -720,7 +765,7 @@ assert.equal(await page.locator('[data-act=ev]', { hasText: 'Кофе' }).count(
 
 // ошибка сервера — как есть: пока правил, запись отменил другой
 await expHist();
-await item('Обед').click();
+await edit('Обед');
 await page.evaluate(() => MockApi({ action: 'cancel', v: 9, trip: '1', kind: 'expense', id: 8 }));
 await save.click();
 await toast(/^Запись отменена: её уже не исправить$/);
@@ -728,7 +773,8 @@ assert.equal(await page.locator('h2').innerText(), 'Расход #8', 'форм�
 
 /* ---------- компания: нажатие — страница человека, «Изменить» — форма ---------- */
 
-await page.click('[data-act=back]'); // первое «назад» закрывает запись
+await page.click('[data-act=back]'); // «назад» закрывает форму, потом экран траты
+await page.click('[data-act=back]');
 await leave();
 const mf = k => page.locator(`[data-m="${k}"]`), sex = v => page.click(`[data-act=sex][data-v="${v}"]`);
 assert.deepEqual(await crew(), ['Аня · я', 'Борис', 'Вероника', 'Глеб', 'Дина', 'Ева'], 'переименованная — под новым именем');
@@ -1038,10 +1084,10 @@ await tab('expense');
 assert.equal(flat([await banner().innerText()])[0], 'Рыбный ресторан 2 400 000 VND');
 if (OUT) await shot('18-dark-banner-expense');
 await page.click('[data-act=fill]');
-assert.deepEqual(await fields(), [['Борис', '900 000', true], ['Аня', '', true], ['я', '', false], ['Дина', '500 000', true]], 'у Глеба: Аня ещё не вписала — пусто, открыто его поле');
+assert.deepEqual(await fields(), [['Борис', '900 000', false], ['Аня', '', false], ['Глеб', '', false], ['Дина', '500 000', false], ['Осталось', '1 000 000', true]], 'у Глеба: Аня ещё не вписала — пусто');
 if (OUT) await shot('19-dark-fill');
 await expHist();
-assert.equal(await item('Рыбный ресторан').locator('.mark').getAttribute('aria-label'), 'Ждём суммы', 'форма «Моя часть» закрылась; Глеб не вписал — карандаш, весов нет');
+assert.equal(await item('Рыбный ресторан').locator('.mark').getAttribute('aria-label'), 'Ждём суммы', 'экран траты закрылся; Глеб не вписал — карандаш, весов нет');
 if (OUT) { await shot('20-dark-history'); await page.emulateMedia({ colorScheme: 'light' }); }
 
 // t.me/<бот>?startapp=2-balance — вторая поездка, сразу баланс
@@ -1148,13 +1194,13 @@ await p2.click('#save');
 await toast(/Расход #42 записан/, p2);
 assert.equal(posts(), 2);
 reply = { ok: true, result: LOAD };
-// «Моя часть» — отдельное действие fillShare: только ID расхода и сумма, остальные поля расхода не уходят
+// своя сумма вместо «?» — отдельное действие fillShare: только ID расхода и сумма, остальные поля расхода не уходят
 seen.length = 0;
 await p2.click('[data-act=fill]');
-await p2.fill('input[data-w]', '400000');
+await p2.fill('input[data-w="Аня"]', '400000');
 await p2.click('#save');
 await toast(/^Сумма записана$/, p2);
-assert.deepEqual(bodies().map(b => [b.action, b.trip, b.id, b.amount]), [['fillShare', '1', '7', 400000]]);
+assert.deepEqual(bodies().map(b => [b.action, b.trip, b.id, b.amount]), [['fillShare', '1', 7, 400000]]);
 
 // данные прошлого запуска: форма сразу, дата и «Сохранить» неактивны, пока сервер не ответил; печатать можно, ввод не сбивается
 wait = 2500;
