@@ -93,7 +93,8 @@
   :is(.day, .tools, .debt) + .card > .item { padding: 12px 0; }
   :is(.day, .tools, .debt) + .card > .item:first-child { margin-top: -12px; }
   :is(.day, .tools, .debt) + .card > .item:last-child { margin-bottom: -12px; }
-  .off .t, .off .sum { opacity: .5; text-decoration: line-through; } /* отменённая запись; под формой расхода — часть, которую человек покрыл сам */
+  .off .t, .off .sum { opacity: .5; } /* отменённая запись (в «Истории» — ещё ✕ на кружке); под формой расхода — часть, которую человек покрыл сам */
+  .row.off .t, .row.off .sum { text-decoration: line-through; }
   .stamp { margin: -6px 4px 12px; } /* кто записал и изменил — под заголовком открытой записи */
   /* «История расходов»: кто платил — кружок, двое — внахлёст того же размера; значок траты — на кружке (.pays i) */
   .pays { position: relative; flex: none; display: flex; align-items: center; }
@@ -218,6 +219,7 @@
   :is(.st, .pays) i { position: absolute; right: -4px; bottom: -3px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--btn); box-shadow: 0 0 0 2px var(--card); }
   :is(.st, .pays) i.ok { background: var(--plus); }
   :is(.st, .pays) i.owe { background: #f0932b; }
+  :is(.st, .pays) i.off { background: var(--hint); }
   :is(.st, .pays) i svg { width: 12px; height: 12px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
   .pays i { right: -5px; bottom: -4px; width: 16px; height: 16px; }
   .pays i svg { width: 10px; height: 10px; }
@@ -269,7 +271,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=74"></script>
-<script src="app.js?v=74"></script>
+<script src="../apps-script/Logic.js?v=75"></script>
+<script src="app.js?v=75"></script>
 </body>
 </html>

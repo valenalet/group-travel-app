@@ -11,7 +11,7 @@
   // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки ('' — главная); kind — форма расхода ('expense') или возврата ('return');
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса;
   // preview — видно, что уйдёт в чат: true — «кто кому», дата — план на этот день; text — он же, если его поправили (null — как есть); ev — форма события; card — ID события в карточке; past — видны прошедшие дни плана; hist — «История расходов» под формой; log — «История возвратов»; tf — форма поездки;
-  // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — экран траты {id, s}: s — что вписали в «Кто сколько» (имя → текст поля);
+  // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — экран траты {id, s, y}: s — что вписали в «Кто сколько» (имя → текст поля), y — прокрутка под ним;
   // pair — раскрытый долг в «Балансе» («от→кому»); peer — человек, раскрытый в «По людям»; man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
   // one — key человека, чья страница открыта; at — ID поездки на «Главной»: к ней ведёт меню со страницы «Поездки»
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', preview: false, text: null,
@@ -412,12 +412,12 @@
   const rec = () => S.edit && S.d[S.kind === 'return' ? 'returns' : 'expenses'].find(x => String(x.id) === String(S.edit));
 
   // Под заголовком открытой записи: кто записал и когда (у строк, записанных до колонки «Записано», — без даты),
-  // ниже — последнее изменение: правка или отмена. Обе — с датой и временем. Не меняли — только первая строка (сам поправил в ту же минуту — тоже)
+  // ниже — последнее изменение: правка, отмена или восстановление — «изменил». Обе — с датой и временем. Не меняли — только первая строка (сам поправил в ту же минуту — тоже)
   function whoHtml(o) {
     const off = o.status === 'Отменена', made = o.created || '', changed = off || o.editedBy !== o.by || (made !== '' && o.edited !== made);
     const line = (n, verb, at) => { const v = did(n, verb); return `<div class="hint">${esc(v[0].toUpperCase() + v.slice(1) + ': ' + n + (at ? ', ' + at : ''))}</div>`; };
     const at = t => t && full(t.slice(0, 10)) + t.slice(10);
-    const h = (o.by ? line(o.by, 'записал', at(made)) : '') + (changed && o.editedBy ? line(o.editedBy, off ? 'отменил' : 'изменил', at(o.edited)) : '');
+    const h = (o.by ? line(o.by, 'записал', at(made)) : '') + (changed && o.editedBy ? line(o.editedBy, 'изменил', at(o.edited)) : '');
     return h && `<div class="stamp">${h}</div>`;
   }
 
@@ -473,9 +473,9 @@
   const PEN_D = 'M4.5 19.5l1-4.5L15.8 4.7a2 2 0 0 1 2.9 0l.6.6a2 2 0 0 1 0 2.9L9 18.5zM14 6.5l3.5 3.5';
 
   // Расходы по дням, новые сверху: кружок того, кто платил, за что, сколько. Подробности — на экране траты (fillHtml).
-  // Значок на кружке — про всех: карандаш — кто-то не вписал свою сумму; часы — кто-то не рассчитался; ✓ — рассчитались все (pairDebts_).
+  // Значок на кружке — про всех: карандаш — кто-то не вписал свою сумму; часы — кто-то не рассчитался; ✓ — рассчитались все (pairDebts_); ✕ — отменена.
   // Пока суммы не вписаны, часов нет: сколько отдавать, ещё неясно. Нет долгов (платил за себя, незнакомое имя в «Долях») — нет значка. Своё — на плашках: «Запиши свою часть», долги на «Балансе».
-  // Отменённый зачёркнут; открывается — его можно восстановить. Возвраты — в «Истории» на «Балансе»
+  // Отменённый — бледный, с ✕; открывается — его можно восстановить. Возвраты — в «Истории» на «Балансе»
   function histHtml() {
     const d = S.d, items = pairDebts_(d.expenses, d.returns, names(), d.rates, d.trip.curs).flatMap(p => p.items).filter(it => it.kind === 'expense');
     const owe = new Set(items.filter(it => it.open).map(it => it.row.id)), had = new Set(items.map(it => it.row.id));
@@ -485,9 +485,9 @@
       if (o.date !== last) h += (last === null ? '' : '</div>') + `<h3 class="day">${esc(full(o.date))}</h3><div class="card">`;
       last = o.date;
       const on = o.status !== 'Отменена', ps = parseShares_(o.payer), pay = ps && ps.length ? ps.slice(0, 2) : [{ name: String(o.payer) }];
-      const k = !on ? '' : waits(o).length ? 'ask' : owe.has(o.id) ? 'owe' : had.has(o.id) ? 'ok' : '';
+      const k = !on ? 'off' : waits(o).length ? 'ask' : owe.has(o.id) ? 'owe' : had.has(o.id) ? 'ok' : '';
       h += `<div class="item tap${on ? '' : ' off'}" data-act="fill" data-v="${esc(o.id)}">` +
-        `<span class="pays">${pay.map(s => ava(s.name)).join('')}${badge(k, { ask: 'Ждём суммы', owe: 'Ждём перевода', ok: 'Все рассчитались' }[k])}</span>` +
+        `<span class="pays">${pay.map(s => ava(s.name)).join('')}${badge(k, { ask: 'Ждём суммы', owe: 'Ждём перевода', ok: 'Все рассчитались', off: 'Отменена' }[k])}</span>` +
         `<div class="grow t">${esc(o.what || 'Без названия')}</div>` +
         `<div class="sum">${esc(money(num_(o.amount), o.cur))}</div></div>`;
     });
@@ -538,6 +538,7 @@
     ask: PEN_D,
     ok: 'M5 12.5l4.5 4.5L19 7',
     owe: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2', // часы
+    off: X_D,
   };
   const badge = (k, label) => k ? `<i class="${k}" role="img" aria-label="${esc(label)}">${svg(STATUS[k])}</i>` : '';
 
@@ -855,7 +856,7 @@
     pay: n => { S.f.pay[n] = !S.f.pay[n]; render(); },
     payParts: v => { S.f.payParts = !!v; render(); },
     parts: v => { S.f.parts = !!v; render(); },
-    fill: id => { S.fill = { id, s: {} }; render(); scrollTo(0, 0); },
+    fill: id => { S.fill = { id, s: {}, y: scrollY }; render(); scrollTo(0, 0); }, // y — куда вернуть прокрутку, закрыв (ACT.close)
     // только своя сумма вместо «?» — fillShare: двое, вписавшие разом, не затрут друг друга. Иначе — весь расход, как из формы (save)
     fillSave: () => run(async () => {
       const { o, cur, was, list } = fillOf(), shares = fillCheck().data, j = list.findIndex((s, k) => s !== was[k]);
@@ -883,7 +884,7 @@
     })),
     open,
     close: () => {
-      const s = sub(), back = S.back;
+      const s = sub(), back = S.back, y = s === 'fill' ? S.fill.y : 0;
       if (s === 'man') S.man = null;
       else if (s === 'tf') return ACT.home(); // форму поездки открывают со страницы «Поездки» — на неё и возвращаемся, со свежим списком
       else if (s === 'one') S.one = '';
@@ -892,6 +893,7 @@
       else if (s === 'fill') S.fill = null;
       else { blank(); S.tab = back || 'expense'; }
       render();
+      if (y) scrollTo(0, y); // экран траты — туда же в «Историю» или к «Запиши свою часть»
     },
     // ✓ в строке долга: возврат на весь долг в валюте «К переводу», без формы и без вопроса, в долгах сразу, кто бы ни нажал. Ошибся — ↶
     // в «Истории возвратов»; часть долга — правкой возврата там же

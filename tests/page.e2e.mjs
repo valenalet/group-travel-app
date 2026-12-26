@@ -427,18 +427,21 @@ const item = text => page.locator('.item', { hasText: text });
 assert.deepEqual(flat([await item('Обед').innerText()]), [await item('Обед').locator('.pays').innerText() + ' Обед 500 000 VND'].map(s => s.trim()), 'без комментария');
 assert.deepEqual([await item('Аренда байков').locator('.pays .ava').count(), await item('Обед').locator('.pays .ava').count()], [2, 1], 'платили двое — два кружка');
 // значок на кружке — про всех: карандаш — кто-то не вписал сумму (тогда часов нет), часы — кто-то не рассчитался, ✓ — рассчитались все.
-// У отменённого «Кофе» нет
+// У отменённого «Кофе» — ✕
 const marks = () => page.locator('[data-act=hist] ~ .card .item:has(.pays i)').evaluateAll(l => l.map(e => e.querySelector('.t').textContent + ': ' + e.querySelector('.pays i').ariaLabel));
-assert.deepEqual(await marks(), ['Обед', 'Такси', 'Музей', 'Ужин', 'Экскурсия', 'Аренда байков', 'Рыбный ресторан', 'Ужин в порту', 'Отель, две ночи']
-  .map(t => t + ': ' + (t === 'Ужин' ? 'Ждём суммы' : 'Ждём перевода')), 'у «Сим-карты» долгов нет: Аня платила за себя');
+// без порядка: строки одного дня — по времени правки с точностью до минуты, записанные в одну минуту меняются местами
+assert.deepEqual((await marks()).sort(), ['Обед', 'Такси', 'Музей', 'Ужин', 'Кофе', 'Экскурсия', 'Аренда байков', 'Рыбный ресторан', 'Ужин в порту', 'Отель, две ночи']
+  .map(t => t + ': ' + ({ Ужин: 'Ждём суммы', Кофе: 'Отменена' }[t] || 'Ждём перевода')).sort(), 'у «Сим-карты» долгов нет: Аня платила за себя');
 assert.equal(await item('Глеб → Аня').count(), 0, 'возвраты — не здесь, а в «Истории возвратов»');
 // строка открывает экран траты; карандаш — форма, её «Закрыть» — снова экран траты, ✕ — «История»
 const edit = async t => { await item(t).click(); await page.click('[data-act=edit]'); };
 const shut = async () => { await btn('Закрыть').click(); await page.click('[data-act=close]'); };
-// отменённый зачёркнут, но открывается: без правки и статусов, «Восстановить»
+// отменённый бледный, с ✕, но открывается: без правки и статусов, «Восстановить»; отмена — «Изменила»
+await item('Кофе').evaluate(e => e.scrollIntoView({ block: 'center' })); // не под меню снизу: иначе клик ещё докрутит
+const y = await page.evaluate(() => scrollY);
 await item('Кофе').click();
 assert.equal(await page.locator('h2').innerText(), 'Кофе');
-assert.match(await page.locator('.stamp').innerText(), /^Записал: Глеб, \d\d\.\d\d\.\d{4} \d\d:\d\d\nОтменила: Вера, \d\d\.\d\d\.\d{4} \d\d:\d\d$/);
+assert.match(await page.locator('.stamp').innerText(), /^Записал: Глеб, \d\d\.\d\d\.\d{4} \d\d:\d\d\nИзменила: Вера, \d\d\.\d\d\.\d{4} \d\d:\d\d$/);
 assert.deepEqual([await page.locator('.sums input:enabled').count(), await page.locator('.st i').count(), await btn('Восстановить').count(), await save.count()], [0, 0, 1, 0]);
 if (OUT) await shot('05b-cancelled');
 // и в форме — «Восстановить» вместо «Сохранить» и «Отменить»
@@ -448,6 +451,7 @@ assert.deepEqual([await save.innerText(), await page.locator('[data-act=cancel]'
 await btn('Закрыть').click();
 assert.equal(await page.locator('h2').innerText(), 'Кофе', '«Закрыть» формы — обратно на экран траты');
 await page.click('[data-act=close]');
+assert.ok(y > 0 && await page.evaluate(() => scrollY) === y, '✕ экрана траты — туда же в «Историю», откуда открыли');
 // Аня платила; Борис, Вера и Глеб рассчитались (Аня сама им должна больше), Дина — ещё нет. Ничего не правили и сумм не ждём — «Сохранить» нет
 await item('Ужин в порту').click();
 assert.match(await page.locator('.stamp').innerText(), /^Записала: Аня, \d\d\.\d\d\.\d{4} \d\d:\d\d\nИзменила: Вера, \d\d\.\d\d\.\d{4} \d\d:\d\d$/, 'кто записал и кто изменил — под заголовком');
