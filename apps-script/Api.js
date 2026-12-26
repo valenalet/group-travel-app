@@ -7,15 +7,17 @@ const API_VERSION = 9; // страница шлёт свой номер; дру�
 // Действие: (req, user, write) → result. Всё, что пишет в таблицу, сначала зовёт write()
 const API = {
   load: (req, user, write) => apiLoad_(reqTrip_(req, user), user, write),
-  // Новая запись (id нет) или правка той же строки. Курс фиксируется при записи: при правке прежний, если валюта та же
+  // Новая запись (id нет) или правка той же строки. Курс фиксируется при записи: при правке прежний, если валюта та же.
+  // Отменённую — только с restore: она снова «Активна». Без него — ошибка: пока правил, запись отменил другой
   save: (req, user, write) => {
     const trip = reqTrip_(req, user), me = access_(trip, user, write), key = tabOf_(req.kind);
     write();
     const o = form_(req.kind, req.data || {}, trip), old = req.id ? record_(key, req.id) : null;
-    if (old && norm_(old.status) === 'отменена') throw new Error('Запись отменена: её уже не исправить');
+    if (old && norm_(old.status) === 'отменена' && !req.restore) throw new Error('Запись отменена: её уже не исправить');
     o.rate = old && String(old.cur).trim().toUpperCase() === o.cur && Number(old.rate) > 0 ? old.rate : rates_(trip, write)[o.cur];
     const id = old ? old.id : Math.max(0, ...readRows_(key, 'id').map(r => Number(r.id) || 0)) + 1;
-    writeRow_(key, Object.assign(old ? { row: old.row } : { id, status: 'Активна', by: me }, o, { editedBy: me, edited: stamp_(trip) }));
+    const now = stamp_(trip); // одно на обе колонки: у новой записи «Записано» = «Изменено» — её не меняли
+    writeRow_(key, Object.assign(old ? { row: old.row } : { id, by: me, created: now }, o, { status: 'Активна', editedBy: me, edited: now }));
     return Object.assign({ id }, apiLoad_(trip, user, write));
   },
   // Строки не удаляются: статус «Отменена» (у события — «Отменено»), чтобы номера не повторялись и было видно, кто отменил
@@ -257,7 +259,7 @@ function apiLoad_(trip, user, write) {
     noId().forEach(p => writeRow_('plan', { row: p.row, id: ++max }));
   }
   const rows = key => readRows_(key, 'id').map(r =>
-    Object.assign(r, { date: isoOf_(r.date), status: canon_(r.status, ['Активна', 'Отменена']), edited: isoOf_(r.edited, true) }));
+    Object.assign(r, { date: isoOf_(r.date), status: canon_(r.status, ['Активна', 'Отменена']), created: isoOf_(r.created, true), edited: isoOf_(r.edited, true) }));
   // заголовок курсов: на какой день курс ЦБ и у каких валют вписан свой (основная — всегда 1)
   const R = readRows_('rates', 'cur').filter(r => trip.curs.slice(1).includes(String(r.cur).trim().toUpperCase()));
   const expenses = rows('expenses'), returns = rows('returns'), list = v => String(v).split(',').map(s => s.trim()).filter(Boolean);

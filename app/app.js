@@ -316,9 +316,9 @@
   }
 
   function formHtml() {
-    const f = S.f, ret = S.kind === 'return';
+    const f = S.f, ret = S.kind === 'return', o = rec(), off = !!o && o.status === 'Отменена';
     let h = S.edit || ret ? `<div class="row head"><h2 class="grow">${ret ? 'Возврат' : 'Расход'}${S.edit ? ' #' + esc(S.edit) : ''}</h2>` +
-      '<button class="btn small ghost" data-act="close">Закрыть</button></div>' : '<h3 class="day">Новый расход</h3>'; // свой заголовок — не сливаться с «Запиши свою часть» над ней
+      '<button class="btn small ghost" data-act="close">Закрыть</button></div>' + (o ? whoHtml(o) : '') : '<h3 class="day">Новый расход</h3>'; // свой заголовок — не сливаться с «Запиши свою часть» над ней
     h += '<div class="card">' + dateRow('Дата');
     if (ret) {
       h += '<label>Кто отдал</label>' + people('set', n => f.from === n, 'from') + '<label>Кому</label>' + people('set', n => f.to === n, 'to') +
@@ -342,8 +342,8 @@
       }
       h += '<label>Комментарий</label>' + done(`<textarea data-k="note" rows="2" maxlength="500" placeholder="Необязательно">${esc(f.note)}</textarea>`);
     }
-    h += '</div><div id="calc" class="calc"></div><button id="save" class="btn" data-act="save">Сохранить</button>';
-    if (S.edit) h += '<button class="btn danger" data-act="cancel">Отменить</button>';
+    h += `</div><div id="calc" class="calc"></div><button id="save" class="btn" data-act="save">${off ? 'Восстановить' : 'Сохранить'}</button>`;
+    if (S.edit) h += off ? '' : '<button class="btn danger" data-act="cancel">Отменить</button>';
     // под новым расходом — «История расходов», свёрнута, как прошедшие дни плана
     else if (!ret && S.d.expenses.length) h += more('hist', S.hist) + (S.hist ? histHtml() : '');
     return h;
@@ -391,13 +391,27 @@
   }
 
   async function save() {
-    const was = S.edit, kind = S.kind, back = S.back, to = S.f.to, r = await api('save', { kind, id: was || undefined, data: check().data });
+    const was = S.edit, kind = S.kind, back = S.back, to = S.f.to, restore = !!rec() && rec().status === 'Отменена' || undefined;
+    const r = await api('save', { kind, id: was || undefined, restore, data: check().data });
     setData(r);
     blank();
     if (back) S.tab = back;
     scrollTo(0, 0);
     // возврат, записанный не получателем, войдёт в долги, когда получатель подтвердит (Api.js save)
-    return (kind === 'return' ? 'Возврат #' : 'Расход #') + r.id + (was ? ' сохранён' : ' записан') + (kind === 'return' && to !== r.me ? '. Ждём, что ' + to + ' подтвердит' : '');
+    return (kind === 'return' ? 'Возврат #' : 'Расход #') + r.id + (restore ? ' восстановлен' : was ? ' сохранён' : ' записан') + (kind === 'return' && to !== r.me ? '. Ждём, что ' + to + ' подтвердит' : '');
+  }
+
+  // Запись, открытая в форме (S.edit); пропала из таблицы — undefined
+  const rec = () => S.edit && S.d[S.kind === 'return' ? 'returns' : 'expenses'].find(x => String(x.id) === String(S.edit));
+
+  // Под заголовком открытой записи: кто записал и когда (у строк, записанных до колонки «Записано», — без даты),
+  // ниже — последнее изменение: правка или отмена, с временем. Не меняли — только первая строка (сам поправил в ту же минуту — тоже)
+  function whoHtml(o) {
+    const off = o.status === 'Отменена', made = o.created || '', changed = off || o.editedBy !== o.by || (made !== '' && o.edited !== made);
+    const line = (n, verb, at) => { const v = did(n, verb); return `<div class="hint">${esc(v[0].toUpperCase() + v.slice(1) + ': ' + n + (at ? ', ' + at : ''))}</div>`; };
+    const h = (o.by ? line(o.by, 'записал', full(made.slice(0, 10))) : '') +
+      (changed && o.editedBy ? line(o.editedBy, off ? 'отменил' : 'изменил', o.edited && full(o.edited.slice(0, 10)) + o.edited.slice(10)) : '');
+    return h && `<div class="stamp">${h}</div>`;
   }
 
   // Расход из «Истории расходов» или возврат из «Истории возвратов» → поля формы
@@ -444,20 +458,27 @@
   // Кто ещё не вписал свою сумму («Имя: ?»)
   const waits = o => (parseShares_(o.shares) || []).filter(s => s.wait).map(s => s.name);
 
-  // Расходы по дням, новые сверху; отменённый — серым, не открывается. Возвраты — в «Истории возвратов» на «Балансе»
+  // Что ещё ждёт расход — значками как в меню: карандаш — «Расход», весы — «Баланс»
+  const mark = (cls, label, d) => `<svg class="mark${cls}" viewBox="0 0 24 24" role="img" aria-label="${label}"><path d="${d}"/></svg>`;
+  const PEN = mark('', 'Ждём суммы', 'M4.5 19.5l1-4.5L15.8 4.7a2 2 0 0 1 2.9 0l.6.6a2 2 0 0 1 0 2.9L9 18.5zM14 6.5l3.5 3.5');
+  const OWE = mark(' owe', 'Ждём возврата', 'M12 4v15.5M8 19.5h8M5 7.5h14M2.5 14L5 7.5 7.5 14a2.5 2.5 0 0 1-5 0zM16.5 14L19 7.5l2.5 6.5a2.5 2.5 0 0 1-5 0z');
+
+  // Расходы по дням, новые сверху: кружок того, кто платил, за что, сколько. Подробности — в открытом расходе.
+  // Значок — про всех: карандаш — кто-то не вписал свою сумму; весы — кто-то не рассчитался (не зачёркнуто под формой, owesHtml).
+  // Пока суммы не вписаны, весов нет: сколько отдавать, ещё неясно. Своё — на плашках: «Запиши свою часть», долги на «Балансе».
+  // Отменённый зачёркнут; открывается — его можно восстановить. Возвраты — в «Истории» на «Балансе»
   function histHtml() {
-    const rows = S.d.expenses.slice().sort((a, b) => String(b.date + b.edited).localeCompare(a.date + a.edited));
+    const d = S.d, owe = new Set(pairDebts_(d.expenses, d.returns, names(), d.rates, d.trip.curs).flatMap(p => p.items)
+      .filter(it => it.kind === 'expense' && it.open).map(it => it.row.id));
+    const rows = d.expenses.slice().sort((a, b) => String(b.date + b.edited).localeCompare(a.date + a.edited));
     let h = '', last = null;
     rows.forEach(o => {
       if (o.date !== last) h += (last === null ? '' : '</div>') + `<h3 class="day">${esc(full(o.date))}</h3><div class="card">`;
       last = o.date;
-      const on = o.status !== 'Отменена';
-      const sub = ['#' + o.id, paidBy(o), on && waits(o).length && 'ждём: ' + waits(o).join(', '), o.by && did(o.by, 'записал') + ': ' + o.by,
-        o.editedBy && o.editedBy !== o.by && did(o.editedBy, 'изменил') + ': ' + o.editedBy + (o.edited ? ', ' + full(o.edited.slice(0, 10)) + ' ' + o.edited.slice(11) : ''),
-        on ? '' : 'отменена'].filter(Boolean).join(' · ');
-      h += `<div class="item${on ? ' tap' : ' off'}"${on ? ` data-act="open" data-v="${esc(o.id)}" data-k="expense"` : ''}>` +
-        `<div class="grow"><div class="t">${esc(o.what || 'Без названия')}</div><div class="hint">${esc(sub)}</div>` +
-        (o.note ? `<div class="hint note">${esc(o.note)}</div>` : '') + '</div>' +
+      const on = o.status !== 'Отменена', ps = parseShares_(o.payer), pay = ps && ps.length ? ps.slice(0, 2) : [{ name: String(o.payer) }];
+      h += `<div class="item tap${on ? '' : ' off'}" data-act="open" data-v="${esc(o.id)}" data-k="expense">` +
+        `<span class="pays${pay.length > 1 ? ' two' : ''}">${pay.map(s => ava(s.name)).join('')}</span>` +
+        `<div class="grow t">${esc(o.what || 'Без названия')}${!on ? '' : waits(o).length ? PEN : owe.has(o.id) ? OWE : ''}</div>` +
         `<div class="sum">${esc(money(num_(o.amount), o.cur))}</div></div>`;
     });
     return h + '</div>';

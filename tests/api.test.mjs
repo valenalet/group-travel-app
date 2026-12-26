@@ -49,7 +49,7 @@ function setupTrips(fake) {
   assert.deepEqual(tabs('trip-2'), TRIP_TABS);
   assert.equal(fake.books['trip-old'], undefined);
   assert.deepEqual(fake.tab('main', 'Поездки')[0], ['ID', 'Название', 'Таблица', 'Чат', 'Начало', 'Конец', 'Часовой пояс', 'Валюты', 'Утренний план', 'Завершена']);
-  assert.deepEqual(fake.tab('trip-2', 'Расходы')[0], ['ID', 'Дата', 'За что', 'Сумма', 'Валюта', 'Курс', 'Платил', 'Доли', 'Статус', 'Записал', 'Изменил', 'Изменено', 'Комментарий']);
+  assert.deepEqual(fake.tab('trip-2', 'Расходы')[0], ['ID', 'Дата', 'За что', 'Сумма', 'Валюта', 'Курс', 'Платил', 'Доли', 'Статус', 'Записал', 'Записано', 'Изменил', 'Изменено', 'Комментарий']);
   assert.deepEqual(fake.tab('trip-2', 'Инфо'), [], 'у «Инфо» заголовков нет');
   assert.deepEqual([t1.id, t1.sheet, t2.sheet], [1, 'main', 'https://example.com/spreadsheets/d/trip-2/edit']);
   assert.equal(fake.logs.some(l => /нет доступа/.test(l)), false);
@@ -385,13 +385,14 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   const fail = (user, action, req, re, why) => { const r = post(Object.assign({ action }, req), initData(user)); assert.equal(r.ok, false, why); assert.match(r.error, re, why); };
   const books = () => JSON.stringify(fake.books);
   // Строка вкладки поездки 1 (n — номер строки в таблице) с датами текстом. «Изменено» — время запроса в поясе поездки:
-  // проверяем, что оно между началом теста и сейчас, и заменяем на «сейчас»
+  // проверяем, что оно между началом теста и сейчас, и заменяем на «сейчас»; «Записано» (у расходов и возвратов) — так же
   const stamp = () => fake.globals.Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd HH:mm'), since = stamp();
   const p2 = n => String(n).padStart(2, '0'), day = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
   const row = (tab, n) => {
     const o = fake.rowsOf('main', tab)[n - 2], e = o['Изменено'], t = day(e) + ' ' + p2(e.getHours()) + ':' + p2(e.getMinutes());
     assert.ok(since <= t && t <= stamp(), 'Изменено в поясе поездки: ' + t);
-    return Object.assign(o, { Дата: day(o['Дата']), Изменено: 'сейчас' });
+    if ('Записано' in o) assert.ok(o['Записано'] instanceof Date && o['Записано'] <= e, 'Записано — не позже Изменено');
+    return Object.assign(o, { Дата: day(o['Дата']), Изменено: 'сейчас' }, 'Записано' in o ? { Записано: 'сейчас' } : {});
   };
   const exp = (data, more) => Object.assign({ kind: 'expense', data: Object.assign({ date: today, what: 'Ужин', amount: 300000, cur: 'VND', payers: [{ name: 'Аня' }],
     shares: [{ name: 'Аня' }, { name: 'Борис' }, { name: 'Вера' }] }, data) }, more);
@@ -449,23 +450,23 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   let r = ok(anya, 'save', exp());
   assert.equal(r.id, 1);
   const E1 = { ID: 1, Дата: today, 'За что': 'Ужин', Сумма: 300000, Валюта: 'VND', Курс: 1, Платил: 'Аня', Доли: 'Аня; Борис; Вера',
-    Статус: 'Активна', Записал: 'Аня', Изменил: 'Аня', Изменено: 'сейчас', Комментарий: '' };
+    Статус: 'Активна', Записал: 'Аня', Записано: 'сейчас', Изменил: 'Аня', Изменено: 'сейчас', Комментарий: '' };
   assert.deepEqual(row('Расходы', 2), E1);
   assert.match(r.expenses[0].edited, /^\d{4}-\d\d-\d\d \d\d:\d\d$/);
   assert.deepEqual(r.expenses, [{ row: 2, id: 1, date: today, what: 'Ужин', amount: 300000, cur: 'VND', rate: 1, payer: 'Аня', shares: 'Аня; Борис; Вера',
-    status: 'Активна', by: 'Аня', editedBy: 'Аня', edited: r.expenses[0].edited, note: '' }]);
+    status: 'Активна', by: 'Аня', created: r.expenses[0].edited, editedBy: 'Аня', edited: r.expenses[0].edited, note: '' }], 'новая: Записано = Изменено');
   // Своя сумма, процент до сотых и остаток; Борис записал, что платила Аня
   const taxi = [{ name: 'Аня', amount: 10 }, { name: 'Борис', pct: 33.33 }, { name: 'Вера', amount: '' }];
   r = ok(boris, 'save', exp({ what: 'Такси', amount: 30, cur: 'USD', shares: taxi }));
   assert.equal(r.id, 2);
   const E2 = { ID: 2, Дата: today, 'За что': 'Такси', Сумма: 30, Валюта: 'USD', Курс: 25000, Платил: 'Аня', Доли: 'Аня: 10; Борис: 33,33%; Вера',
-    Статус: 'Активна', Записал: 'Борис', Изменил: 'Борис', Изменено: 'сейчас', Комментарий: '' };
+    Статус: 'Активна', Записал: 'Борис', Записано: 'сейчас', Изменил: 'Борис', Изменено: 'сейчас', Комментарий: '' };
   assert.deepEqual(row('Расходы', 3), E2);
   // Возврат записала Вера, а не получатель: в долгах сразу, кто бы ни записал (ошибся — отменят)
   r = ok(vera, 'save', back());
   assert.equal(r.id, 1);
   const R1 = { ID: 1, Дата: today, Кто: 'Борис', Кому: 'Аня', Сумма: 4, Валюта: 'USD', Курс: 25000, Статус: 'Активна',
-    Записал: 'Вера', Изменил: 'Вера', Изменено: 'сейчас' };
+    Записал: 'Вера', Записано: 'сейчас', Изменил: 'Вера', Изменено: 'сейчас' };
   assert.deepEqual(row('Возвраты', 2), R1);
   assert.deepEqual(r.returns.map(x => [x.row, x.id, x.date, x.from, x.to, x.amount, x.cur, x.rate, x.status, x.by]), [[2, 1, today, 'Борис', 'Аня', 4, 'USD', 25000, 'Активна', 'Вера']]);
   assert.equal(run(fake).balances_(r.expenses, r.returns, ['Аня', 'Борис', 'Вера']).balances.Борис, -250000);
@@ -532,6 +533,13 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   ok(anya, 'cancel', { kind: 'expense', id: 1 });
   assert.equal(books(), cancelled);
   fail(anya, 'cancel', { kind: 'return', id: 7 }, /Этой записи уже нет/);
+  // restore — отменённая снова «Активна» и в балансе; «Записано» прежнее. Отменяем обратно — дальше как было
+  const made = fake.rowsOf('main', 'Расходы')[0]['Записано'];
+  r = ok(boris, 'save', exp({}, { id: 1, restore: true }));
+  assert.deepEqual(row('Расходы', 2), Object.assign({}, E1, { Изменил: 'Борис' }));
+  assert.deepEqual([fake.rowsOf('main', 'Расходы')[0]['Записано'], r.expenses[0].status], [made, 'Активна']);
+  assert.deepEqual(bal(r), { Аня: 600000, Борис: -250000, Вера: -350000, Глеб: 0 });
+  ok(vera, 'cancel', { kind: 'expense', id: 1 });
 
   // sendDebts: в чат поездки, должники — упоминаниями (@ник, без ника — ссылка по ID), кнопка-ссылка на баланс. Очередь не нужна
   const msgs = () => fake.sent.filter(m => m.method === 'sendMessage');

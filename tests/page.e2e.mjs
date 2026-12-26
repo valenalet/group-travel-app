@@ -414,16 +414,24 @@ assert.ok((await page.locator('[data-act=hist] ~ h3.day').allInnerTexts()).every
 await level('История', 5);
 if (OUT) await shot('05-history');
 const item = text => page.locator('.item', { hasText: text });
-assert.match(await item('Ужин в порту').innerText(), /платила: Аня · записала: Аня · изменила: Вера/, 'кто платил, записал и изменил');
-assert.match(await item('Аренда байков').innerText(), /платили: Борис 600 000 и Вера 400 000/, 'два плательщика с суммами');
-assert.equal(await item('Кофе').getAttribute('data-act'), null, 'отменённую не открыть');
-// ждём сумм — в строке; комментарий — под ней, как вписан
-assert.match(await item('ждём').innerText(), /^Ужин\n#11 · платила: Аня · ждём: Борис, Вера · записала: Аня/);
-assert.match(await item('Обед').innerText(), /\nСчёт у Ани\nчаевые включены\n/);
-assert.match(await item('Рыбный ресторан').innerText(), /#7 · платил: Борис · записал: Борис · изменила: Аня, .*\nКаждый впишет, сколько заказал\n/, 'Аня вписала — уже не ждём');
+// строка — кружок того, кто платил, за что, сколько; номер, кто записал и комментарий — в открытом расходе
+assert.deepEqual(flat([await item('Обед').innerText()]), [await item('Обед').locator('.pays').innerText() + ' Обед 500 000 VND'].map(s => s.trim()), 'без комментария');
+assert.deepEqual([await item('Аренда байков').locator('.pays.two .ava').count(), await item('Обед').locator('.pays .ava').count()], [2, 1], 'платили двое — два кружка');
+// значки — про всех: карандаш — кто-то не вписал сумму (тогда весов нет), весы — кто-то не рассчитался. У отменённого «Кофе» нет
+const marks = () => page.locator('[data-act=hist] ~ .card .item:has(.mark)').evaluateAll(l => l.map(e => e.querySelector('.t').textContent + ': ' + e.querySelector('.mark').getAttribute('aria-label')));
+assert.deepEqual(await marks(), ['Обед', 'Такси', 'Музей', 'Ужин', 'Экскурсия', 'Аренда байков', 'Рыбный ресторан', 'Ужин в порту', 'Отель, две ночи']
+  .map(t => t + ': ' + (t === 'Ужин' ? 'Ждём суммы' : 'Ждём возврата')), 'у «Сим-карт» долгов нет: Петя не в поездке, Аня платила за себя');
 assert.equal(await item('Глеб → Аня').count(), 0, 'возвраты — не здесь, а в «Истории возвратов»');
+// отменённый зачёркнут, но открывается: «Восстановить» вместо «Сохранить» и «Отменить»
+await item('Кофе').click();
+assert.equal(await page.locator('h2').innerText(), 'Расход #4');
+assert.match(await page.locator('.stamp').innerText(), /^Записал: Глеб, \d\d\.\d\d\.\d{4}\nОтменила: Вера, \d\d\.\d\d\.\d{4} \d\d:\d\d$/);
+assert.deepEqual([await save.innerText(), await page.locator('[data-act=cancel]').count()], ['Восстановить', 0]);
+if (OUT) await shot('05b-cancelled');
+await btn('Закрыть').click();
 // в записи из «Истории» зачёркнут долг, который пара уже закрыла: Борису, Вере и Глебу Аня сама должна больше, Дина — ещё нет
 await item('Ужин в порту').click();
+assert.match(await page.locator('.stamp').innerText(), /^Записала: Аня, \d\d\.\d\d\.\d{4}\nИзменила: Вера, \d\d\.\d\d\.\d{4} \d\d:\d\d$/, 'кто записал и кто изменил — под заголовком');
 assert.deepEqual(flat(await page.locator('#calc .off').allInnerTexts()), ['Аня 320 000 VND', 'Борис → Аня 320 000 VND', 'Вера → Аня 320 000 VND', 'Глеб → Аня 320 000 VND']);
 assert.match(await calc(), /Дина → Аня\s+320 000 VND$/);
 if (OUT) await shot('05a-settled');
@@ -472,8 +480,15 @@ await expHist();
 await item('Такси').click();
 await btn('Отменить').click();
 await toast(/Расход #9 отменён/);
-assert.match(await item('Такси').innerText(), /отменена/);
-assert.equal(await item('Такси').getAttribute('data-act'), null);
+assert.equal(await item('Такси').getAttribute('class'), 'item tap off');
+// передумали — «Восстановить»: снова в долгах. И отменяем обратно
+await item('Такси').click();
+await save.click();
+await toast(/^Расход #9 восстановлен$/);
+assert.equal(await item('Такси').getAttribute('class'), 'item tap');
+await item('Такси').click();
+await btn('Отменить').click();
+await toast(/Расход #9 отменён/);
 
 /* ---------- баланс ---------- */
 
@@ -597,11 +612,14 @@ await toast(/^Сохранено$/);
 await btn('Закрыть').click();
 await enter(1);
 await expHist();
-const hist = await main();
-assert.match(hist, /платила: Вероника · записала: Вероника/);
-assert.match(hist, /платили: Борис 600 000 и Вероника 400 000/);
-assert.match(hist, /изменила: Вероника/);
-assert.ok(!hist.includes('Вера'), 'старого имени в «Истории» нет');
+assert.ok(!(await main()).includes('Вера'), 'старого имени в «Истории» нет');
+await item('Экскурсия').click();
+assert.match(await page.locator('.stamp').innerText(), /^Записала: Вероника, \d\d\.\d\d\.\d{4}$/, 'не меняли — одна строка; имя новое');
+assert.deepEqual(await page.locator('.chip.on[data-act=pay]').allInnerTexts(), ['Вероника']);
+await btn('Закрыть').click();
+await item('Ужин в порту').click();
+assert.match(await page.locator('.stamp').innerText(), /\nИзменила: Вероника, /);
+await btn('Закрыть').click();
 
 /* ---------- план: событие с опросом, правка, отмена ---------- */
 
@@ -998,7 +1016,7 @@ const sums = await page.locator('[data-act=peer] .sum').allInnerTexts();
 assert.deepEqual(sums, ['+500 000 VND', '+100 000 VND', '-200 000 VND', '-200 000 VND', '-200 000 VND'], 'плательщики в плюсе на свои суммы минус свою долю');
 assert.equal(sums.reduce((a, s) => a + num(s), 0), 0, 'сумма балансов — 0');
 await expHist();
-assert.match(await main(), /платили: Аня 700 000 и Борис 300 000/);
+assert.equal(await page.locator('[data-act=hist] ~ .card .pays.two').count(), 1, 'платили двое — два кружка');
 // поровну: оба без сумм, в истории — просто имена
 await tab('expense');
 await what.fill('Вода');
@@ -1007,7 +1025,7 @@ await pay('Борис');
 await save.click();
 await toast(/Расход #2 записан/);
 await expHist();
-assert.match(await item('Вода').innerText(), /платили: Аня и Борис ·/);
+assert.equal(await item('Вода').locator('.pays.two .ava').count(), 2);
 
 /* ---------- кто смотрит: ?as=, ?empty, ссылка startapp ---------- */
 
@@ -1023,7 +1041,7 @@ await page.click('[data-act=fill]');
 assert.deepEqual(await fields(), [['Борис', '900 000', true], ['Аня', '', true], ['я', '', false], ['Дина', '500 000', true]], 'у Глеба: Аня ещё не вписала — пусто, открыто его поле');
 if (OUT) await shot('19-dark-fill');
 await expHist();
-assert.match(await page.locator('[data-act=open]', { hasText: 'Рыбный ресторан' }).innerText(), /ждём: Аня, Глеб .*\nКаждый впишет, сколько заказал\n/, 'форма «Моя часть» закрылась');
+assert.equal(await item('Рыбный ресторан').locator('.mark').getAttribute('aria-label'), 'Ждём суммы', 'форма «Моя часть» закрылась; Глеб не вписал — карандаш, весов нет');
 if (OUT) { await shot('20-dark-history'); await page.emulateMedia({ colorScheme: 'light' }); }
 
 // t.me/<бот>?startapp=2-balance — вторая поездка, сразу баланс

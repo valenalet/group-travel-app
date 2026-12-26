@@ -94,6 +94,14 @@
   :is(.day, .tools, .debt) + .card > .item:first-child { margin-top: -12px; }
   :is(.day, .tools, .debt) + .card > .item:last-child { margin-bottom: -12px; }
   .off .t, .off .sum { opacity: .5; text-decoration: line-through; } /* отменённая запись; под формой расхода — часть, которую человек покрыл сам */
+  .stamp { margin: -6px 4px 12px; } /* кто записал и изменил — под заголовком открытой записи */
+  /* «История расходов»: кто платил — кружок, двое — два поменьше внахлёст; значок моего дела — после названия */
+  .pays { flex: none; display: flex; align-items: center; width: 32px; }
+  .pays .ava { width: 32px; height: 32px; font-size: 14px; }
+  .pays.two .ava { width: 22px; height: 22px; font-size: 10px; box-shadow: 0 0 0 2px var(--card); }
+  .pays.two .ava + .ava { margin-left: -12px; }
+  .mark { width: 17px; height: 17px; margin-left: 6px; vertical-align: -3px; fill: none; stroke: var(--btn); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .mark.owe { stroke: #f0932b; }
   .note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-line; } /* комментарий — не больше двух строк */
   .sum { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .nw { white-space: nowrap; }
@@ -250,7 +258,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=71"></script>
-<script src="app.js?v=71"></script>
+<script src="../apps-script/Logic.js?v=72"></script>
+<script src="app.js?v=72"></script>
 </body>
 </html>
