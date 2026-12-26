@@ -15,7 +15,7 @@
   // pair — раскрытый долг в «Балансе» («от→кому»); peer — человек, раскрытый в «По людям»; man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
   // one — key человека, чья страница открыта; at — ID поездки на «Главной»: к ней ведёт меню со страницы «Поездки»
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', preview: false, text: null,
-    ev: null, card: null, past: false, hist: false, log: false, tf: null, busy: false, stale: false, fill: null, pair: '', peer: '', man: null, one: '', at: '', choose: false, conv: { sum: '', from: '', to: '' }, gcs: {} };
+    ev: null, card: null, past: false, hist: false, log: false, tf: null, busy: false, stale: false, fill: null, ret: '', pair: '', peer: '', man: null, one: '', at: '', choose: false, conv: { sum: '', from: '', to: '' }, gcs: {} };
   const $app = document.getElementById('app'), BOOT = $app.innerHTML;
   let hit = {}; // data-* нажатой кнопки: бледнеет, пока идёт запись (render)
   let nav = 0; // номер перехода: ответ сервера, пришедший после следующего перехода, экран не трогает
@@ -55,7 +55,7 @@
   const keep = d => store('trip-' + d.trip.id, JSON.stringify(d));
   // Пока данные прошлого запуска: дата и всё, что пишет в таблицу, неактивны — их «Сегодня» могло быть вчерашним
   // ＋ человека — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера. Карточка поездки — нет: её форму editTrip грузит заново
-  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=restore], [data-act=send], [data-act=paid], [data-act=undo], [data-act=man]';
+  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=restore], [data-act=send], [data-act=paid], [data-act=man]';
 
   const pause = i => new Promise(ok => setTimeout(ok, 1000 * 2 ** i));
   // Ответ сервера {ok, result} или {ok: false, error, busy?}; тестовый режим отвечает так же
@@ -246,11 +246,11 @@
   const whole = (what, cur) => what + (decimals_(cur) ? ' — не больше двух знаков после запятой' : ' в ' + cur + ' — без дробной части');
 
   // Форма → {data} для save, иначе {error} (пустой — просто не дозаполнено). Те же правила, что в form_ (Api.js)
-  function check(f = S.f) {
+  function check(f = S.f, kind = S.kind) {
     const d = S.d, cur = f.cur, all = names(), amount = num_(f.amount), digits = decimals_(cur);
     if (!f.date || !d.trip.curs.includes(cur) || !(amount > 0)) return { error: '' };
     if (!exact(amount, digits)) return { error: whole('Сумма', cur) };
-    if (S.kind === 'return') {
+    if (kind === 'return') {
       if (!all.includes(f.from) || !all.includes(f.to)) return { error: '' };
       return f.from === f.to ? { error: 'Кто отдал и кому — разные люди' } : { data: { date: f.date, from: f.from, to: f.to, amount, cur } };
     }
@@ -321,8 +321,10 @@
       '<button class="btn small ghost" data-act="close">Закрыть</button></div>' + (o ? whoHtml(o) : '') : '<h3 class="day">Новый расход</h3>'; // свой заголовок — не сливаться с «Запиши свою часть» над ней
     h += '<div class="card">' + dateRow('Дата');
     if (ret) {
+      // валюта записи — списком в строке суммы; под ней — она же в другой валюте (retPay): сменил валюту записи — число прежнее
       h += '<label>Кто отдал</label>' + people('set', n => f.from === n, 'from') + '<label>Кому</label>' + people('set', n => f.to === n, 'to') +
-        '<label>Сумма</label>' + numInput('data-k="amount"', f.amount, '0') + curs();
+        '<label>Сумма</label><div class="amt">' + numInput('data-k="amount"', f.amount, '0') +
+        `<select data-k="cur" aria-label="Валюта">${curOpts(f.cur)}</select></div>` + retPay(num_(f.amount) || 0, f.cur);
     } else {
       const pay = names().filter(n => f.pay[n]);
       h += '<label>За что</label>' + done(`<input data-k="what" autocomplete="off" enterkeyhint="done" maxlength="200" value="${esc(f.what)}" placeholder="Ужин, такси, отель">`) +
@@ -364,6 +366,8 @@
     }
     calc.className = 'calc' + (c.error ? ' err' : ' hint');
     calc.innerHTML = c.error ? esc(c.error) : c.parts ? owesHtml(c) : '';
+    const pay = sub() === 'f' && S.kind === 'return' && $app.querySelector('.pay'); // правка возврата: сумма или валюта записи — «В другой валюте» заново
+    if (pay) pay.outerHTML = retPay(num_(S.f.amount) || 0, S.f.cur);
     // пустое поле с остатком (rest) — по мере ввода; поле, где сейчас печатают, не трогаем
     $app.querySelectorAll('[data-s], [data-p]').forEach(el => {
       const k = el.dataset.s != null ? 's' : 'p', n = el.dataset[k], typed = String((k === 's' ? S.f.share : S.f.paid)[n] || '').trim();
@@ -398,14 +402,13 @@
   }
 
   async function save() {
-    const was = S.edit, kind = S.kind, back = S.back, to = S.f.to, restore = !!rec() && rec().status === 'Отменена' || undefined;
+    const was = S.edit, kind = S.kind, back = S.back, restore = !!rec() && rec().status === 'Отменена' || undefined;
     const r = await api('save', { kind, id: was || undefined, restore, data: check().data });
     setData(r);
     blank();
     if (back) S.tab = back;
     scrollTo(0, 0);
-    // возврат, записанный не получателем, войдёт в долги, когда получатель подтвердит (Api.js save)
-    return (kind === 'return' ? 'Возврат #' : 'Расход #') + r.id + (restore ? ' восстановлен' : was ? ' сохранён' : ' записан') + (kind === 'return' && to !== r.me ? '. Ждём, что ' + to + ' подтвердит' : '');
+    return (kind === 'return' ? 'Возврат #' : 'Расход #') + r.id + (restore ? ' восстановлен' : was ? ' сохранён' : ' записан');
   }
 
   // Запись, открытая в форме (S.edit); пропала из таблицы — undefined
@@ -447,7 +450,7 @@
     return f;
   }
 
-  // «Изменить» на экране траты или возврат из «Истории возвратов» → форма
+  // карандаш на экране траты или возврата → форма
   function open(id, kind) {
     const o = S.d[kind === 'return' ? 'returns' : 'expenses'].find(x => String(x.id) === id);
     Object.assign(S, { tab: 'expense', kind, edit: o.id, back: kind === 'return' ? 'balance' : 'expense', f: formOf(o, kind) });
@@ -561,13 +564,35 @@
       return `<div class="row share${on && s.wait ? ' ask' : ''}"><span class="st">${ava(s.name)}${status(s)}</span><span class="grow">${n}</span>` +
         (on ? numInput(`data-w="${n}" aria-label="${n}"`, v, '') : `<span class="inp"><input disabled value="${esc(v)}" aria-label="${n}"></span>`) + '</div>';
     };
-    return `<div class="row head"><h2 class="grow">${esc(o.what || 'Без названия')}</h2><button class="tool sq" data-act="edit" aria-label="Изменить">${svg(PEN_D)}</button>` +
-      `<button class="tool sq" data-act="close" aria-label="Закрыть">${svg(X_D)}</button></div>` + whoHtml(o) +
+    return viewHead(o.what || 'Без названия') + whoHtml(o) +
       `<div class="card"><div class="two"><div>${row('Дата', esc(dayTitle(o.date)))}</div><div>${row('Сумма', esc(money(total, cur)))}</div></div>` +
       row(p[0].toUpperCase() + p.slice(1, i), esc(p.slice(i + 2))) + row('Комментарий', esc(o.note)) + '</div>' +
       '<h3 class="day">Кто сколько</h3><div class="card sums">' + was.map(share).join('') +
       (on && was.some(s => s.wait) ? `<div class="row share left"><span class="grow">Осталось</span><span class="inp"><input disabled value="${esc(fmt_(left))}" aria-label="Осталось"></span></div>` : '') + '</div>' +
       (on ? '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="fillSave">Сохранить</button>' : '<button class="btn" data-act="restore">Восстановить</button>');
+  }
+
+  // шапка экрана траты и возврата: карандаш — форма, ✕ — обратно, ниже — кто записал и изменил
+  const viewHead = title => `<div class="row head"><h2 class="grow">${esc(title)}</h2><button class="tool sq" data-act="edit" aria-label="Изменить">${svg(PEN_D)}</button>` +
+    `<button class="tool sq" data-act="close" aria-label="Закрыть">${svg(X_D)}</button></div>`;
+
+  /* ---------- экран возврата ---------- */
+
+  const retOf = () => S.d.returns.find(x => String(x.id) === String(S.ret));
+  // В какой валюте показать возврат в валюте cur: выбранная в списке (S.gcs[':ret'] — одна на все возвраты поездки, в именах «:» не бывает),
+  // иначе основная; возврат в основной — в первой другой
+  const retCur = cur => { const curs = S.d.trip.curs, g = S.gcs[':ret']; return curs.includes(g) ? g : cur !== S.cur ? S.cur : curs.find(c => c !== cur); };
+  // Возврат a в валюте cur — в другой валюте, как «К переводу» (payHtml), по сегодняшнему курсу. Валюта у поездки одна — блока нет
+  const retPay = (a, cur) => { const g = retCur(cur); return g && S.d.rates[cur] ? payHtml('В другой валюте', ':ret', convert_(a * S.d.rates[cur], g, S.d.rates), g, cur) : ''; };
+
+  // Экран возврата (S.ret): о нём без правки, как экран траты; карандаш — форма (её «Закрыть» вернёт сюда). Отменённый — с «Восстановить»
+  function retHtml() {
+    const o = retOf(), cur = String(o.cur).trim().toUpperCase(), a = num_(o.amount);
+    const who = (label, n) => `<div><label>${label}</label><div class="val person">${ava(n)}<span>${esc(n)}</span></div></div>`;
+    return viewHead('Возврат') + whoHtml(o) +
+      `<div class="card"><div class="two"><div><label>Дата</label><div class="val">${esc(dayTitle(o.date))}</div></div><div><label>Сумма</label><div class="val">${esc(money(a, cur))}</div></div></div>` +
+      `<div class="two">${who(did(o.from, 'Отдал'), o.from)}${who(did(o.to, 'Получил'), o.to)}</div>${retPay(a, cur)}</div>` +
+      (o.status === 'Отменена' ? '<button class="btn" data-act="restore">Восстановить</button>' : '');
   }
 
   /* ---------- баланс ---------- */
@@ -591,15 +616,16 @@
       '</tbody>' + (two.every(all) ? `<tfoot>${line('Всего', all)}</tfoot>` : '') + '</table>';
   }
 
-  // Под «За что» — «К переводу»: долг n в валюте g (v), список валют (data-g → S.gcs) и ⧉. Не основная — ярлык с курсом:
-  // «1 дорогая = N дешёвой», чтобы не было «0,00004»
-  function payHtml(n, v, g) {
-    const d = S.d, c = S.cur, r = d.rates[g];
-    const rate = g === c ? '' : ((d.ownRates || []).includes(g) ? 'Свой курс' : 'ЦБ РФ' + (d.cbrDay ? ' на ' + dmy_(d.cbrDay) : '')) + ': ' +
-      (r >= 1 ? `1 ${g} = ${fmt_(r)} ${c}` : `1 ${c} = ${fmt_(1 / r)} ${g}`);
-    return `<div class="pay"><div class="line"><span class="grow">К переводу</span><output>${fmt_(v)}</output>` +
-      `<select data-g="${esc(n)}" aria-label="В какой валюте отдать">${d.trip.curs.map(x => `<option${x === g ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>` +
-      tool('copyDebt', n, COPY, 'Скопировать') + '</div>' + (rate ? `<div class="tag"><span>${esc(rate)}</span></div>` : '') + '</div>';
+  const curOpts = v => S.d.trip.curs.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
+  // Под «За что» — «К переводу» (и «В другой валюте» у возврата — label): сумма v в валюте g, список валют (data-g — ключ n в S.gcs) и ⧉.
+  // Не в валюте base — ярлык с курсом: «1 дорогая = N дешёвой», чтобы не было «0,00004»
+  function payHtml(label, n, v, g, base) {
+    const d = S.d, r = d.rates[g] / d.rates[base];
+    const rate = g === base ? '' : ([g, base].some(x => (d.ownRates || []).includes(x)) ? 'Свой курс' : 'ЦБ РФ' + (d.cbrDay ? ' на ' + dmy_(d.cbrDay) : '')) + ': ' +
+      (r >= 1 ? `1 ${g} = ${fmt_(r)} ${base}` : `1 ${base} = ${fmt_(1 / r)} ${g}`);
+    return `<div class="pay"><div class="line"><span class="grow">${label}</span><output>${fmt_(v)}</output>` +
+      `<select data-g="${esc(n)}" aria-label="В какой валюте">${curOpts(g)}</select>` +
+      tool('copyPay', '', COPY, 'Скопировать') + '</div>' + (rate ? `<div class="tag"><span>${esc(rate)}</span></div>` : '') + '</div>';
   }
 
   // Под человеком в «По людям» — с кем он в долгах. «Получить» / «Отдать» — долг пары за траты (pairDebts_ без возвратов), «Осталось» —
@@ -627,11 +653,12 @@
       return `<div class="card debt"><div class="item tap" data-act="pair" data-v="${esc(key)}">${ava(t.to)}<div class="grow">${esc(t.to)}</div>` +
         `<div class="sum minus">${esc(pm(-cv(t.amount), cash))}</div>` +
         `<button class="btn small ghost icon" data-act="paid" data-v="${i}" aria-label="${did(d.me, 'Отдал')}">✓</button></div>` +
-        (S.pair === key ? `<div class="why hint">${whyHtml(t, cv)}${payHtml(t.to, convert_(t.amount, g, d.rates), g)}</div>` : '') + '</div>';
+        (S.pair === key ? `<div class="why hint">${whyHtml(t, cv)}${payHtml('К переводу', t.to, convert_(t.amount, g, d.rates), g, S.cur)}</div>` : '') + '</div>';
     };
     const give = b.my.map((t, i) => (t.from === d.me ? item(t, i) : '')).join('');
+    let h = '<h3 class="day">Отдать</h3>' + (give || `<div class="card hint">${b.my.length ? 'Ты никому не ' + did(d.me, 'должен', 'должна') : 'Ты в расчёте со всеми'}</div>`);
     // «По людям»: итог каждого; нажатие раскрывает, с кем он в долгах (peerHtml), раскрыт один. Переименовать — на странице человека
-    let h = '<h3 class="day">По людям</h3>' + names().map(n => {
+    h += '<h3 class="day">По людям</h3>' + names().map(n => {
       const v = cv(b.balances[n]);
       return `<div class="card debt"><div class="item tap" data-act="peer" data-v="${esc(n)}">${ava(n)}<div class="grow">${esc(n)}</div>` +
         `<div class="sum ${tone(v)}">${esc(pm(v, cash))}</div></div>${S.peer === n ? peerHtml(n, cv) : ''}</div>`;
@@ -639,14 +666,15 @@
     // текст — как уйдёт в чат; должники в начале строк станут там упоминаниями (sendDebts)
     h += S.preview ? '<div class="card">' + askSend(debtText_(b.moves, d.people, c, d.rates, false), '') + '</div>'
       : '<button class="btn ghost" data-act="preview">Отправить в чат долги всех</button>';
-    h += '<h3 class="day">Отдать</h3>' + (give || `<div class="card hint">${b.my.length ? 'Ты никому не ' + did(d.me, 'должен', 'должна') : 'Ты в расчёте со всеми'}</div>`);
-    // возвраты всех, по дням, свёрнуто, как прошедшие дни плана. Нажатие — правка (вернули часть долга). ↶ — у моих: сразу отменяет возврат (cancel),
-    // долг возвращается, строка в таблице остаётся «Отменена»
-    const log = d.returns.filter(r => r.status === 'Активна')
-      .sort((x, y) => String(y.date).localeCompare(x.date) || y.id - x.id); // в один день — по номеру: новые сверху
-    const row = r => `<div class="item tap" data-act="open" data-v="${esc(r.id)}" data-k="return"><div class="grow"><div class="t">${esc(r.from + ' → ' + r.to)}</div>` +
-      (r.by ? `<div class="hint">${did(r.by, 'записал')}: ${esc(r.by)}</div>` : '') + `</div><div class="sum">${esc(money(num_(r.amount), r.cur))}</div>` +
-      (known(r.from) === d.me ? `<button class="btn small ghost icon" data-act="undo" data-v="${esc(r.id)}" aria-label="Отменить">${UNDO}</button>` : '') + '</div>';
+    // возвраты всех, и отменённые, по дням, свёрнуто, как прошедшие дни плана. Строка — как в «Истории расходов»: кружок и имя → кружок и имя,
+    // значок на получателе: ✓ — в долгах, ✕ — отменён (бледный). Нажатие — экран возврата (retHtml): там правка и отмена
+    const log = d.returns.slice().sort((x, y) => String(y.date).localeCompare(x.date) || y.id - x.id); // в один день — по номеру: новые сверху
+    const row = r => {
+      const on = r.status !== 'Отменена';
+      return `<div class="item tap ret${on ? '' : ' off'}" data-act="ret" data-v="${esc(r.id)}"><span class="pays">${ava(r.from)}</span><span class="t">${esc(r.from)}</span>` +
+        `<span class="to">${TO}</span><span class="pays">${ava(r.to)}${badge(on ? 'ok' : 'off', on ? 'Учтён' : 'Отменён')}</span><span class="grow t">${esc(r.to)}</span>` +
+        `<div class="sum">${esc(money(num_(r.amount), r.cur))}</div></div>`;
+    };
     if (log.length) h += more('log', S.log) + (!S.log ? ''
       : [...new Set(log.map(r => r.date))].map(t => `<h3 class="day">${esc(dayTitle(t))}</h3><div class="card">` + log.filter(r => r.date === t).map(row).join('') + '</div>').join(''));
     return h;
@@ -777,8 +805,7 @@
       `<span class="res"><span class="sep">=</span><output>${converted()}</output>${tool('copy', '', COPY, 'Скопировать')}</span></div>`;
   }
   const converted = () => fmt_(convert_((num_(S.conv.sum) || 0) * S.d.rates[S.conv.from], S.conv.to, S.d.rates));
-  const UNDO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
-  const TO = '<svg viewBox="0 0 28 12" aria-hidden="true"><path d="M1 6h25M21 1l5 5-5 5"/></svg>'; // длинная стрелка конвертера: в шрифтах такой нет
+  const TO = '<svg viewBox="0 0 28 12" aria-hidden="true"><path d="M1 6h25M21 1l5 5-5 5"/></svg>'; // длинная стрелка конвертера и «Истории возвратов»: в шрифтах такой нет
   const COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>';
   // В буфер обмена: Clipboard API; нет его или отказал — старым способом, через выделение
   const copyText = t => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject(new Error('нет Clipboard API'))).catch(() => {
@@ -820,10 +847,10 @@
   /* ---------- действия и запуск ---------- */
 
   // Что закроет «назад»: форма человека (обратно в форму поездки или на его страницу), форма поездки, страница человека, форма расхода (обратно на экран траты) или возврата,
-  // экран траты, события, карточка события; иначе — раздел (ACT.back)
+  // экран траты или возврата, события, карточка события; иначе — раздел (ACT.back)
   // событие открывают и из «Сегодня» главной: там же его карточка и форма, «назад» — снова главная
   const planLike = () => !S.tab || S.tab === 'plan';
-  const sub = () => (S.man ? 'man' : S.tf ? 'tf' : one() ? 'one' : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : S.fill ? 'fill'
+  const sub = () => (S.man ? 'man' : S.tf ? 'tf' : one() ? 'one' : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : S.fill ? 'fill' : S.ret ? 'ret'
     : planLike() && S.ev ? 'ev' : planLike() && S.card && evOf(S.card) ? 'card' : '');
   // Экран (where) и его прокрутка, когда с него ушли (render): «назад» возвращает туда же (backY)
   const where = () => (S.view === 'trip' ? [S.at, S.tab, sub()] : [S.view, S.man && 'man', S.tf && 'tf', S.one]).join();
@@ -834,12 +861,12 @@
     // на главную — без формы события, оставленной открытой в «Плане»; со страницы «Поездки» — в поездку на «Главной»
     // итог конвертера без пробелов («781,25», «2570700»): так его примет любое поле
     copy: () => copyOut(converted()),
-    copyDebt: n => { const t = debts().my.find(x => x.from === S.d.me && x.to === n); if (t) copyOut(fmt_(convert_(t.amount, giveCur(n), S.d.rates))); },
+    copyPay: () => copyOut($app.querySelector('.pay output').value), // ⧉ «К переводу» и «В другой валюте» — что на экране: блок там один
     tab: t => {
       S.choose = false;
       if (t === 'trips') return ACT.home();
       if (S.view !== 'trip') return ACT.trip(S.at, t);
-      Object.assign(S, { tab: t, preview: false, fill: null, card: null, pair: '', peer: '' }, t ? {} : { ev: null });
+      Object.assign(S, { tab: t, preview: false, fill: null, ret: '', card: null, pair: '', peer: '' }, t ? {} : { ev: null });
       render();
       scrollTo(0, 0);
     },
@@ -870,13 +897,14 @@
       if (S.fill) S.fill.s = {}; // пока шла запись, могли уйти в другой раздел
       return own ? 'Сумма записана' : 'Расход #' + o.id + ' сохранён';
     }),
-    edit: () => open(String(S.fill.id), 'expense'),
-    // отменённая — снова в долгах, как «Восстановить» в форме: те же поля (formOf), только форму не показываем
+    edit: () => (sub() === 'ret' ? open(S.ret, 'return') : open(String(S.fill.id), 'expense')),
+    ret: id => { S.ret = id; render(); scrollTo(0, 0); },
+    // отменённые расход и возврат — снова в долгах, как «Восстановить» в форме: те же поля (formOf), только форму не показываем
     restore: () => run(async () => {
-      const o = fillOf().o, c = check(formOf(o, 'expense'));
+      const ret = sub() === 'ret', kind = ret ? 'return' : 'expense', o = ret ? retOf() : fillOf().o, c = check(formOf(o, kind), kind);
       if (!c.data) throw new Error(c.error || 'Не сохранить как есть: открой «Изменить»');
-      setData(await api('save', { kind: 'expense', id: o.id, restore: true, data: c.data }));
-      return 'Расход #' + o.id + ' восстановлен';
+      setData(await api('save', { kind, id: o.id, restore: true, data: c.data }));
+      return (ret ? 'Возврат #' : 'Расход #') + o.id + ' восстановлен';
     }),
     save: () => run(save),
     cancel: () => ask('Отменить ' + (S.kind === 'return' ? 'возврат' : 'расход') + ' #' + S.edit + '? Строка останется в таблице, но в баланс не войдёт.').then(yes => yes && run(async () => {
@@ -886,7 +914,6 @@
       S.tab = back || 'expense';
       return (kind === 'return' ? 'Возврат #' : 'Расход #') + id + ' отменён';
     })),
-    open,
     close: () => {
       const s = sub(), back = S.back;
       if (s === 'tf') ACT.home(); // форму поездки открывают со страницы «Поездки» — на неё и возвращаемся, со свежим списком
@@ -896,13 +923,14 @@
         else if (s === 'ev') S.ev = null; // у события из карточки — обратно в карточку
         else if (s === 'card') S.card = null;
         else if (s === 'fill') S.fill = null;
+        else if (s === 'ret') S.ret = '';
         else { blank(); S.tab = back || 'expense'; }
         render();
       }
       backY();
     },
-    // ✓ в строке долга: возврат на весь долг в валюте «К переводу», без формы и без вопроса, в долгах сразу, кто бы ни нажал. Ошибся — ↶
-    // в «Истории возвратов»; часть долга — правкой возврата там же
+    // ✓ в строке долга: возврат на весь долг в валюте «К переводу», без формы и без вопроса, в долгах сразу, кто бы ни нажал. Ошибся или
+    // отдал часть — возврат в «Истории возвратов»: правка или «Отменить»
     paid: i => {
       const t = debts().my[i], d = S.d, g = giveCur(t.to), amount = convert_(t.amount, g, d.rates);
       run(async () => {
@@ -913,10 +941,6 @@
     },
     pair: k => { S.pair = S.pair === k ? '' : k; render(); },
     peer: n => { S.peer = S.peer === n ? '' : n; render(); },
-    undo: id => run(async () => { // без вопроса: нажал по ошибке — снова ✓ в «Отдать»
-      setData(await api('cancel', { kind: 'return', id }));
-      return 'Возврат отменён';
-    }),
     preview: day => { S.preview = S.preview !== (day || true) && (day || true); S.text = null; render(); },
     send: day => {
       if (day) S.text = document.querySelector('[data-x]').value; // уйдёт ровно то, что на экране
@@ -1016,16 +1040,17 @@
   function render() {
     const inTrip = S.view === 'trip' && !S.tf;
     if (inTrip && S.fill && !S.d.expenses.some(o => String(o.id) === String(S.fill.id))) S.fill = null; // пропал из таблицы
+    if (inTrip && S.ret && !retOf()) S.ret = '';
     if (where() !== shown) { ys[shown] = scrollY; shown = where(); } // уходим с экрана: прокрутка ещё его
     // меню — в поездке и на странице «Поездки», если есть куда вернуться; числа — сколько ждёт меня: своя часть расхода, скольким отдать
     const menu = document.querySelector('nav'), n = S.d && String(S.d.trip.id) === String(S.at) ? { expense: mine().length, balance: debts().my.filter(x => x.from === S.d.me).length } : {};
     menu.hidden = !S.at || !!(S.tf || S.man || one());
     menu.querySelectorAll('button').forEach(b => {
-      b.classList.toggle('on', b.dataset.v === (S.view === 'trip' ? S.tab : 'trips'));
+      b.classList.toggle('on', b.dataset.v === (S.view === 'trip' ? (sub() === 'f' && S.back) || S.tab : 'trips'));
       const c = b.querySelector('.badge');
       if (c) { c.textContent = n[b.dataset.v] || ''; c.hidden = !n[b.dataset.v]; }
     });
-    $app.innerHTML = S.man ? manHtml() : S.tf ? tripFormHtml() : one() ? oneHtml(one()) : !inTrip ? homeHtml() : headHtml() + (sub() === 'fill' ? fillHtml()
+    $app.innerHTML = S.man ? manHtml() : S.tf ? tripFormHtml() : one() ? oneHtml(one()) : !inTrip ? homeHtml() : headHtml() + (sub() === 'fill' ? fillHtml() : sub() === 'ret' ? retHtml()
       : (S.tab === 'expense' && !sub() ? waitHtml() : '') + { '': overHtml, plan: planHtml, expense: formHtml, balance: balanceHtml }[S.tab]());
     if (S.stale) $app.querySelectorAll(STALE).forEach(b => (b.disabled = true));
     if (BB) BB[(S.view === 'trip' ? S.tab || sub() : S.tf || S.man || one()) ? 'show' : 'hide'](); // на главной «назад» некуда
@@ -1038,14 +1063,13 @@
     });
   }
 
-  // на «Главной» название открывает список поездок: нажатие на другую переключает, на эту — закрывает
+  // на «Главной» название открывает список других поездок (текущая — в заголовке): нажатие на поездку переключает, на название — закрывает
   function headHtml() {
     const t = S.d.trip, main = !(S.tab || sub()), name = (x, more = '') => `<b class="title">${esc(x.name)}${more}</b><div class="hint">${esc(range(x))}</div>`;
     if (!main) return '<div class="row head">' + (BB ? '' : '<button class="back" data-act="back" aria-label="Назад">‹</button>') + `<div class="grow">${name(t)}</div></div>`;
     return `<div class="row head"><button class="grow" data-act="choose" aria-expanded="${S.choose}">` + name(t, CHEV) + '</button></div>' + (!S.choose ? ''
-      : '<div class="card choose">' + (S.h ? S.h.trips.map(x => String(x.id) === String(t.id)
-        ? `<div class="item tap" data-act="choose"><div class="grow">${name(x)}</div><span class="ok">✓</span></div>`
-        : `<div class="item tap" data-act="trip" data-v="${esc(x.id)}"><div class="grow">${name(x)}</div></div>`).join('') : '<div class="hint">Загружаю поездки…</div>') + '</div>');
+      : '<div class="card choose">' + (!S.h ? '<div class="hint">Загружаю поездки…</div>' : S.h.trips.filter(x => String(x.id) !== String(t.id))
+        .map(x => `<div class="item tap" data-act="trip" data-v="${esc(x.id)}"><div class="grow">${name(x)}</div></div>`).join('') || '<div class="hint">Других поездок нет</div>') + '</div>');
   }
   const CHEV = '<svg class="chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1.5 1.5 6 6l4.5-4.5"/></svg>';
 
@@ -1173,7 +1197,7 @@
   function show(d) {
     setData(d);
     S.cur = d.trip.curs[0]; // валюта «Баланса» — основная
-    Object.assign(S, { view: 'trip', at: d.trip.id, choose: false, tf: null, ev: null, card: null, past: false, hist: false, log: false, preview: false, fill: null, pair: '', peer: '', gcs: {} });
+    Object.assign(S, { view: 'trip', at: d.trip.id, choose: false, tf: null, ev: null, card: null, past: false, hist: false, log: false, preview: false, fill: null, ret: '', pair: '', peer: '', gcs: {} });
     store('at', d.trip.id);
     blank();
     render();

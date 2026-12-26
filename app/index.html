@@ -100,6 +100,11 @@
   .pays { position: relative; flex: none; display: flex; align-items: center; }
   .pays .ava { width: 32px; height: 32px; font-size: 14px; }
   .pays .ava + .ava { margin-left: -14px; box-shadow: 0 0 0 2px var(--card); }
+  /* «История возвратов»: кружок и имя → кружок и имя; длинное имя — с многоточием, сумма видна целиком */
+  .item.ret { gap: 8px; }
+  .ret .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ret .to { flex: none; color: var(--hint); }
+  .item.ret .to svg { width: 18px; } /* короче стрелки конвертера */
   .note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-line; } /* комментарий — не больше двух строк */
   .sum { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .nw { white-space: nowrap; }
@@ -119,6 +124,10 @@
   textarea { display: block; width: 100%; min-height: 88px; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--field); color: var(--text); font-family: inherit; font-size: 17px; line-height: 22px; resize: vertical; }
   /* карточка события: текст людей как вписан — с переносами строк, длинная ссылка не вылезает за карточку */
   .val { white-space: pre-line; overflow-wrap: anywhere; }
+  .val.person { display: flex; align-items: center; gap: 8px; } /* экран возврата: кто отдал, кто получил — с кружком */
+  .val.person .ava { width: 28px; height: 28px; font-size: 12px; }
+  .amt { display: flex; gap: 8px; } /* правка возврата: сумма и валюта одной строкой */
+  .amt select { flex: none; }
   /* строка плана: время, название с местом и кружки — посередине высоты (.item). Место со ссылкой открывает карту: нажимается и под ним, до края строки */
   .map { display: flex; gap: 3px; width: fit-content; margin: 0 0 -12px -2px; padding: 0 12px 12px 0; color: var(--hint); font-size: 13px; line-height: 18px; text-decoration: none; }
   .map svg, .tool svg, .btn.icon svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-linejoin: round; }
@@ -135,7 +144,6 @@
   .head [data-act=choose] { text-align: left; }
   .chev { width: 12px; height: 8px; margin-left: 6px; vertical-align: 2px; fill: none; stroke: var(--hint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   [aria-expanded=true] .chev { transform: rotate(180deg); }
-  .choose .ok { color: var(--btn); font-weight: 600; }
   .tool { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; color: var(--btn); font-size: 24px; line-height: 44px; }
   /* заголовок с ＋ справа: на странице «Поездки» ＋ у поездок и у компании — одним столбиком, в форме поездки — «Из компании» */
   .tools { min-height: 44px; margin: 0 8px 0 0; }
@@ -158,7 +166,7 @@
   .conv select { flex: none; padding: 10px 16px 10px 6px; background-size: 8px 6px; background-position: right 5px center; font-size: 16px; }
   .conv .res { display: flex; flex-basis: 100%; justify-content: flex-end; align-items: center; gap: 6px; } /* итог — всегда второй строкой, справа: место под него есть сразу */
   .conv .sep { color: var(--hint); }
-  .conv .to svg { display: block; width: 28px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  :is(.conv, .ret) .to svg { display: block; width: 28px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .conv output { font-size: 20px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .conv .tool { width: 26px; }
   select { min-height: 44px; padding: 10px 32px 10px 12px; border: 0; border-radius: 10px; -webkit-appearance: none; appearance: none; color: var(--text); font-family: inherit; font-size: 17px; line-height: 22px;
@@ -271,7 +279,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=76"></script>
-<script src="app.js?v=76"></script>
+<script src="../apps-script/Logic.js?v=77"></script>
+<script src="app.js?v=77"></script>
 </body>
 </html>
