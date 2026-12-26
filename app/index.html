@@ -76,6 +76,8 @@
   .btn.danger { background: var(--card); color: var(--danger); }
   .btn + .btn { margin-top: 8px; }
   .btn.mb { margin-bottom: 12px; }
+  /* «История» — про всю вкладку, а не про карточку над ней: отступ больше обычного (block — чтобы отступ не сложился с отступом карточки) */
+  .btn.more { display: block; margin-top: 32px; }
   a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
   .bind { margin-top: 10px; }
   :is(.row, .item) > .btn + .btn { margin-top: 0; }
@@ -248,7 +250,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=70"></script>
-<script src="app.js?v=70"></script>
+<script src="../apps-script/Logic.js?v=71"></script>
+<script src="app.js?v=71"></script>
 </body>
 </html>

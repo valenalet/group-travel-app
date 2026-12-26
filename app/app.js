@@ -296,6 +296,8 @@
     }).join('')) + (wait.length ? `<div>Пока поровну — ждём сумму: ${esc(wait.join(', '))}</div>` : '');
   }
 
+  // «История» внизу «Плана», «Расхода» и «Баланса» — везде одна и та же, свёрнута
+  const more = (act, open) => `<button class="btn ghost more" data-act="${act}">${open ? 'Скрыть историю' : 'История'}</button>`;
   const chip = (act, v, label, on, k) => `<button class="chip${on ? ' on' : ''}" data-act="${act}" data-v="${esc(v)}"${k ? ` data-k="${k}"` : ''}>${label}</button>`;
   // ✓ справа в поле: прячет клавиатуру, у цифровой клавиатуры iPhone своей «Готово» нет. В неактивном поле ничего не делает
   const done = input => `<span class="inp">${input}<button class="done" data-act="done" tabindex="-1" aria-label="Готово">✓</button></span>`;
@@ -343,7 +345,7 @@
     h += '</div><div id="calc" class="calc"></div><button id="save" class="btn" data-act="save">Сохранить</button>';
     if (S.edit) h += '<button class="btn danger" data-act="cancel">Отменить</button>';
     // под новым расходом — «История расходов», свёрнута, как прошедшие дни плана
-    else if (!ret && S.d.expenses.length) h += `<button class="btn ghost" data-act="hist">${S.hist ? 'Скрыть историю расходов' : 'История расходов'}</button>` + (S.hist ? histHtml() : '');
+    else if (!ret && S.d.expenses.length) h += more('hist', S.hist) + (S.hist ? histHtml() : '');
     return h;
   }
 
@@ -582,7 +584,7 @@
     const row = r => `<div class="item tap" data-act="open" data-v="${esc(r.id)}" data-k="return"><div class="grow"><div class="t">${esc(r.from + ' → ' + r.to)}</div>` +
       (r.by ? `<div class="hint">${did(r.by, 'записал')}: ${esc(r.by)}</div>` : '') + `</div><div class="sum">${esc(money(num_(r.amount), r.cur))}</div>` +
       (known(r.from) === d.me ? `<button class="btn small ghost icon" data-act="undo" data-v="${esc(r.id)}" aria-label="Отменить">${UNDO}</button>` : '') + '</div>';
-    if (log.length) h += `<button class="btn ghost" data-act="log">${S.log ? 'Скрыть историю возвратов' : 'История возвратов'}</button>` + (!S.log ? ''
+    if (log.length) h += more('log', S.log) + (!S.log ? ''
       : [...new Set(log.map(r => r.date))].map(t => `<h3 class="day">${esc(dayTitle(t))}</h3><div class="card">` + log.filter(r => r.date === t).map(row).join('') + '</div>').join(''));
     return h;
   }
@@ -660,7 +662,7 @@
     const next = rows.filter(p => p.date >= t), past = rows.filter(p => p.date < t);
     let h = bindHtml() + '<button class="btn ghost mb" data-act="newEv">+ Событие</button>' +
       (next.length ? daysHtml(next) : '<div class="card hint">С сегодняшнего дня в плане пусто</div>');
-    if (past.length) h += `<button class="btn ghost" data-act="past">${S.past ? 'Скрыть прошедшие дни' : 'Прошедшие дни'}</button>` + (S.past ? daysHtml(past) : '');
+    if (past.length) h += more('past', S.past) + (S.past ? daysHtml(past) : '');
     return h;
   }
 
