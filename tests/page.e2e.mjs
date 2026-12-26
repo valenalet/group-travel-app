@@ -47,6 +47,9 @@ await new Promise(ok => stub.listen(0, ok));
 const SITE = 'http://localhost:' + site.address().port, STUB = 'http://127.0.0.1:' + stub.address().port;
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
+// строка — в середину экрана (не под меню снизу: иначе клик ещё докрутит); итог — прокрутка, куда «назад» должно вернуть
+const centre = async l => { await l.evaluate(e => e.scrollIntoView({ block: 'center' })); return page.evaluate(() => scrollY); };
+const scrolled = () => page.evaluate(() => scrollY);
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 const errors = [], dialogs = [];
 const watch = (p, name) => {
@@ -437,8 +440,7 @@ assert.equal(await item('Глеб → Аня').count(), 0, 'возвраты —
 const edit = async t => { await item(t).click(); await page.click('[data-act=edit]'); };
 const shut = async () => { await btn('Закрыть').click(); await page.click('[data-act=close]'); };
 // отменённый бледный, с ✕, но открывается: без правки и статусов, «Восстановить»; отмена — «Изменила»
-await item('Кофе').evaluate(e => e.scrollIntoView({ block: 'center' })); // не под меню снизу: иначе клик ещё докрутит
-const y = await page.evaluate(() => scrollY);
+const y = await centre(item('Кофе'));
 await item('Кофе').click();
 assert.equal(await page.locator('h2').innerText(), 'Кофе');
 assert.match(await page.locator('.stamp').innerText(), /^Записал: Глеб, \d\d\.\d\d\.\d{4} \d\d:\d\d\nИзменила: Вера, \d\d\.\d\d\.\d{4} \d\d:\d\d$/);
@@ -451,7 +453,7 @@ assert.deepEqual([await save.innerText(), await page.locator('[data-act=cancel]'
 await btn('Закрыть').click();
 assert.equal(await page.locator('h2').innerText(), 'Кофе', '«Закрыть» формы — обратно на экран траты');
 await page.click('[data-act=close]');
-assert.ok(y > 0 && await page.evaluate(() => scrollY) === y, '✕ экрана траты — туда же в «Историю», откуда открыли');
+assert.ok(y > 0 && await scrolled() === y, '✕ экрана траты — туда же в «Историю», откуда открыли');
 // Аня платила; Борис, Вера и Глеб рассчитались (Аня сама им должна больше), Дина — ещё нет. Ничего не правили и сумм не ждём — «Сохранить» нет
 await item('Ужин в порту').click();
 assert.match(await page.locator('.stamp').innerText(), /^Записала: Аня, \d\d\.\d\d\.\d{4} \d\d:\d\d\nИзменила: Вера, \d\d\.\d\d\.\d{4} \d\d:\d\d$/, 'кто записал и кто изменил — под заголовком');
@@ -625,6 +627,11 @@ const was = await backs();
 assert.deepEqual(was, ['Аня → Борис записала: Аня 860 000 VND', 'Аня → Глеб записала: Аня 2,4 USD'], 'Глебу — в выбранной валюте');
 assert.equal(await page.locator('[data-act=log] ~ .card .item').count(), 3, 'и полученный: Глеб → Аня');
 assert.match(await page.locator('[data-act=log] + h3').innerText(), /^Сегодня, /);
+const got = page.locator('[data-act=log] ~ .card .item', { hasText: 'Глеб → Аня' }), yr = await centre(got);
+await got.click();
+assert.match(await page.locator('h2').innerText(), /^Возврат #\d+$/);
+await page.click('[data-act=back]');
+assert.ok(yr > 0 && await scrolled() === yr, '‹ из возврата — туда же в «Историю возвратов»');
 // ↶ — сразу, без вопроса: возврат отменён, долг Борису снова с ✓
 const undone = dialogs.length;
 await page.locator('.item:has([data-act=undo])', { hasText: 'Борис' }).locator('[data-act=undo]').click();
@@ -758,6 +765,13 @@ assert.deepEqual(await page.locator('.val a, a.btn').evaluateAll(l => l.map(x =>
 await page.click('[data-act=back]');
 const edited = row('Кофе и рынок');
 assert.equal(flat([await edited.innerText()])[0], 'Кофе и рынок На карте', 'без времени; названия места нет, есть ссылка — «На карте»');
+// ‹ из карточки — туда же в «План»: окно ниже, чтобы список прокручивался
+await page.setViewportSize({ width: 390, height: 420 });
+const low = page.locator('[data-act=ev]').last(), yp = await centre(low);
+await low.click();
+await page.click('[data-act=back]');
+assert.ok(yp > 0 && await scrolled() === yp, '‹ из карточки — туда же в «План»');
+await page.setViewportSize({ width: 390, height: 844 });
 assert.equal(await edited.locator('a.map').getAttribute('href'), 'https://maps.apple.com/?q=market');
 assert.match((await evs())[0], /^Кофе и рынок/, 'без времени — сверху дня');
 // отмена с подтверждением: из списка пропало

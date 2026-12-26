@@ -11,7 +11,7 @@
   // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки ('' — главная); kind — форма расхода ('expense') или возврата ('return');
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса;
   // preview — видно, что уйдёт в чат: true — «кто кому», дата — план на этот день; text — он же, если его поправили (null — как есть); ev — форма события; card — ID события в карточке; past — видны прошедшие дни плана; hist — «История расходов» под формой; log — «История возвратов»; tf — форма поездки;
-  // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — экран траты {id, s, y}: s — что вписали в «Кто сколько» (имя → текст поля), y — прокрутка под ним;
+  // stale — на экране данные прошлого запуска, свежие ещё идут с сервера (enter, goHome); fill — экран траты {id, s}: s — что вписали в «Кто сколько» (имя → текст поля);
   // pair — раскрытый долг в «Балансе» («от→кому»); peer — человек, раскрытый в «По людям»; man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
   // one — key человека, чья страница открыта; at — ID поездки на «Главной»: к ней ведёт меню со страницы «Поездки»
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', preview: false, text: null,
@@ -825,6 +825,10 @@
   const planLike = () => !S.tab || S.tab === 'plan';
   const sub = () => (S.man ? 'man' : S.tf ? 'tf' : one() ? 'one' : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : S.fill ? 'fill'
     : planLike() && S.ev ? 'ev' : planLike() && S.card && evOf(S.card) ? 'card' : '');
+  // Экран (where) и его прокрутка, когда с него ушли (render): «назад» возвращает туда же (backY)
+  const where = () => (S.view === 'trip' ? [S.at, S.tab, sub()] : [S.view, S.man && 'man', S.tf && 'tf', S.one]).join();
+  const ys = {}, backY = () => scrollTo(0, ys[where()] || 0);
+  let shown = '';
 
   const ACT = {
     // на главную — без формы события, оставленной открытой в «Плане»; со страницы «Поездки» — в поездку на «Главной»
@@ -848,7 +852,7 @@
       render();
       if (S.choose) api('home').then(h => { setHome(h); if (S.choose) render(); }, e => { if (!S.h) { S.choose = false; render(); toast(e.message || String(e), true); } });
     },
-    back: () => (sub() ? ACT.close() : S.tab ? ACT.tab('') : ACT.home()), // из раздела — на главную
+    back: () => { if (sub()) return ACT.close(); if (S.tab) ACT.tab(''); else ACT.home(); backY(); }, // из раздела — на главную
     set: (v, k) => { S.f[k] = v; render(); },
     on: n => { S.f.off[n] = !S.f.off[n]; render(); },
     // «Все»: отмечены все — снять всех, иначе отметить всех
@@ -856,7 +860,7 @@
     pay: n => { S.f.pay[n] = !S.f.pay[n]; render(); },
     payParts: v => { S.f.payParts = !!v; render(); },
     parts: v => { S.f.parts = !!v; render(); },
-    fill: id => { S.fill = { id, s: {}, y: scrollY }; render(); scrollTo(0, 0); }, // y — куда вернуть прокрутку, закрыв (ACT.close)
+    fill: id => { S.fill = { id, s: {} }; render(); scrollTo(0, 0); },
     // только своя сумма вместо «?» — fillShare: двое, вписавшие разом, не затрут друг друга. Иначе — весь расход, как из формы (save)
     fillSave: () => run(async () => {
       const { o, cur, was, list } = fillOf(), shares = fillCheck().data, j = list.findIndex((s, k) => s !== was[k]);
@@ -884,16 +888,18 @@
     })),
     open,
     close: () => {
-      const s = sub(), back = S.back, y = s === 'fill' ? S.fill.y : 0;
-      if (s === 'man') S.man = null;
-      else if (s === 'tf') return ACT.home(); // форму поездки открывают со страницы «Поездки» — на неё и возвращаемся, со свежим списком
-      else if (s === 'one') S.one = '';
-      else if (s === 'ev') S.ev = null; // у события из карточки — обратно в карточку
-      else if (s === 'card') S.card = null;
-      else if (s === 'fill') S.fill = null;
-      else { blank(); S.tab = back || 'expense'; }
-      render();
-      if (y) scrollTo(0, y); // экран траты — туда же в «Историю» или к «Запиши свою часть»
+      const s = sub(), back = S.back;
+      if (s === 'tf') ACT.home(); // форму поездки открывают со страницы «Поездки» — на неё и возвращаемся, со свежим списком
+      else {
+        if (s === 'man') S.man = null;
+        else if (s === 'one') S.one = '';
+        else if (s === 'ev') S.ev = null; // у события из карточки — обратно в карточку
+        else if (s === 'card') S.card = null;
+        else if (s === 'fill') S.fill = null;
+        else { blank(); S.tab = back || 'expense'; }
+        render();
+      }
+      backY();
     },
     // ✓ в строке долга: возврат на весь долг в валюте «К переводу», без формы и без вопроса, в долгах сразу, кто бы ни нажал. Ошибся — ↶
     // в «Истории возвратов»; часть долга — правкой возврата там же
@@ -960,6 +966,7 @@
       if (!find()) setHome(await api('home'));
       if (!find()) throw new Error('«' + n + '» нет в компании: обнови страницу');
       S.one = find().key;
+      render();
       scrollTo(0, 0);
     }),
     // trip — форма открыта в поездке: сервер вернёт и её, новый человек будет и в ней
@@ -1009,6 +1016,7 @@
   function render() {
     const inTrip = S.view === 'trip' && !S.tf;
     if (inTrip && S.fill && !S.d.expenses.some(o => String(o.id) === String(S.fill.id))) S.fill = null; // пропал из таблицы
+    if (where() !== shown) { ys[shown] = scrollY; shown = where(); } // уходим с экрана: прокрутка ещё его
     // меню — в поездке и на странице «Поездки», если есть куда вернуться; числа — сколько ждёт меня: своя часть расхода, скольким отдать
     const menu = document.querySelector('nav'), n = S.d && String(S.d.trip.id) === String(S.at) ? { expense: mine().length, balance: debts().my.filter(x => x.from === S.d.me).length } : {};
     menu.hidden = !S.at || !!(S.tf || S.man || one());
@@ -1169,6 +1177,7 @@
     store('at', d.trip.id);
     blank();
     render();
+    scrollTo(0, 0);
   }
 
   function fail(e) {
