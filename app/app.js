@@ -6,7 +6,7 @@
   const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData ? Telegram.WebApp : null;
   const BB = tg && tg.isVersionAtLeast('6.1') ? tg.BackButton : null; // нет её — «назад» стрелкой в шапке поездки
   const Q = new URLSearchParams(location.search), API = Q.get('api') || '';
-  const V = 9; // API_VERSION в Api.js
+  const V = 10; // API_VERSION в Api.js
   const NO_TRIP = 'Нет доступа к поездке';
   // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки ('' — главная); kind — форма расхода ('expense') или возврата ('return');
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса;
@@ -16,7 +16,7 @@
   // one — key человека, чья страница открыта; at — ID поездки на «Главной»: к ней ведёт меню со страницы «Поездки»
   const S = { view: '', h: null, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', preview: false, text: null,
     ev: null, card: null, past: false, hist: false, log: false, tf: null, busy: false, stale: false, fill: null, ret: '', pair: '', peer: '', man: null, one: '', at: '', choose: false, conv: { sum: '', from: '', to: '' }, gcs: {} };
-  const $app = document.getElementById('app'), BOOT = $app.innerHTML;
+  const $app = document.getElementById('app'), BOOT = $app.innerHTML, $sw = document.getElementById('swipe');
   let hit = {}; // data-* нажатой кнопки: бледнеет, пока идёт запись (render)
   let nav = 0; // номер перехода: ответ сервера, пришедший после следующего перехода, экран не трогает
 
@@ -55,7 +55,7 @@
   const keep = d => store('trip-' + d.trip.id, JSON.stringify(d));
   // Пока данные прошлого запуска: дата и всё, что пишет в таблицу, неактивны — их «Сегодня» могло быть вчерашним
   // ＋ человека — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера. Карточка поездки — нет: её форму editTrip грузит заново
-  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=restore], [data-act=undoRet], [data-act=send], [data-act=paid], [data-act=man]';
+  const STALE = '[data-k=date], #save, [data-act=del], [data-act=undel], [data-act=send], [data-act=paid], [data-act=man]';
 
   const pause = i => new Promise(ok => setTimeout(ok, 1000 * 2 ** i));
   // Ответ сервера {ok, result} или {ok: false, error, busy?}; тестовый режим отвечает так же
@@ -92,7 +92,10 @@
     toastTimer = setTimeout(() => (t.hidden = true), err ? 6000 : 2500);
   }
 
-  const ask = text => new Promise(ok => (tg && tg.isVersionAtLeast('6.2') ? tg.showConfirm(text, ok) : ok(confirm(text))));
+  // Вопрос «Нет / Да» окном Telegram (danger — «Да» красным); в браузере — confirm
+  const ask = (title, text, danger) => new Promise(ok => (tg && tg.isVersionAtLeast('6.2')
+    ? tg.showPopup({ title, message: text, buttons: [{ id: 'no', type: 'default', text: 'Нет' }, { id: 'yes', type: danger ? 'destructive' : 'default', text: 'Да' }] }, id => ok(id === 'yes'))
+    : ok(confirm(title + '\n' + text))));
 
   // Запрос с записью: до ответа нажатая кнопка бледнеет, остальные не нажимаются (render), ошибка видна внизу. fn возвращает текст подсказки
   async function run(fn) {
@@ -156,7 +159,7 @@
     const row = (label, v) => `<label>${label}</label>` + (v ? `<div class="val">${esc(v)}</div>` : '<div class="val hint">Не указан</div>');
     const ways = (p.ways || []).map(w => `<label>${esc(w.bank)}, ${esc(w.cur)}</label><div class="val copy"><span class="grow">${esc(w.num)}</span>` +
       tool('copyWay', w.num, COPY, 'Скопировать') + '</div>').join('');
-    return `<div class="row head">${ava(p.name)}<h2 class="grow">${esc(p.name)}${p.me ? '<span class="hint"> · я</span>' : ''}</h2>${pen('man', p.key)}</div>` +
+    return `<div class="row head">${BACK}${ava(p.name)}<h2 class="grow">${esc(p.name)}${p.me ? '<span class="hint"> · я</span>' : ''}</h2>${pen('man', p.key)}</div>` +
       '<div class="card">' + row('Пол', { М: 'Мужской', Ж: 'Женский' }[p.sex]) +
       row('День рождения', full(p.bday)) + row('Ник в Telegram', p.nick && '@' + cleanNick_(p.nick)) + '</div>' +
       (ways ? '<h3 class="day">Куда переводить</h3><div class="card">' + ways + '</div>' : '');
@@ -181,14 +184,14 @@
 
   function manHtml() {
     const m = S.man, text = (k, ph, more) => done(`<input data-m="${k}" autocomplete="off" enterkeyhint="done" value="${esc(m[k])}" placeholder="${ph}" ${more}>`);
-    return `<div class="row head"><h2 class="grow">${m.key ? 'Изменить' : 'Новый человек'}</h2><button class="btn small ghost" data-act="close">Закрыть</button></div>` +
+    return `<div class="row head">${BACK}<h2 class="grow">${m.key ? 'Изменить' : 'Новый человек'}</h2></div>` +
       '<div class="card"><label>Имя</label>' + text('name', 'Имя', 'maxlength="30"') +
       '<label>Пол</label><div class="chips wide">' + chip('sex', 'М', 'Мужской', m.sex === 'М') + chip('sex', 'Ж', 'Женский', m.sex === 'Ж') + '</div>' +
       `<label>День рождения</label><input type="date" data-m="bday" min="1900-01-01" max="${utcToday()}" value="${esc(m.bday)}">` +
       '<label>Ник в Telegram</label>' + text('nick', '@ник', 'autocapitalize="off" spellcheck="false"') +
       '<div class="hint" style="margin-top:6px">По нику бот узнает человека, когда тот откроет приложение</div>' +
       (m.key ? '<div class="hint" style="margin-top:6px">Имя и пол изменятся во всех поездках</div>' : m.trip ? '<div class="hint" style="margin-top:6px">Человек появится в этой поездке и в компании</div>' : '') + '</div>' +
-      waysHtml() + '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="saveMan">Сохранить</button>';
+      waysHtml() + '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="saveMan">Сохранить</button>' + CANCEL;
   }
   // «Куда переводить»: способ — валюта, банк и ✕ строкой, ниже номер. Поля — data-way (номер способа) и data-wk (что в нём)
   function waysHtml() {
@@ -202,10 +205,10 @@
       '<div class="hint" style="margin-top:6px">Увидят участники поездок с этим человеком — в «Балансе», когда отдают ему долг, и в возвратах</div></div>';
   }
 
-  // Экран поездки (S.tv): о ней без правки; карандаш — форма (её «Закрыть» и «Сохранить» вернут сюда), ✕ — «Поездки»
+  // Экран поездки (S.tv): о ней без правки; карандаш — форма (её «Отмена» и «Сохранить» вернут сюда), «назад» — «Поездки»
   function tripHtml() {
     const t = S.d.trip, row = (label, v) => `<label>${label}</label><div class="val">${esc(v)}</div>`;
-    return viewHead(t.name, 'editTrip') + `<div class="card"><div class="two"><div>${row('Начало', dayTitle(t.start))}</div><div>${row('Конец', dayTitle(t.end))}</div></div>` +
+    return viewHead(t.name, pen('editTrip'), BACK) + `<div class="card"><div class="two"><div>${row('Начало', dayTitle(t.start))}</div><div>${row('Конец', dayTitle(t.end))}</div></div>` +
       row('Часовой пояс', t.tz) + row('Валюты', [t.curs[0] + ' — основная'].concat(t.curs.slice(1)).join(', ')) +
       row('План на день', t.morning ? 'Каждый день в ' + hm(t.morning) : 'Выключен') + row('Чат', t.chat ? 'Привязан' : 'Не привязан') + '</div>' +
       '<div class="card"><h3>Участники</h3><div class="crowd">' + S.d.people.map(p => who(p.name)).join('') + '</div></div>';
@@ -241,7 +244,7 @@
   function tripFormHtml() {
     const t = S.tf, zones = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [], list = offer();
     const text = (k, ph, more) => done(`<input data-t="${k}" autocomplete="off" enterkeyhint="done" value="${esc(t[k])}" placeholder="${ph}"${more || ''}>`);
-    let h = `<div class="row head"><h2 class="grow">${t.id ? 'Поездка' : 'Новая поездка'}</h2><button class="btn small ghost" data-act="close">Закрыть</button></div>` +
+    let h = `<div class="row head">${BACK}<h2 class="grow">${t.id ? 'Поездка' : 'Новая поездка'}</h2></div>` +
       '<div class="card"><label>Название</label>' + text('name', 'Вьетнам, весна', ' maxlength="100"') +
       `<div class="two"><div><label>Начало</label><input type="date" data-t="start" value="${esc(t.start)}"></div>` +
       `<div><label>Конец</label><input type="date" data-t="end" value="${esc(t.end)}"></div></div>` +
@@ -259,7 +262,7 @@
     h += '<div class="row tools"><label class="grow">Из компании</label>' + tool('man', '', '＋', 'Добавить человека в компанию') + '</div>' +
       (list.length ? '<div class="crowd">' + list.map(p => who(p.name, 'pick', p.key, !!t.pick[p.key])).join('') + '</div>'
         : '<div class="hint">Все из компании уже здесь. ＋ добавит нового человека</div>') + '</div>';
-    return h + `<div id="calc" class="calc"></div><button id="save" class="btn" data-act="saveTrip">${t.id ? 'Сохранить' : S.busy ? 'Создаю поездку…' : 'Создать поездку'}</button>`;
+    return h + `<div id="calc" class="calc"></div><button id="save" class="btn" data-act="saveTrip">${t.id ? 'Сохранить' : S.busy ? 'Создаю поездку…' : 'Создать поездку'}</button>` + CANCEL;
   }
 
   /* ---------- форма расхода ---------- */
@@ -346,7 +349,7 @@
   function formHtml() {
     const f = S.f, ret = S.kind === 'return', o = rec(), off = !!o && o.status === 'Отменена';
     let h = S.edit || ret ? `<div class="row head"><h2 class="grow">${ret ? 'Возврат' : 'Расход'}${S.edit ? ' #' + esc(S.edit) : ''}</h2>` +
-      '<button class="btn small ghost" data-act="close">Закрыть</button></div>' + (o ? whoHtml(o) : '') : '<h3 class="day">Новый расход</h3>'; // свой заголовок — не сливаться с «Запиши свою часть» над ней
+      '</div>' + (o ? whoHtml(o) : '') : '<h3 class="day">Новый расход</h3>'; // свой заголовок — не сливаться с «Запиши свою часть» над ней
     h += '<div class="card">' + dateRow('Дата');
     if (ret) {
       // валюта записи — списком в строке суммы; под ней — она же в другой валюте (retPay): сменил валюту записи — число прежнее
@@ -373,9 +376,9 @@
       h += '<label>Комментарий</label>' + done(`<textarea data-k="note" rows="2" maxlength="500" placeholder="Необязательно">${esc(f.note)}</textarea>`);
     }
     h += `</div><div id="calc" class="calc"></div><button id="save" class="btn" data-act="save">${off ? 'Восстановить' : 'Сохранить'}</button>`;
-    if (S.edit) h += off || ret ? '' : '<button class="btn danger" data-act="cancel">Отменить</button>'; // возврат — ↩ «Вернуть обратно» (ACT.undoRet)
+    if (S.edit || ret) h += CANCEL; // удаляют 🗑 на экране записи (ACT.del)
     // под новым расходом — «История расходов», свёрнута, как прошедшие дни плана
-    else if (!ret && S.d.expenses.length) h += more('hist', S.hist) + (S.hist ? histHtml() : '');
+    else if (S.d.expenses.length) h += more('hist', S.hist) + (S.hist ? histHtml() : '');
     return h;
   }
 
@@ -518,7 +521,7 @@
       const on = o.status !== 'Отменена', ps = parseShares_(o.payer), pay = ps && ps.length ? ps.slice(0, 2) : [{ name: String(o.payer) }];
       const k = !on ? 'off' : waits(o).length ? 'ask' : owe.has(o.id) ? 'owe' : had.has(o.id) ? 'ok' : '';
       h += `<div class="item tap${on ? '' : ' off'}" data-act="fill" data-v="${esc(o.id)}">` +
-        `<span class="pays">${pay.map(s => ava(s.name)).join('')}${badge(k, { ask: 'Ждём суммы', owe: 'Ждём перевода', ok: 'Все рассчитались', off: 'Отменена' }[k])}</span>` +
+        `<span class="pays">${pay.map(s => ava(s.name)).join('')}${badge(k, { ask: 'Ждём суммы', owe: 'Ждём перевода', ok: 'Все рассчитались', off: 'Удалён' }[k])}</span>` +
         `<div class="grow t">${esc(o.what || 'Без названия')}</div>` +
         `<div class="sum">${esc(money(num_(o.amount), o.cur))}</div></div>`;
     });
@@ -564,7 +567,8 @@
   // Значки: в шапке экрана траты — кнопки, на кружке в «Кто сколько» — что с человеком по этой трате
   const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   const X_D = 'M6.5 6.5l11 11M17.5 6.5l-11 11';
-  const UNDO_D = 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11'; // ↩ «Вернуть обратно» у возврата
+  const UNDO_D = 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11'; // ↩ «Восстановить» у удалённой записи
+  const BIN_D = 'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 10.5v6M14 10.5v6'; // 🗑 «Удалить»
   const STATUS = {
     paid: 'M4 8h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 8l11-3.5V8M15.5 14h1', // кошелёк
     ask: PEN_D,
@@ -574,9 +578,9 @@
   };
   const badge = (k, label) => k ? `<i class="${k}" role="img" aria-label="${esc(label)}">${svg(STATUS[k])}</i>` : '';
 
-  // Экран траты: сверху — о ней без правки, карандаш — форма (её «Закрыть» вернёт сюда). Ниже — «Кто сколько»: поле у каждого, правится здесь же.
+  // Экран траты: сверху — о ней без правки, карандаш — форма (её «Отмена» вернёт сюда), 🗑 — удалить. Ниже — «Кто сколько»: поле у каждого, правится здесь же.
   // Статус — значком на кружке: платил; ждём его сумму (поле в рамке); ждём перевода; рассчитался (долг закрыт, pairDebts_).
-  // Кто кому сколько — на «Балансе». Отменённая — без правки и статусов, с «Восстановить»
+  // Кто кому сколько — на «Балансе». Удалённая (статус «Отменена») — без правки и статусов, в шапке только ↩
   function fillHtml() {
     const { o, cur, total, was, parts, left } = fillOf(), p = paidBy(o), i = p.indexOf(': '), on = o.status !== 'Отменена', d = S.d; // «платила: Вера» → подпись и значение
     const row = (label, v) => (v ? `<label>${label}</label><div class="val">${v}</div>` : '');
@@ -593,19 +597,23 @@
       return `<div class="row share${on && s.wait ? ' ask' : ''}"><span class="st">${ava(s.name)}${status(s)}</span><span class="grow">${n}</span>` +
         (on ? numInput(`data-w="${n}" aria-label="${n}"`, v, '') : `<span class="inp"><input disabled value="${esc(v)}" aria-label="${n}"></span>`) + '</div>';
     };
-    return viewHead(o.what || 'Без названия') + whoHtml(o) +
+    return viewHead(o.what || 'Без названия', marks(!on)) + whoHtml(o) +
       `<div class="card"><div class="two"><div>${row('Дата', esc(dayTitle(o.date)))}</div><div>${row('Сумма', esc(money(total, cur)))}</div></div>` +
       row(p[0].toUpperCase() + p.slice(1, i), esc(p.slice(i + 2))) + row('Комментарий', esc(o.note)) + '</div>' +
       '<h3 class="day">Кто сколько</h3><div class="card sums">' + was.map(share).join('') +
       (on && was.some(s => s.wait) ? `<div class="row share left"><span class="grow">Осталось</span><span class="inp"><input disabled value="${esc(fmt_(left))}" aria-label="Осталось"></span></div>` : '') + '</div>' +
-      (on ? '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="fillSave">Сохранить</button>' : '<button class="btn" data-act="restore">Восстановить</button>');
+      (on ? '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="fillSave">Сохранить</button>' : '');
   }
 
-  // Шапка экранов без правки — траты, возврата (ниже — кто записал и изменил), поездки, человека, события: карандаш — форма (act), ✕ — обратно;
-  // слева от карандаша — значки экрана (more): у возврата ↩
-  const pen = (act = 'edit', v = '') => `<button class="tool sq" data-act="${act}" data-v="${esc(v)}" aria-label="Изменить">${svg(PEN_D)}</button>` +
-    `<button class="tool sq" data-act="close" aria-label="Закрыть">${svg(X_D)}</button>`;
-  const viewHead = (title, act, more = '') => `<div class="row head"><h2 class="grow">${esc(title)}</h2>${more}${pen(act)}</div>`;
+  // Шапка экранов без правки — траты, возврата (ниже — кто записал и изменил), поездки, человека, события: карандаш — форма (act).
+  // Обратно — BackButton Telegram или свайп вправо (в браузере — ‹, BACK). У траты, возврата и события за карандашом — 🗑 (ACT.del),
+  // у удалённой записи вместо них — только ↩ (ACT.undel): marks
+  const pen = (act = 'edit', v = '') => `<button class="tool sq" data-act="${act}" data-v="${esc(v)}" aria-label="Изменить">${svg(PEN_D)}</button>`;
+  const marks = (off, act) => (off ? `<button class="tool sq" data-act="undel" aria-label="Восстановить">${svg(UNDO_D)}</button>`
+    : pen(act) + `<button class="tool sq del" data-act="del" aria-label="Удалить">${svg(BIN_D)}</button>`);
+  const viewHead = (title, tools, back = '') => `<div class="row head">${back}<h2 class="grow">${esc(title)}</h2>${tools}</div>`;
+  const BACK = BB ? '' : '<button class="back" data-act="back" aria-label="Назад">‹</button>'; // экраны без шапки поездки
+  const CANCEL = '<button class="btn ghost" data-act="close">Отмена</button>'; // под «Сохранить» формы: выйти без сохранения
 
   /* ---------- экран возврата ---------- */
 
@@ -616,15 +624,13 @@
   // Возврат a в валюте cur — в другой валюте, как «К переводу» (payHtml), по сегодняшнему курсу. Валюта у поездки одна — блока нет
   const retPay = (a, cur, to) => { const g = retCur(cur); return g && S.d.rates[cur] ? payHtml('В другой валюте', ':ret', convert_(a * S.d.rates[cur], g, S.d.rates), g, cur, to) : ''; };
 
-  // Экран возврата (S.ret): о нём без правки, как экран траты; карандаш — форма (её «Закрыть» вернёт сюда). В шапке слева от карандаша —
-  // ↩ «Вернуть обратно» (ACT.undoRet); у отменённого его нет, внизу — «Восстановить»
+  // Экран возврата (S.ret): о нём без правки, как экран траты; карандаш — форма (её «Отмена» вернёт сюда), 🗑 — удалить, у удалённого — только ↩
   function retHtml() {
     const o = retOf(), cur = String(o.cur).trim().toUpperCase(), a = num_(o.amount), off = o.status === 'Отменена';
     const who = (label, n) => `<div><label>${label}</label><div class="val person">${ava(n)}<span>${esc(n)}</span></div></div>`;
-    return viewHead('Возврат', 'edit', off ? '' : `<button class="tool sq" data-act="undoRet" aria-label="Вернуть обратно">${svg(UNDO_D)}</button>`) + whoHtml(o) +
+    return viewHead('Возврат', marks(off)) + whoHtml(o) +
       `<div class="card"><div class="two"><div><label>Дата</label><div class="val">${esc(dayTitle(o.date))}</div></div><div><label>Сумма</label><div class="val">${esc(money(a, cur))}</div></div></div>` +
-      `<div class="two">${who(did(o.from, 'Отдал'), o.from)}${who(did(o.to, 'Получил'), o.to)}</div>${retPay(a, cur, o.to)}</div>` +
-      (off ? '<button class="btn" data-act="restore">Восстановить</button>' : '');
+      `<div class="two">${who(did(o.from, 'Отдал'), o.from)}${who(did(o.to, 'Получил'), o.to)}</div>${retPay(a, cur, o.to)}</div>`;
   }
 
   /* ---------- баланс ---------- */
@@ -701,12 +707,12 @@
     h += S.preview ? '<div class="card">' + askSend(debtText_(b.moves, d.people, c, d.rates, false), '') + '</div>'
       : '<button class="btn ghost" data-act="preview">Отправить в чат долги всех</button>';
     // возвраты всех, и отменённые, по дням, свёрнуто, как прошедшие дни плана. Строка — как в «Истории расходов»: кружок и имя → кружок и имя,
-    // значок на получателе: ✓ — в долгах, ✕ — отменён (бледный). Нажатие — экран возврата (retHtml): там правка, «Вернуть обратно» и «Восстановить»
+    // значок на получателе: ✓ — в долгах, ✕ — удалён (бледный, зачёркнут). Нажатие — экран возврата (retHtml): там правка, 🗑 и ↩
     const log = d.returns.slice().sort((x, y) => String(y.date).localeCompare(x.date) || y.id - x.id); // в один день — по номеру: новые сверху
     const row = r => {
       const on = r.status !== 'Отменена';
       return `<div class="item tap ret${on ? '' : ' off'}" data-act="ret" data-v="${esc(r.id)}"><span class="pays">${ava(r.from)}</span><span class="t">${esc(r.from)}</span>` +
-        `<span class="to">${TO}</span><span class="pays">${ava(r.to)}${badge(on ? 'ok' : 'off', on ? 'Учтён' : 'Отменён')}</span><span class="grow t">${esc(r.to)}</span>` +
+        `<span class="to">${TO}</span><span class="pays">${ava(r.to)}${badge(on ? 'ok' : 'off', on ? 'Учтён' : 'Удалён')}</span><span class="grow t">${esc(r.to)}</span>` +
         `<div class="sum">${esc(money(num_(r.amount), r.cur))}</div></div>`;
     };
     if (log.length) h += more('log', S.log) + (!S.log ? ''
@@ -745,17 +751,17 @@
   // Строка плана: название, место (есть ссылка — со стрелкой и открывает карту) и кружки тех, кто идёт. Ссылка, опрос и «Не идут» — в карточке
   function evItem(p) {
     const map = mapUrl(p), who = crew(p), where = esc(String(p.where).trim()), place = PIN + `<span>${where || 'На карте'}${map && '&nbsp;' + GO}</span>`;
-    return `<div class="item tap" data-act="ev" data-v="${esc(p.id)}"><div class="time">${esc(p.time)}</div><div class="grow">${esc(p.what)}` +
+    return `<div class="item tap${live(p) ? '' : ' off'}" data-act="ev" data-v="${esc(p.id)}"><div class="time">${esc(p.time)}</div><div class="grow">${esc(p.what)}` +
       (map ? web(map, place, ' class="map" title="Открыть карту"') : where && `<div class="map">${place}</div>`) + '</div>' +
       (who.length ? faces(who.map(name => ({ name })), who.length > 5 ? 4 : 5) : '') + '</div>';
   }
 
-  // Карточка события: всё о нём без правки; карандаш — форма, её «Закрыть» вернёт сюда
+  // Карточка события: всё о нём без правки; карандаш — форма, её «Отмена» вернёт сюда; 🗑 — удалить, у удалённого — только ↩
   function cardHtml(p) {
     const row = (label, v) => (v ? `<label>${label}</label><div class="val">${v}</div>` : ''), map = mapUrl(p);
     const by = [p.by && did(p.by, 'записал') + ': ' + p.by, p.editedBy && p.editedBy !== p.by && did(p.editedBy, 'изменил') + ': ' + p.editedBy +
       (p.edited ? ', ' + day(p.edited.slice(0, 10)) + ' ' + p.edited.slice(11) : '')].filter(Boolean).map(esc).join('<br>');
-    return `<div class="row head"><h2 class="grow">${esc(p.what)}${p.poll ? ' <span class="poll" title="Опрос в чате">📊</span>' : ''}</h2>${pen('editEv')}</div>` +
+    return `<div class="row head"><h2 class="grow">${esc(p.what)}${p.poll ? ' <span class="poll" title="Опрос в чате">📊</span>' : ''}</h2>${marks(!live(p), 'editEv')}</div>` +
       '<div class="card">' +
       `<div class="two"><div>${row('Дата', esc(dayTitle(p.date)))}</div><div>${row('Время', esc(p.time))}</div></div>` + row('Где', esc(p.where)) + row('Ссылка на карту', map ? web(map, esc(map)) : esc(p.link)) +
       row('Участники', esc(tags(p))) + row('Идут', esc(p.going.join(', '))) +
@@ -765,9 +771,12 @@
   }
 
   // День плана: в заголовке — самолётик (план на день в чат; нет чата или событий, день прошёл — нет и его) и plus, в карточке — события или,
-  // после самолётика, текст, который уйдёт
-  const dayHtml = (iso, rows, plus) => head(dayTitle(iso), (rows.length && S.d.trip.chat && iso >= S.d.today ? tool('preview', iso, SEND, 'Отправить в чат план на ' + dmy_(iso)) : '') + plus) +
-    (!rows.length ? '<div class="card hint">На сегодня планов нет' : '<div class="card">' + (S.preview === iso ? askSend(planText_(rows, iso), iso) : rows.map(evItem).join(''))) + '</div>';
+  // после самолётика, текст, который уйдёт. Удалённые — в списке зачёркнутыми, в чат не уходят
+  const dayHtml = (iso, rows, plus) => {
+    const on = rows.filter(live);
+    return head(dayTitle(iso), (on.length && S.d.trip.chat && iso >= S.d.today ? tool('preview', iso, SEND, 'Отправить в чат план на ' + dmy_(iso)) : '') + plus) +
+      (!rows.length ? '<div class="card hint">На сегодня планов нет' : '<div class="card">' + (S.preview === iso ? askSend(planText_(on, iso), iso) : rows.map(evItem).join(''))) + '</div>';
+  };
   const daysHtml = rows => [...new Set(rows.map(p => p.date))].map(iso => dayHtml(iso, rows.filter(p => p.date === iso), '')).join('');
 
   // Чата нет — ссылка, по которой бот добавится в выбранную группу и запомнит её (/start trip<ID>, Bot.js)
@@ -776,6 +785,7 @@
     `<a class="btn small bind" href="https://t.me/${esc(encodeURIComponent(S.d.bot))}?startgroup=trip${esc(encodeURIComponent(S.d.trip.id))}" target="_blank" rel="noopener">Выбрать группу</a></div>`);
 
   const evOf = id => S.d.plan.find(x => String(x.id) === String(id));
+  const live = p => p.status !== 'Отменено'; // удалённое событие: в «Плане» — зачёркнутым, больше нигде
 
   // по дате и времени; без времени — в начале дня, как в утреннем плане
   const planRows = () => S.d.plan.filter(p => /^\d{4}-\d\d-\d\d$/.test(p.date))
@@ -783,7 +793,7 @@
 
   function planHtml() {
     if (S.ev) return evHtml();
-    if (S.card && evOf(S.card)) return cardHtml(evOf(S.card)); // событие отменили в таблице — снова список
+    if (S.card && evOf(S.card)) return cardHtml(evOf(S.card)); // событие стёрли в таблице — снова список
     const t = S.d.today, rows = planRows();
     const next = rows.filter(p => p.date >= t), past = rows.filter(p => p.date < t);
     let h = bindHtml() + '<button class="btn ghost mb" data-act="newEv">+ Событие</button>' +
@@ -792,17 +802,21 @@
     return h;
   }
 
-  function evCheck() {
-    const e = S.ev, link = e.link.trim();
+  function evCheck(e = S.ev) {
+    const link = e.link.trim();
     if (!/^\d{4}-\d\d-\d\d$/.test(e.date) || !e.what.trim()) return { error: '' };
     if (e.time && minutes_(e.time) === null) return { error: 'Время — как 9:30' };
     if (link && !isUrl(link)) return { error: 'Ссылка на карту — начинается с http:// или https://' };
     return { data: { date: e.date, time: e.time, what: e.what.trim(), where: e.where.trim(), link, tag: names().filter(n => e.tag[n]), poll: !!e.poll, note: e.note.trim() } };
   }
 
+  // Поля формы события из записи плана: карандаш (ACT.editEv) и ↩ (ACT.undel). Ушедших из поездки в «Участниках» нет
+  const evForm = p => ({ id: p.id, date: p.date, time: hm(p.time), what: String(p.what), where: String(p.where), link: String(p.link),
+    tag: Object.fromEntries(p.tag.map(known).filter(Boolean).map(n => [n, true])), poll: false, polled: p.poll, note: String(p.note) });
+
   function evHtml() {
     const e = S.ev, text = (k, ph, more) => done(`<input data-e="${k}" autocomplete="off" enterkeyhint="done" value="${esc(e[k])}" placeholder="${ph}"${more}>`);
-    let h = `<div class="row head"><h2 class="grow">${e.id ? 'Событие' : 'Новое событие'}</h2><button class="btn small ghost" data-act="close">Закрыть</button></div>` +
+    let h = `<div class="row head"><h2 class="grow">${e.id ? 'Событие' : 'Новое событие'}</h2></div>` +
       `<div class="card"><div class="two"><div><label>Дата</label><input type="date" data-e="date" value="${esc(e.date)}"></div>` +
       `<div><label>Время</label>${done(`<input type="time" data-e="time" value="${esc(e.time)}">`)}</div></div>` +
       '<label>Что</label>' + text('what', 'Ужин, экскурсия, выезд', ' maxlength="200"') + '<label>Где</label>' + text('where', 'Лобби отеля, ресторан', ' maxlength="200"') +
@@ -813,7 +827,7 @@
       : `<label class="check"><input type="checkbox" data-e="poll"${e.poll ? ' checked' : ''}${S.d.trip.chat ? '' : ' disabled'}>Создать опрос в чате</label>` +
         (S.d.trip.chat ? '' : '<div class="hint">У поездки нет чата: опрос некуда прислать</div>');
     h += '</div><div id="calc" class="calc"></div><button id="save" class="btn" data-act="saveEv">Сохранить</button>';
-    return h + (e.id ? '<button class="btn danger" data-act="cancelEv">Отменить событие</button>' : '');
+    return h + CANCEL;
   }
 
   /* ---------- главная поездки ---------- */
@@ -874,7 +888,7 @@
         (k < 1 ? '' : `<div class="row"><div class="bar"><i style="width:${pct}"></i></div><b>${pct}</b></div>`) + '</div>';
     }
     h += ratesHtml();
-    const today = planRows().filter(p => p.date === d.today);
+    const today = planRows().filter(p => p.date === d.today && live(p));
     return h + (t.start <= d.today && d.today <= t.end ? dayHtml(d.today, today, tool('newEv', '', '＋', 'Добавить событие на сегодня')) : daysHtml(today)); // в поездке — и в пустой день
   }
 
@@ -890,6 +904,8 @@
   const where = () => (S.view === 'trip' ? [S.at, S.tab, sub()] : [S.view, S.man && 'man', S.tf && 'tf', S.tv && 'tv', S.one]).join();
   const ys = {}, backY = () => scrollTo(0, ys[where()] || 0);
   let shown = '';
+
+  const REC = { fill: ['expense', 'расход'], ret: ['return', 'возврат'], card: ['plan', 'событие'] }; // sub() → вид записи, как назвать в вопросе
 
   const ACT = {
     // на главную — без формы события, оставленной открытой в «Плане»; со страницы «Поездки» — в поездку на «Главной»
@@ -934,21 +950,23 @@
     }),
     edit: () => (sub() === 'ret' ? open(S.ret, 'return') : open(String(S.fill.id), 'expense')),
     ret: id => { S.ret = id; render(); scrollTo(0, 0); },
-    // отменённые расход и возврат — снова в долгах, как «Восстановить» в форме: те же поля (formOf), только форму не показываем
-    restore: () => run(async () => {
-      const ret = sub() === 'ret', kind = ret ? 'return' : 'expense', o = ret ? retOf() : fillOf().o, c = check(formOf(o, kind), kind);
-      if (!c.data) throw new Error(c.error || 'Не сохранить как есть: открой «Изменить»');
-      setData(await api('save', { kind, id: o.id, restore: true, data: c.data }));
-      return (ret ? 'Возврат #' : 'Расход #') + o.id + ' восстановлен';
-    }),
+    // 🗑 на экране траты, возврата и события — с вопросом. Строка остаётся в таблице (cancel: статус «Отменена» / «Отменено»), в «Истории»
+    // и «Плане» — зачёркнутой; экран тот же, в шапке — ↩. Подсказки внизу нет: перемену видно по шапке
+    del: () => {
+      const s = sub(), [kind, what] = REC[s], id = { fill: S.fill && S.fill.id, ret: S.ret, card: S.card }[s];
+      ask(`Удалить ${what}?`, `В ${s === 'card' ? 'плане' : 'истории'} останется зачёркнутым, его можно восстановить.`, true)
+        .then(yes => yes && run(async () => { setData(await api('cancel', { kind, id })); }));
+    },
+    // ↩ у удалённой записи — с вопросом: снова в долгах (в плане). Те же поля и проверки, что у формы (formOf, evForm), только форму не показываем
+    undel: () => {
+      const s = sub(), [kind, what] = REC[s];
+      ask(`Восстановить ${what}?`, s === 'card' ? 'Оно снова будет в плане и напоминаниях.' : 'Он снова будет отображаться в долгах.').then(yes => yes && run(async () => {
+        const o = s === 'card' ? evOf(S.card) : s === 'ret' ? retOf() : fillOf().o, c = s === 'card' ? evCheck(evForm(o)) : check(formOf(o, kind), kind);
+        if (!c.data) throw new Error(c.error || 'Не восстановить как есть');
+        setData(await api(s === 'card' ? 'savePlan' : 'save', { kind, id: o.id, restore: true, data: c.data }));
+      }));
+    },
     save: () => run(save),
-    cancel: () => ask('Отменить ' + (S.kind === 'return' ? 'возврат' : 'расход') + ' #' + S.edit + '? Строка останется в таблице, но в баланс не войдёт.').then(yes => yes && run(async () => {
-      const id = S.edit, kind = S.kind, back = S.back;
-      setData(await api('cancel', { kind, id }));
-      blank();
-      S.tab = back || 'expense';
-      return (kind === 'return' ? 'Возврат #' : 'Расход #') + id + ' отменён';
-    })),
     close: () => {
       const s = sub(), back = S.back;
       // новую поездку открывают со страницы «Поездки» — на неё и возвращаемся, со свежим списком; правку — с экрана поездки, на него
@@ -967,7 +985,7 @@
       backY();
     },
     // ✓ в строке долга: возврат на весь долг в валюте «К переводу», без формы и без вопроса, в долгах сразу, кто бы ни нажал. Ошибся —
-    // открой возврат в «Истории возвратов»: ↩ «Вернуть обратно» (undoRet); отдал часть — там же правка
+    // открой возврат в «Истории возвратов»: 🗑 (ACT.del); отдал часть — там же правка
     paid: i => {
       const t = debts().my[i], d = S.d, g = giveCur(t.to), amount = convert_(t.amount, g, d.rates);
       run(async () => {
@@ -976,9 +994,6 @@
         return 'Записано. ' + (left ? `Теперь ${left.from} → ${left.to}: ${money(convert_(left.amount, g, S.d.rates), g)}` : 'Долга больше нет');
       });
     },
-    // ↩ «Вернуть обратно» в шапке экрана возврата: тот же cancel — сразу, без вопроса и подсказки (ошибка видна, как везде). Остаёмся на экране,
-    // уже с «Восстановить»; в «Истории» строка бледная, с ✕
-    undoRet: () => run(async () => { setData(await api('cancel', { kind: 'return', id: retOf().id })); }),
     pair: k => { S.pair = S.pair === k ? '' : k; render(); },
     peer: n => { S.peer = S.peer === n ? '' : n; render(); },
     preview: day => { S.preview = S.preview !== (day || true) && (day || true); S.text = null; render(); },
@@ -996,9 +1011,7 @@
     newEv: () => { S.ev = { id: 0, date: S.d.today, time: '', what: '', where: '', link: '', tag: {}, poll: false, polled: false, note: '' }; render(); scrollTo(0, 0); },
     ev: id => { S.card = id; render(); scrollTo(0, 0); },
     editEv: () => {
-      const p = evOf(S.card);
-      S.ev = { id: p.id, date: p.date, time: hm(p.time), what: String(p.what), where: String(p.where), link: String(p.link),
-        tag: Object.fromEntries(p.tag.map(known).filter(Boolean).map(n => [n, true])), poll: false, polled: p.poll, note: String(p.note) };
+      S.ev = evForm(evOf(S.card));
       render();
       scrollTo(0, 0);
     },
@@ -1015,11 +1028,6 @@
       if (!r.warning) return msg;
       toast(msg + '. ' + r.warning, true); // событие сохранено, опрос — нет: красным, чтобы заметили
     }),
-    cancelEv: () => ask('Отменить событие? Оно пропадёт из плана и напоминаний.').then(yes => yes && run(async () => {
-      setData(await api('cancel', { kind: 'plan', id: S.ev.id }));
-      S.ev = S.card = null;
-      return 'Событие отменено';
-    })),
     // компания
     one: key => { S.one = key; render(); scrollTo(0, 0); },
     // кружок в «Кто едет»: ключа у людей поездки нет — в компании ищем по нику, иначе по имени. Список компании — прошлый, нет там — свежий
@@ -1097,7 +1105,7 @@
     $app.innerHTML = S.man ? manHtml() : S.tf ? tripFormHtml() : S.tv ? tripHtml() : one() ? oneHtml(one()) : !inTrip ? homeHtml() : headHtml() + (sub() === 'fill' ? fillHtml() : sub() === 'ret' ? retHtml()
       : (S.tab === 'expense' && !sub() ? waitHtml() : '') + { '': overHtml, plan: planHtml, expense: formHtml, balance: balanceHtml }[S.tab]());
     if (S.stale) $app.querySelectorAll(STALE).forEach(b => (b.disabled = true));
-    if (BB) BB[(S.view === 'trip' ? S.tab || sub() : S.tf || S.tv || S.man || one()) ? 'show' : 'hide'](); // на главной «назад» некуда
+    if (BB) BB[canBack() ? 'show' : 'hide']();
     refresh();
     fit();
     // идёт запись: бледнеет только нажатая кнопка, остальные ждут с прежним видом (.hold); меню снизу работает
@@ -1110,7 +1118,7 @@
   // на «Главной» название открывает список других поездок (текущая — в заголовке): нажатие на поездку переключает, на название — закрывает
   function headHtml() {
     const t = S.d.trip, main = !(S.tab || sub()), name = (x, more = '') => `<b class="title">${esc(x.name)}${more}</b><div class="hint">${esc(range(x))}</div>`;
-    if (!main) return '<div class="row head">' + (BB ? '' : '<button class="back" data-act="back" aria-label="Назад">‹</button>') + `<div class="grow">${name(t)}</div></div>`;
+    if (!main) return '<div class="row head">' + BACK + `<div class="grow">${name(t)}</div></div>`;
     return `<div class="row head"><button class="grow" data-act="choose" aria-expanded="${S.choose}">` + name(t, CHEV) + '</button></div>' + (!S.choose ? ''
       : '<div class="card choose">' + (!S.h ? '<div class="hint">Загружаю поездки…</div>' : S.h.trips.filter(x => String(x.id) !== String(t.id))
         .map(x => `<div class="item tap" data-act="trip" data-v="${esc(x.id)}"><div class="grow">${name(x)}</div></div>`).join('') || '<div class="hint">Других поездок нет</div>') + '</div>');
@@ -1155,6 +1163,24 @@
     if (s != null) S.f.share[s] = el.value; else if (p != null) S.f.paid[p] = el.value; else S.f[k] = el.value;
     refresh();
   });
+  // «Назад» есть везде, кроме главной поездки и страницы «Поездки»: BackButton, ‹ в браузере и свайп вправо
+  const canBack = () => !!(S.view === 'trip' ? S.tab || sub() : S.tf || S.tv || S.man || one());
+  // Свайп вправо — «назад»: экран едет за пальцем, слева кружок ‹ (#swipe); отпустил дальше 80px — назад. Начат на поле или пошёл вертикально — нет
+  let sw = null;
+  const swipeTo = x => { $app.style.transform = x ? `translateX(${x}px)` : ''; $sw.hidden = !x; $sw.style.opacity = Math.min(x / 80, 1); };
+  document.addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    sw = e.touches.length === 1 && canBack() && !S.busy && !e.target.closest('input, textarea, select') ? { x: t.clientX, y: t.clientY, dx: 0 } : null;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!sw) return;
+    const t = e.touches[0], dx = t.clientX - sw.x, dy = Math.abs(t.clientY - sw.y);
+    if (!sw.dx && dy > 10 && dy > dx) sw = null; // прокрутка
+    else if (sw.dx || dx > 10) swipeTo((sw.dx = Math.max(1, Math.min(dx, 120))));
+  }, { passive: true });
+  const swEnd = e => { if (!sw) return; const go = e.type === 'touchend' && sw.dx >= 80; sw = null; swipeTo(0); if (go) ACT.back(); };
+  document.addEventListener('touchend', swEnd);
+  document.addEventListener('touchcancel', swEnd);
   // У цифровой клавиатуры iPhone нет «Готово», а Telegram не показывает над клавиатурой полосу с ним: клавиатура прячется
   // нажатием мимо полей и кнопок (кнопки и так перерисовывают форму, поле пропадает) и клавишей ввода на текстовой
   document.addEventListener('pointerdown', e => {

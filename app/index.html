@@ -93,8 +93,9 @@
   :is(.day, .tools, .debt) + .card > .item { padding: 12px 0; }
   :is(.day, .tools, .debt) + .card > .item:first-child { margin-top: -12px; }
   :is(.day, .tools, .debt) + .card > .item:last-child { margin-bottom: -12px; }
-  .off .t, .off .sum { opacity: .5; } /* отменённая запись (в «Истории» — ещё ✕ на кружке); под формой расхода — часть, которую человек покрыл сам */
-  .row.off .t, .row.off .sum { text-decoration: line-through; }
+  .off .t, .off .sum { opacity: .5; text-decoration: line-through; }
+  .item.off > :is(.time, .grow) { opacity: .5; text-decoration: line-through; } /* удалённое событие в «Плане»; кружки — только бледные */
+  .item.off > .faces { opacity: .5; } /* удалённая запись (в «Истории» — ещё ✕ на кружке); под формой расхода — часть, которую человек покрыл сам */
   .stamp { margin: -6px 4px 12px; } /* кто записал и изменил — под заголовком открытой записи */
   /* «История расходов»: кто платил — кружок, двое — внахлёст того же размера; значок траты — на кружке (.pays i) */
   .pays { position: relative; flex: none; display: flex; align-items: center; }
@@ -145,6 +146,10 @@
   .chev { width: 12px; height: 8px; margin-left: 6px; vertical-align: 2px; fill: none; stroke: var(--hint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   [aria-expanded=true] .chev { transform: rotate(180deg); }
   .tool { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; color: var(--btn); font-size: 24px; line-height: 44px; }
+  .tool.del { color: var(--danger); } /* 🗑 «Удалить» в шапке */
+  /* свайп вправо — «назад»: кружок ‹ у левого края, ярче по мере свайпа */
+  #swipe { position: fixed; left: 8px; top: 45%; z-index: 5; width: 44px; height: 44px; border-radius: 50%; background: var(--btn); color: var(--btn-text);
+    font-size: 30px; line-height: 40px; text-align: center; pointer-events: none; }
   /* заголовок с ＋ справа: на странице «Поездки» ＋ у поездок и у компании — одним столбиком, в форме поездки — «Из компании» */
   .tools { min-height: 44px; margin: 0 8px 0 0; }
   .tools h3.day { margin: 0 4px; }
@@ -288,8 +293,9 @@
   <button data-act="tab" data-v="trips"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8h17v11.5h-17zM9 8V5.5h6V8M3.5 13h17"/></svg>Поездки</button>
 </nav>
 <div id="toast" hidden></div>
+<div id="swipe" hidden aria-hidden="true">‹</div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=80"></script>
-<script src="app.js?v=80"></script>
+<script src="../apps-script/Logic.js?v=82"></script>
+<script src="app.js?v=82"></script>
 </body>
 </html>
