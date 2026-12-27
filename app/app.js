@@ -129,6 +129,16 @@
   // С именем под кружком; act — кружок-кнопка, с on — переключатель
   const who = (name, act, v, on, me) => (act ? `<button class="who${on ? ' on' : ''}" data-act="${act}" data-v="${esc(v)}"${on == null ? '' : ` aria-pressed="${!!on}"`}>` : '<span class="who">') +
     ava(name) + `<span class="nm">${esc(name)}${me ? '<span class="hint"> · я</span>' : ''}</span>` + (act ? '</button>' : '</span>');
+  // «Кто едет» картинкой (scenes.js): у поездки во Вьетнам (в валютах VND) — сцена дня, по кругу с первого дня поездки, у всех одна; у других и больше 8 человек — кружки в ряд.
+  // act — кружки-кнопки и «· я»; inner — внутри карточки: картинка уже на её отступы
+  function crowdHtml(cls, act, inner) {
+    const d = S.d, t = d.trip, set = window.Scenes && d.people.length && d.people.length <= 8 && (t.curs || []).includes('VND') && Scenes.vn, me = p => !!act && norm_(p.name) === norm_(d.me);
+    if (!set) return `<div class="${cls}">` + d.people.map(p => who(p.name, act, p.name, null, me(p))).join('') + '</div>';
+    const k = /^\d{4}-\d\d-\d\d$/.test(t.start || '') ? gap(t.start, d.today) : 0, W = $app.clientWidth - 24 - (inner ? 28 : 0);
+    const [H, html] = set[(k % set.length + set.length) % set.length](d.people.map(p => ({ ava: ava(p.name),
+      nm: esc(p.name) + (me(p) ? '<span class="hint"> · я</span>' : ''), act: act ? `data-act="${act}" data-v="${esc(p.name)}"` : '' })), W);
+    return `<div class="${cls} scene" style="height:${H}px">${html}</div>`;
+  }
   const faces = (list, max = 7) => `<div class="faces" role="img" aria-label="${esc(list.map(p => p.name).join(', '))}">` +
     list.slice(0, max).map(p => ava(p.name)).join('') + (list.length > max ? `<span class="ava more">+${list.length - max}</span>` : '') + '</div>';
 
@@ -223,7 +233,7 @@
     return viewHead(t.name, t.done ? undo('undelTrip') + pen('editTrip') : pen('editTrip') + bin('delTrip'), BACK) + `<div class="card"><div class="two"><div>${row('Начало', dayTitle(t.start))}</div><div>${row('Конец', dayTitle(t.end))}</div></div>` +
       row('Часовой пояс', t.tz) + row('Валюты', [t.curs[0] + ' — основная'].concat(t.curs.slice(1)).join(', ')) +
       row('План на день', t.morning ? 'Каждый день в ' + hm(t.morning) : 'Выключен') + row('Чат', t.chat ? 'Привязан' : 'Не привязан') + '</div>' +
-      '<div class="card"><h3>Участники</h3><div class="crowd">' + S.d.people.map(p => who(p.name)).join('') + '</div></div>';
+      '<div class="card"><h3>Участники</h3>' + crowdHtml('crowd', '', true) + '</div>';
   }
 
   // Новая поездка (t нет) или правка: старые валюты остаются на местах, участники только добавляются
@@ -897,7 +907,7 @@
     if (S.ev || (S.card && evOf(S.card))) return planHtml();
     const d = S.d, t = d.trip, iso = s => /^\d{4}-\d\d-\d\d$/.test(s || '');
     // кружок — страница человека, ＋ — новый человек сразу в поездке и в компании
-    let h = head('Кто едет', tool('man', '', '＋', 'Добавить человека в поездку и в компанию')) + (d.people.length ? '<div class="card crowd">' + d.people.map(p => who(p.name, 'who', p.name, null, norm_(p.name) === norm_(d.me))).join('') + '</div>' : '');
+    let h = head('Кто едет', tool('man', '', '＋', 'Добавить человека в поездку и в компанию')) + (d.people.length ? crowdHtml('card crowd', 'who') : '');
     if (iso(t.start) && iso(t.end)) {
       const all = gap(t.start, t.end) + 1, k = gap(t.start, d.today) + 1, days = n => plural(n, 'день', 'дня', 'дней');
       const pct = Math.round(100 * Math.min(k / all, 1)) + '%';

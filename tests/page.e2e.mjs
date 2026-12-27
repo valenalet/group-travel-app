@@ -159,7 +159,8 @@ assert.equal(await page.locator('.head .title').innerText(), 'Вторая по�
 await enter(1);
 assert.equal(await page.locator('.head .title').innerText(), 'Тестовая поездка');
 // под названием — кто едет, день поездки, курсы и план на сегодня; вписать сумму «Рыбного ресторана» — в разделе
-assert.deepEqual(await page.locator('.head + .tools + .crowd .nm').allInnerTexts(), ['Аня · я', 'Борис', 'Вера', 'Глеб', 'Дина'], 'кто едет — сразу под названием');
+assert.deepEqual((await page.locator('.head + .tools + .crowd .nm').allInnerTexts()).sort(), ['Аня · я', 'Борис', 'Вера', 'Глеб', 'Дина'], 'кто едет — сразу под названием');
+assert.equal(await page.locator('.crowd.scene svg').count() > 0, true, 'у поездки во Вьетнам — картинкой');
 assert.equal(flat([await page.locator('.crowd + .days').innerText()])[0], '4 день из 14 29%', 'день поездки — под «Кто едет»');
 assert.deepEqual(flat(await page.locator('main > .card:not(.conv, .crowd)').allInnerTexts()), ['9:00 Завтрак Отель 14:00 Выезд на пляж Холл отеля']);
 const pairRate = () => page.locator('.conv .rate').innerText();
@@ -1386,7 +1387,7 @@ await page.click('[data-act=editTrip]');
 await page.locator('[data-act=pick]', { hasText: 'Борис' }).click();
 await save.click();
 await toast(/^Поездка сохранена$/);
-assert.deepEqual(await page.locator('.crowd .nm').allInnerTexts(), ['Аня', 'Борис', 'Вера', 'Глеб', 'Дина']);
+assert.deepEqual((await page.locator('.crowd .nm').allInnerTexts()).sort(), ['Аня', 'Борис', 'Вера', 'Глеб', 'Дина']);
 
 /* ---------- настоящая ветка fetch ---------- */
 
