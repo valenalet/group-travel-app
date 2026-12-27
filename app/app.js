@@ -6,7 +6,7 @@
   const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData ? Telegram.WebApp : null;
   const BB = tg && tg.isVersionAtLeast('6.1') ? tg.BackButton : null; // нет её — «назад» стрелкой в шапке поездки
   const Q = new URLSearchParams(location.search), API = Q.get('api') || '';
-  const V = 11; // API_VERSION в Api.js
+  const V = 12; // API_VERSION в Api.js
   const NO_TRIP = 'Нет доступа к поездке';
   // view — '' (загрузка), 'home' или 'trip'; h — ответ home; d — ответ load; tab — экран поездки ('' — главная); kind — форма расхода ('expense') или возврата ('return');
   // f — поля формы; edit — ID исправляемой записи; back — куда вернуться из формы; cur — валюта баланса;
@@ -147,20 +147,19 @@
     // без единой поездки ＋ можно не заметить — вместо него большая кнопка
     const big = h.canCreate && !h.trips.length;
     // карточка — экран поездки (aboutTrip); переключают поездку названием на «Главной»
-    let out = '<div class="home">' + head('Поездки', h.canCreate && !big ? tool('newTrip', '', '＋', 'Создать поездку') : '') + (h.trips.length ? h.trips.map(t => `<button class="card trip" data-act="aboutTrip" data-v="${esc(t.id)}">` +
-      `<b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div>${faces(t.people)}</button>`).join('')
+    const card = (t, off) => `<button class="card trip${off ? ' off' : ''}" data-act="aboutTrip" data-v="${esc(t.id)}">` +
+      `<b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div>${faces(t.people)}</button>`;
+    let out = '<div class="home">' + head('Поездки', h.canCreate && !big ? tool('newTrip', '', '＋', 'Создать поездку') : '') + (h.trips.length ? h.trips.map(t => card(t)).join('')
       : '<div class="card hint">Поездок пока нет. ' + (h.canCreate ? 'Создай первую' : 'Попроси, чтобы тебя добавили в поездку, — она появится здесь') + '</div>');
     if (big) out += '<button class="btn" data-act="newTrip">Создать поездку</button>';
     if (h.canCreate) {
       out += head('Компания', tool('man', '', '＋', 'Добавить человека в компанию')) + '<div class="card crowd">' + h.company.filter(p => !p.off).map(p => who(p.name, 'one', p.key, null, p.me)).join('') + '</div>';
     }
-    // «Корзина» — удалённые поездки и люди компании, свёрнута, как «История»; ↩ — вернуть (с вопросом)
+    // «Корзина» — удалённые поездки и люди компании, свёрнута, как «История». Открываются те же экраны: в шапке ↩ (вернуть) и карандаш, как у удалённого расхода
     const trips = h.bin || [], men = h.company.filter(p => p.off);
     if (trips.length || men.length) out += more('bin', S.bin, ['Корзина', 'Скрыть корзину']) + (!S.bin ? ''
-      : (trips.length ? '<h3 class="day">Поездки</h3>' + trips.map(t => `<div class="card trip off"><div class="grow"><b class="title">${esc(t.name)}</b>` +
-        `<div class="hint">${esc(range(t))}</div>${faces(t.people)}</div>${undo('undelTrip', t.id)}</div>`).join('') : '') +
-      (men.length ? '<h3 class="day">Компания</h3><div class="card crowd">' + men.map(p => `<button class="who gone" data-act="undelMan" data-v="${esc(p.key)}">` +
-        `<span class="st">${ava(p.name)}<i role="img" aria-label="Восстановить">${svg(UNDO_D)}</i></span><span class="nm">${esc(p.name)}</span></button>`).join('') + '</div>' : ''));
+      : (trips.length ? '<h3 class="day">Поездки</h3>' + trips.map(t => card(t, true)).join('') : '') +
+      (men.length ? '<h3 class="day">Компания</h3><div class="card crowd gone">' + men.map(p => who(p.name, 'one', p.key)).join('') + '</div>' : ''));
     return out + '</div>';
   }
 
@@ -170,9 +169,9 @@
     const row = (label, v) => `<label>${label}</label>` + (v ? `<div class="val">${esc(v)}</div>` : '<div class="val hint">Не указан</div>');
     const ways = (p.ways || []).map(w => `<label>${esc(w.bank)}, ${esc(w.cur)}</label><div class="val copy"><span class="grow">${esc(w.num)}</span>` +
       tool('copyWay', w.num, COPY, 'Скопировать') + '</div>').join('');
-    // 🗑: открыт из «Кто едет» — убрать из поездки (leave), из компании — из неё (delMan). Себя — нет
-    return `<div class="row head">${BACK}${ava(p.name)}<h2 class="grow">${esc(p.name)}${p.me ? '<span class="hint"> · я</span>' : ''}</h2>${pen('man', p.key)}` +
-      `${p.me ? '' : bin(S.view === 'trip' ? 'leave' : 'delMan', p.key)}</div>` +
+    // 🗑: открыт из «Кто едет» — убрать из поездки (leave), из компании — из неё (delMan). Себя — нет. Удалённый из компании (из «Корзины») — ↩ и карандаш
+    const tools = p.off && S.view !== 'trip' ? undo('undelMan', p.key) + pen('man', p.key) : pen('man', p.key) + (p.me ? '' : bin(S.view === 'trip' ? 'leave' : 'delMan', p.key));
+    return `<div class="row head">${BACK}${ava(p.name)}<h2 class="grow">${esc(p.name)}${p.me ? '<span class="hint"> · я</span>' : ''}</h2>${tools}</div>` +
       '<div class="card">' + row('Пол', { М: 'Мужской', Ж: 'Женский' }[p.sex]) +
       row('День рождения', full(p.bday)) + row('Ник в Telegram', p.nick && '@' + cleanNick_(p.nick)) + '</div>' +
       (ways ? '<h3 class="day">Куда переводить</h3><div class="card">' + ways + '</div>' : '');
@@ -217,10 +216,11 @@
       `<button class="btn small ghost" data-act="wayAdd">＋ ${S.man.ways.length ? 'Ещё способ' : 'Добавить способ'}</button></div>`;
   }
 
-  // Экран поездки (S.tv): о ней без правки; карандаш — форма (её «Отмена» и «Сохранить» вернут сюда), «назад» — «Поездки»
+  // Экран поездки (S.tv): о ней без правки; карандаш — форма (её «Отмена» и «Сохранить» вернут сюда), «назад» — «Поездки».
+  // Удалённая (из «Корзины») — ↩ и карандаш, правка её не восстанавливает
   function tripHtml() {
     const t = S.d.trip, row = (label, v) => `<label>${label}</label><div class="val">${esc(v)}</div>`;
-    return viewHead(t.name, pen('editTrip') + bin('delTrip'), BACK) + `<div class="card"><div class="two"><div>${row('Начало', dayTitle(t.start))}</div><div>${row('Конец', dayTitle(t.end))}</div></div>` +
+    return viewHead(t.name, t.done ? undo('undelTrip') + pen('editTrip') : pen('editTrip') + bin('delTrip'), BACK) + `<div class="card"><div class="two"><div>${row('Начало', dayTitle(t.start))}</div><div>${row('Конец', dayTitle(t.end))}</div></div>` +
       row('Часовой пояс', t.tz) + row('Валюты', [t.curs[0] + ' — основная'].concat(t.curs.slice(1)).join(', ')) +
       row('План на день', t.morning ? 'Каждый день в ' + hm(t.morning) : 'Выключен') + row('Чат', t.chat ? 'Привязан' : 'Не привязан') + '</div>' +
       '<div class="card"><h3>Участники</h3><div class="crowd">' + S.d.people.map(p => who(p.name)).join('') + '</div></div>';
@@ -1082,7 +1082,7 @@
       return m.key ? 'Сохранено' : '«' + m.name.trim() + '» — в ' + (m.trip ? 'поездке и в компании' : 'компании');
     }),
     // 🗑 у поездки, человека из «Кто едет» и из компании — с вопросом. Строки остаются: поездка — «Завершена», человек — «Не едет»
-    // в поездке или «Удалён» в «Компании». Поездку и человека компании возвращает ↩ в «Корзине» на «Поездках», убранного из поездки — её правка
+    // в поездке или «Удалён» в «Компании». Поездку и человека компании возвращает ↩ на их экране (открыть — из «Корзины» на «Поездках»), убранного из поездки — её правка
     delTrip: () => ask('Удалить поездку?', 'Она пропадёт у всех участников, её можно восстановить.', true).then(yes => yes && run(async () => {
       const id = S.d.trip.id;
       setHome(await api('delTrip', { trip: id }));
@@ -1090,7 +1090,10 @@
       Object.assign(S, { view: 'home', tv: false, tf: null });
       scrollTo(0, 0);
     })),
-    undelTrip: id => ask('Восстановить поездку?', 'Она снова появится у всех участников.').then(yes => yes && run(async () => { setHome(await api('delTrip', { trip: id, restore: true })); })),
+    undelTrip: () => ask('Восстановить поездку?', 'Она снова появится у всех участников.').then(yes => yes && run(async () => {
+      setHome(await api('delTrip', { trip: S.d.trip.id, restore: true }));
+      S.d.trip.done = false; // экран тот же, в шапке снова 🗑
+    })),
     leave: key => ask('Удалить из поездки?', one().name + ' останется в расходах и балансе. Вернуть можно в правке поездки.', true).then(yes => yes && run(async () => {
       setData(await api('leave', { key }));
       S.one = '';
@@ -1106,7 +1109,7 @@
     // поездка
     newTrip: () => tripForm(null),
     // карточка на «Поездках»: поездка — тем же load, что при входе, и её экран. Список, ещё идущий с сервера, экран уже не трогает
-    aboutTrip: id => run(async () => { nav++; document.body.classList.remove('stale'); S.stale = false; setData(await api('load', { trip: id })); S.tv = true; scrollTo(0, 0); }),
+    aboutTrip: id => run(async () => { nav++; document.body.classList.remove('stale'); S.stale = false; setData(await api('load', { trip: id, bin: true })); S.tv = true; scrollTo(0, 0); }),
     editTrip: () => tripForm(S.d.trip),
     self: () => { S.tf.self = !S.tf.self; render(); },
     pick: k => { S.tf.pick[k] = !S.tf.pick[k]; render(); },
