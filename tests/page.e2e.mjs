@@ -161,6 +161,25 @@ assert.equal(await page.locator('.head .title').innerText(), 'Тестовая �
 // под названием — кто едет, день поездки, курсы и план на сегодня; вписать сумму «Рыбного ресторана» — в разделе
 assert.deepEqual((await page.locator('.head + .tools + .crowd .nm').allInnerTexts()).sort(), ['Аня · я', 'Борис', 'Вера', 'Глеб', 'Дина'], 'кто едет — сразу под названием');
 assert.equal(await page.locator('.crowd.scene svg').count() > 0, true, 'у поездки во Вьетнам — картинкой');
+// 🖼 у «Кто едет» — экран «Фон»: каждый день новый или всегда один; выбор помнит телефон
+{
+  const art = l => l.evaluate(e => e.querySelector('svg').innerHTML), day = await art(page.locator('.crowd.scene'));
+  const names = sel => page.locator(sel).evaluateAll(l => l.map(b => b.lastChild.textContent)); // у картинки ещё буквы кружков
+  await page.click('main > .tools [data-act=bg]');
+  assert.deepEqual(await names('.pick'), ['Мотобайки', 'Фонарики', 'Лодки', 'Ханой', 'Мост Дракона', 'Золотой мост', 'Лотосы']);
+  assert.deepEqual(await names('main [aria-pressed=true]'), ['Каждый день новый'], 'сначала — по кругу');
+  await page.locator('.pick', { hasText: 'Лотосы' }).click();
+  assert.deepEqual(await names('main [aria-pressed=true]'), ['Лотосы']);
+  const lotus = await art(page.locator('.pick[aria-pressed=true]'));
+  assert.notEqual(lotus, day, 'сегодня по кругу — не лотосы');
+  await page.click('[data-act=back]');
+  assert.equal(await art(page.locator('.crowd.scene')), lotus, 'на «Главной» — выбранный');
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('travel-bg-')).length), 1, 'помнит телефон');
+  await page.click('main > .tools [data-act=bg]');
+  await page.click('[data-act=pickBg][data-v=""]');
+  await page.click('[data-act=back]');
+  assert.equal(await art(page.locator('.crowd.scene')), day, 'снова по кругу');
+}
 assert.equal(flat([await page.locator('.crowd + .days').innerText()])[0], '4 день из 14 29%', 'день поездки — под «Кто едет»');
 assert.deepEqual(flat(await page.locator('main > .card:not(.conv, .crowd)').allInnerTexts()), ['9:00 Завтрак Отель 14:00 Выезд на пляж Холл отеля']);
 const pairRate = () => page.locator('.conv .rate').innerText();
@@ -203,7 +222,7 @@ assert.doesNotMatch(await main(), /Потрачено|Мой баланс/, 'и�
 assert.match((await page.locator('h3.day').allInnerTexts()).join('|'), /^Кто едет\|Курс ЦБ РФ на 13\.12\.2026\|Сегодня, \d\d\.\d\d\.\d{4}$/, 'заголовки — над карточками; дата — из ответа ЦБ');
 assert.deepEqual(flat(await page.locator('[data-act=ev]').allInnerTexts()).map(s => s.split(' ')[0]), ['9:00', '14:00'], 'только сегодняшнее');
 await level('Обзор', 2);
-assert.deepEqual(await page.locator('main > .tools .tool').evaluateAll(b => b.map(x => x.dataset.act)), ['man', 'preview', 'newEv'], '＋ у «Кто едет»; у «Сегодня» самолётик — слева от ＋');
+assert.deepEqual(await page.locator('main > .tools .tool').evaluateAll(b => b.map(x => x.dataset.act)), ['bg', 'man', 'preview', 'newEv'], '🖼 и ＋ у «Кто едет»; у «Сегодня» самолётик — слева от ＋');
 if (OUT) await shot('02-overview');
 // событие с главной — его карточка там же; карандаш и «Отмена» формы — снова карточка, «назад» — главная
 await page.click('[data-act=ev]');
@@ -1063,6 +1082,7 @@ await tf('am').check();
 assert.equal(await tf('morning').inputValue(), '08:00');
 assert.equal(await page.locator('a', { hasText: 'Выбрать группу' }).getAttribute('href'), 'https://t.me/example_trip_bot?startgroup=trip4', 'привязка чата — и в настройках поездки');
 assert.deepEqual((await page.locator('.card', { hasText: 'Участники' }).locator('span.who .nm').allInnerTexts()).sort(), ['Глеб', 'Ева', 'Жора', 'Зоя'], 'кто не едет, того нет и здесь');
+assert.equal(await page.locator('[data-act=bg]').count(), 0, 'не во Вьетнам — фон не сменить: кружки в ряд');
 await btn('Отмена').click();
 assert.deepEqual([await page.locator('h2').innerText(), await page.locator('[data-t]').count()], ['Горы', 0], '«Отмена» формы — экран поездки');
 await page.click('[data-act=back]');
