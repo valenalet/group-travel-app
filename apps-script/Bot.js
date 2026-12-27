@@ -36,7 +36,7 @@ function onUpdate_(update) {
 // /start trip<ID> в группе → ID чата в «Поездки»; возвращает ответ в чат
 function botBindChat_(id, chat, user) {
   const trip = tripById_(id), other = tripByChat_(chat);
-  if (!trip || trip.done) return 'Не нашёл такую поездку, или она уже завершена.';
+  if (!trip || trip.done) return 'Не нашёл такую поездку, или её удалили.';
   if (!allowed_(trip, user)) return 'Привязать чат может только участник поездки.';
   if (other && other.id !== trip.id) return 'Этот чат уже привязан к поездке «' + other.name + '». Для новой поездки заведи отдельную группу или отметь ту поездку завершённой.';
   try { queue_(10000, write => { write(); saveTripRow_({ id: trip.id, chat: String(chat) }); }); }

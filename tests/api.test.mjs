@@ -426,7 +426,7 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   assert.deepEqual(L, { today, me: 'Аня',
     trip: { id: '1', name: 'Тестовая поездка', curs: ['VND', 'USD', 'RUB'], start: L.trip.start, end: L.trip.end, tz: 'Asia/Ho_Chi_Minh', morning: '8:00', chat: true },
     bot: 'test_trip_bot',
-    people: [{ name: 'Аня', nick: '', ways: [] }, { name: 'Борис', nick: 'boris', ways: [] }, { name: 'Вера', nick: '', ways: [] }], sex: {}, photos: {},
+    people: [{ name: 'Аня', nick: '', ways: [] }, { name: 'Борис', nick: 'boris', ways: [] }, { name: 'Вера', nick: '', ways: [] }], away: [], sex: {}, photos: {},
     rates: { VND: 1, USD: 25000, RUB: 320 }, expenses: [], returns: [], cbrDay: '2026-12-13', ownRates: [],
     plan: [{ row: 2, id: 1, date: '2026-12-13', time: '9:00', what: 'Выезд', where: 'Отель', link: '', tag: [], going: [], notGoing: [], poll: false,
       status: 'Активно', by: '', editedBy: '', edited: '', note: '' },
@@ -654,28 +654,32 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   const card = (id, name, people) => ({ id, name, start: t1.start, end: t1.end, curs: ['VND', 'USD', 'RUB'], chat: true, people });
   const who = list => list.map(([name, nick = '']) => ({ name, nick }));
   assert.deepEqual(h, {
+    bin: [],
     trips: [card('1', 'Тестовая поездка', who([['Аня'], ['Борис', 'boris'], ['Вера'], ['Дина', '@Dina_Trip']])),
       card('2', 'Вторая поездка', who([['Аня'], ['Глеб'], ['Боря'], ['Динара', 'dina_trip'], ['вера']]))],
     // один человек из двух поездок — одна запись; сама Аня — первой; Telegram ID нет
     company: [['1:2', 'Аня'], ['1:3', 'Борис', 'boris'], ['1:4', 'Вера'], ['1:5', 'Дина', '@Dina_Trip'], ['2:3', 'Глеб']]
-      .map(([key, name, nick = ''], i) => ({ key, name, nick, sex: '', bday: '', ways: [], me: !i })),
+      .map(([key, name, nick = ''], i) => ({ key, name, nick, sex: '', bday: '', ways: [], me: !i, off: false })),
     canCreate: true, me: 'Аня', photos: {},
   });
   // Глеб — только во второй поездке: первой и людей из неё не видит
   const g = api(fake, GLEB, 'home', {});
   assert.deepEqual([g.trips.map(t => t.id), g.company.map(p => p.name), g.canCreate], [['2'], ['Глеб', 'Аня', 'Боря', 'Динара', 'вера'], true]);
   // Чужой: ни поездок, ни компании, создавать нельзя. Участник только завершённой поездки — создавать может
-  assert.deepEqual(api(fake, STRANGER, 'home', {}), { trips: [], company: [], canCreate: false, me: 'Ира', photos: {} });
+  assert.deepEqual(api(fake, STRANGER, 'home', {}), { trips: [], bin: [], company: [], canCreate: false, me: 'Ира', photos: {} });
   fake.book('trip-old');
   run(fake).setupTrip_('trip-old');
   fake.addRow('trip-old', 'Участники', { Имя: 'Дина', 'Telegram ID': 5 });
   fake.addRow('trip-old', 'Участники', { Имя: 'Глеб', 'Telegram ID': 4 });
-  // Люди завершённой поездки остаются в компании: из них собирают следующую
-  assert.deepEqual(api(fake, DINA, 'home', {}), { trips: [], company: [{ key: '3:2', name: 'Дина', nick: '', sex: '', bday: '', ways: [], me: true }, { key: '3:3', name: 'Глеб', nick: '', sex: '', bday: '', ways: [], me: false }], canCreate: true, me: 'Дина', photos: {} });
+  // Люди завершённой (удалённой) поездки остаются в компании: из них собирают следующую. Сама она — в «Корзине»
+  const t3 = run(fake).tripById_(3);
+  assert.deepEqual(api(fake, DINA, 'home', {}), { trips: [], bin: [{ id: '3', name: 'Прошлая поездка', start: t3.start, end: t3.end, curs: ['VND', 'USD', 'RUB'], chat: true,
+    people: [{ name: 'Дина', nick: '' }, { name: 'Глеб', nick: '' }] }], company: [{ key: '3:2', name: 'Дина', nick: '', sex: '', bday: '', ways: [], me: true, off: false },
+    { key: '3:3', name: 'Глеб', nick: '', sex: '', bday: '', ways: [], me: false, off: false }], canCreate: true, me: 'Дина', photos: {} });
   // Поездок нет совсем — создавать и собирать компанию может любой
   const empty = world();
   run(empty).setup();
-  assert.deepEqual(api(empty, STRANGER, 'home', {}), { trips: [], company: [{ key: 'me', name: 'Ира', nick: '', sex: '', bday: '', ways: [], me: true }], canCreate: true, me: 'Ира', photos: {} });
+  assert.deepEqual(api(empty, STRANGER, 'home', {}), { trips: [], bin: [], company: [{ key: 'me', name: 'Ира', nick: '', sex: '', bday: '', ways: [], me: true, off: false }], canCreate: true, me: 'Ира', photos: {} });
 }
 
 // ---------- новая поездка и правка поездки ----------
@@ -793,15 +797,15 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
 
   // Новый человек: строка «Компании», ни в одной таблице поездки его нет. Видит его только тот, кто добавил
   let h = put(ANYA, undefined, ' Ева ', 'Ж', 't.me/Eva_Trip');
-  assert.deepEqual([h.key, h.company.at(-1)], ['c:2', { key: 'c:2', name: 'Ева', nick: 'eva_trip', sex: 'Ж', bday: '', ways: [], me: false }]);
-  assert.deepEqual(company(), [['Ева', '', 'eva_trip', 'Ж', '', 1, '']]);
+  assert.deepEqual([h.key, h.company.at(-1)], ['c:2', { key: 'c:2', name: 'Ева', nick: 'eva_trip', sex: 'Ж', bday: '', ways: [], me: false, off: false }]);
+  assert.deepEqual(company(), [['Ева', '', 'eva_trip', 'Ж', '', 1, '', '']]);
   assert.deepEqual([list(VERA).map(p => p[1]), list(GLEB).map(p => p[1])], [['Вера', 'Аня', 'Борис'], ['Глеб', 'Аня']]);
 
   // Правка: себя — в обеих поездках, с записями; имя, ник и пол — и в «Компании», чтобы пол знали в следующих поездках
   fake.addRow('trip-2', 'Расходы', { ID: 1, 'За что': 'Ужин', Сумма: 10, Валюта: 'VND', Курс: 1, Платил: 'Аня', Статус: 'Активна', Записал: 'Аня' });
   h = put(ANYA, '1:2', 'Анна', 'Ж');
   assert.deepEqual([h.me, people('main')[0], people('trip-2')[0], fake.rowsOf('trip-2', 'Расходы')[0].Платил], ['Анна', ['Анна', '', 'Ж'], ['Анна', '', 'Ж'], 'Анна']);
-  assert.deepEqual(company().at(-1), ['Анна', 1, '', 'Ж', '', 1, '']);
+  assert.deepEqual(company().at(-1), ['Анна', 1, '', 'Ж', '', 1, '', '']);
   assert.deepEqual(api(fake, ANYA, 'load', { trip: '2' }).sex, { анна: 'Ж' });
 
   // День рождения — в «Компании», в поездках его нет; переименование его не трогает, пустой — стирает
@@ -849,7 +853,7 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
     [{ cur: 'RUB', bank: 'Т;Банк', num: '1' }], [{ cur: 'RUB', bank: 'Т-Банк', num: '1\n2' }], [{ cur: 'RUB', bank: 'Т-Банк', num: '1'.repeat(41) }],
     Array(11).fill({ cur: 'RUB', bank: 'Т-Банк', num: '1' })]) assert.throws(() => pay(bad), /«Куда переводить»/, JSON.stringify(bad));
   assert.equal(books(), quiet, 'ошибка — ничего не записано');
-  assert.equal(fake.tab('main', 'Компания')[0].pop(), 'Куда переводить'); // «Компания» старая, колонки ещё нет: допишется при записи
+  assert.deepEqual(fake.tab('main', 'Компания')[0].splice(-2), ['Куда переводить', 'Удалён']); // «Компания» старая, колонок ещё нет: допишутся при записи
   const two = [{ cur: 'RUB', bank: 'Т-Банк', num: '+7 900 000-12-34' }, { cur: 'VND', bank: 'Vietcombank', num: '9704 0000 0000 0000' }];
   h = pay([{ cur: 'rub', bank: ' Т-Банк ', num: '+7 900 000-12-34' }, two[1]], boris, '1');
   const text = 'RUB; Т-Банк; +7 900 000-12-34\nVND; Vietcombank; 9704 0000 0000 0000';
@@ -1102,6 +1106,60 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   delete fake.cache.ph2;
   assert.equal(api(fake, { id: 2, first_name: 'Борис', username: 'boris' }, 'load', { trip: '1' }).me, 'Борис');
   delete fake.fail.getUserProfilePhotos;
+}
+
+// ---------- 🗑: поездка — в «Корзину» и обратно, участник — «Не едет» (старые записи и долги — с ним), человек компании — «Удалён» ----------
+{
+  const fake = world();
+  setupTrips(fake);
+  const BORIS = { id: 2, first_name: 'Борис' }, books = () => JSON.stringify(fake.books);
+  const key = (user, name) => api(fake, user, 'home', {}).company.find(p => p.name === name).key;
+  // Поездка: удаляет любой её участник — «Завершена»: её нет в списках и по ней не пускают, а в «Корзине» она у всех её участников
+  assert.throws(() => api(fake, GLEB, 'delTrip', { trip: '1' }), /Нет доступа к поездке/);
+  let h = api(fake, BORIS, 'delTrip', { trip: '1' });
+  assert.deepEqual([h.trips, h.bin.map(t => t.id), fake.rowsOf('main', 'Поездки')[0].Завершена], [[], ['1'], 'да']);
+  h = api(fake, ANYA, 'home', {});
+  assert.deepEqual([h.trips.map(t => t.id), h.bin.map(t => [t.id, t.people.length])], [['2'], [['1', 3]]]);
+  assert.throws(() => api(fake, ANYA, 'load', { trip: '1' }), /Нет доступа к поездке/);
+  // Вернуть — тоже любой её участник; чужой — нет, уже возвращённую — «обнови страницу»
+  assert.throws(() => api(fake, GLEB, 'delTrip', { trip: '1', restore: true }), /Нет доступа к поездке/);
+  h = api(fake, VERA, 'delTrip', { trip: '1', restore: true });
+  assert.deepEqual([h.trips.map(t => t.id), h.bin, fake.rowsOf('main', 'Поездки')[0].Завершена], [['1'], [], '']);
+  assert.throws(() => api(fake, VERA, 'delTrip', { trip: '1', restore: true }), /обнови страницу/);
+
+  // Участник: Аня убирает Бориса — «Не едет». Его расход остаётся в долгах (away: страница считает и его), доступ у него есть
+  const exp = (payer, shares, more) => ({ trip: '1', kind: 'expense', data: Object.assign({ date: '2026-12-13', what: 'Ужин', amount: 300000, cur: 'VND',
+    payers: [{ name: payer }], shares: shares.map(name => ({ name })) }, more) });
+  api(fake, ANYA, 'save', exp('Борис', ['Аня', 'Борис', 'Вера']));
+  const said = () => { api(fake, ANYA, 'sendDebts', { trip: '1', cur: 'VND' }); return fake.sent.at(-1).text; }, debts = said();
+  assert.match(debts, /Аня<\/a> → Борис: 100 000 VND\n\n.*Вера<\/a> → Борис: 100 000 VND$/);
+  let L = api(fake, ANYA, 'leave', { trip: '1', key: key(ANYA, 'Борис') });
+  assert.deepEqual([L.people.map(p => p.name), L.away.map(p => p.name), fake.rowsOf('main', 'Участники')[1]['Не едет']], [['Аня', 'Вера'], ['Борис'], 'да']);
+  assert.deepEqual(run(fake).balances_(L.expenses, L.returns, L.people.concat(L.away).map(p => p.name)).balances, { Аня: -100000, Вера: -100000, Борис: 200000 });
+  assert.equal(said(), debts, 'в чат — те же долги');
+  assert.equal(api(fake, BORIS, 'load', { trip: '1' }).me, 'Борис', 'видит, кто ему должен');
+  assert.throws(() => api(fake, ANYA, 'leave', { trip: '1', key: key(ANYA, 'Борис') }), /обнови страницу/);
+  // В новую запись и план его не выбрать; старую запись с ним править можно — он в ней остаётся
+  const was = books();
+  assert.throws(() => api(fake, ANYA, 'save', exp('Аня', ['Аня', 'Борис'])), /«Участвовал»/);
+  assert.throws(() => api(fake, ANYA, 'savePlan', { trip: '1', data: { date: '2026-12-13', what: 'Ужин', tag: ['Борис'] } }), /«Участники»/);
+  assert.equal(books(), was);
+  api(fake, ANYA, 'save', Object.assign(exp('Борис', ['Аня', 'Борис', 'Вера'], { what: 'Ужин у моря' }), { id: 1 }));
+  assert.deepEqual(['За что', 'Платил', 'Доли'].map(k => fake.rowsOf('main', 'Расходы')[0][k]), ['Ужин у моря', 'Борис', 'Аня; Борис; Вера']);
+  // Вернуть — правкой поездки: та же строка без «Не едет», второй не появилось
+  L = api(fake, ANYA, 'saveTrip', { trip: '1', data: { name: 'Тестовая поездка', start: '2026-12-10', end: '2026-12-25', tz: 'Asia/Ho_Chi_Minh',
+    curs: ['VND', 'USD', 'RUB'], morning: '8:00', people: [{ key: key(ANYA, 'Борис') }] } });
+  assert.deepEqual([L.people.map(p => p.name), L.away, fake.rowsOf('main', 'Участники').map(p => p.Имя + ':' + p['Не едет'])], [['Аня', 'Борис', 'Вера'], [], ['Аня:', 'Борис:', 'Вера:']]);
+
+  // Компания: Аня удаляет Глеба — строки «Компании» у него не было, появилась с «Удалён». В поездке он остаётся, у себя самого — на месте; себя удалить нельзя
+  assert.throws(() => api(fake, STRANGER, 'delPerson', { key: '2:3' }), /^Error: Компанию может править только участник одной из поездок$/);
+  assert.throws(() => api(fake, ANYA, 'delPerson', { key: key(ANYA, 'Аня') }), /обнови страницу/);
+  const gleb = key(ANYA, 'Глеб');
+  h = api(fake, ANYA, 'delPerson', { key: gleb });
+  assert.deepEqual([h.company.filter(p => p.off).map(p => p.key), fake.rowsOf('main', 'Компания').map(p => [p.Имя, p['Telegram ID'], p.Добавил, p.Удалён])], [[gleb], [['Глеб', 4, 1, 'да']]]);
+  assert.deepEqual([api(fake, ANYA, 'load', { trip: '2' }).people.map(p => p.name), api(fake, GLEB, 'home', {}).company.map(p => p.name + ':' + p.off)], [['Аня', 'Глеб'], ['Глеб:false', 'Аня:false']]);
+  h = api(fake, ANYA, 'delPerson', { key: gleb, restore: true });
+  assert.deepEqual([h.company.find(p => p.key === gleb).off, fake.rowsOf('main', 'Компания')[0].Удалён], [false, '']);
 }
 
 console.log('api: all tests passed');

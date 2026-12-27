@@ -43,7 +43,7 @@ function allowed_(trip, user) {
   return ok;
 }
 
-// Кто едет: «Участники» без «Не едет». Только они платят, делят, тегаются и видны в балансе; доступ и имя — у всех строк
+// Кто едет: «Участники» без «Не едет». Только их выбирают в новые записи и план и тегают; в старых записях и долгах, доступ и имя — у всех строк
 function going_(people) { return people.filter(p => !p.away); }
 
 // Пускает в поездку → имя в «Участниках», иначе «Нет доступа к поездке». Делает её таблицу текущей.
@@ -122,7 +122,7 @@ function rename_(old, name) {
 // «Кто кому переводит» в текущей поездке, в валюте cur: долги по парам (pairDebts_, как на странице), текстом debtText_.
 // Для чата и для ассистента. rates — из rates_(trip)
 function tripDebts_(trip, rates, cur, html) {
-  const people = going_(readRows_('people', 'name'));
+  const people = readRows_('people', 'name');
   const pairs = pairDebts_(readRows_('expenses', 'id'), readRows_('returns', 'id'), people.map(p => p.name), rates, trip.curs);
   return debtText_(pairs.filter(p => p.amount), people, cur, rates, html);
 }
@@ -141,7 +141,8 @@ function myTrips_(user) {
 // Компания человека для стартового экрана и новой поездки: он сам (me, первым), люди всех его поездок, в том числе завершённых,
 // и добавленные в «Компанию». Один человек — одинаковый Telegram ID, если ID нет — одинаковый ник, иначе одинаковое имя.
 // key — его строка (поездка:строка, c:строка «Компании»): Telegram ID странице не уходит. at — его строки в поездках, rows — в «Компании».
-// trips — незавершённые (myTrips_) с «Участниками» в people. Таблица, которую не открыть, не мешает остальным.
+// trips — незавершённые (myTrips_), past — завершённые (удалённые), обе с «Участниками» в people. Таблица, которую не открыть, не мешает остальным.
+// off — «Удалён» в его строке «Компании»: на странице его нет в компании и в выборе для поездки, но key его находит.
 // canCreate — создавать поездки (таблицы на Диске владельца) и править компанию может участник любой поездки; пока поездок нет — любой
 function companyOf_(user) {
   flushWrites_(); // «Участники» читаем отдельными запросами, мимо кэша
@@ -154,7 +155,7 @@ function companyOf_(user) {
     : a.nick && b.nick ? cleanNick_(a.nick) === cleanNick_(b.nick) : norm_(a.name) === norm_(b.name));
   const find = p => (person_([p], user) ? all.find(x => x.me) : all.find(x => !x.me && same(x, p)));
   const add = (p, key) => {
-    const x = { key, name: p.name, id: p.id, nick: p.nick, sex: '', bday: '', ways: '', photo: '', me: !!person_([p], user), at: [], rows: [] };
+    const x = { key, name: p.name, id: p.id, nick: p.nick, sex: '', bday: '', ways: '', photo: '', me: !!person_([p], user), off: false, at: [], rows: [] };
     all.push(x);
     return x;
   };
@@ -178,14 +179,15 @@ function companyOf_(user) {
     if (!x) return;
     fill(x, p);
     x.rows.push(p.row);
+    if (p.off && !x.me) x.off = true; // себя удалить нельзя: и удалённый другими у себя на месте
   });
   if (!all.some(x => x.me)) add({ name: user.first_name, id: user.id, nick: user.username || '' }, 'me');
   all.sort((a, b) => b.me - a.me);
-  return { trips, all, canCreate: trips.length + past.length > 0 || !trips_().length };
+  return { trips, past, all, canCreate: trips.length + past.length > 0 || !trips_().length };
 }
 
 // Человек компании x (из all; нового там нет) → имя, ник, пол, куда переводить из o (нет поля — не меняем) сразу во всех его поездках и в «Компании»,
-// день рождения — только в ней.
+// день рождения и «Удалён» (off) — только в ней.
 // Занятое имя и ник не пройдут до первой записи. Только под очередью → номер строки «Компании» и имя, с которым он записан
 // shortcut: таблицы пишутся по очереди; обрыв посередине оставит в части поездок старое имя — сохранить ещё раз
 function savePerson_(user, all, x, o) {
@@ -200,7 +202,7 @@ function savePerson_(user, all, x, o) {
     if (other) rename_(p.name, name);
     writeRow_('people', { row: p.row, nick, sex, ways });
   });
-  const c = { name, id: x.id, nick: o.nick != null ? o.nick : cleanNick_(x.nick), sex: o.sex || x.sex, bday: o.bday, ways: o.ways != null ? o.ways : x.ways };
+  const c = { name, id: x.id, nick: o.nick != null ? o.nick : cleanNick_(x.nick), sex: o.sex || x.sex, bday: o.bday, ways: o.ways != null ? o.ways : x.ways, off: o.off };
   return { row: (x.rows.length ? x.rows.map(row => ({ row })) : [{ by: user.id }]).map(r => saveMainRow_(COMPANY, Object.assign(r, c)))[0], name };
 }
 
