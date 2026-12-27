@@ -2,7 +2,7 @@
 // Страница шлёт POST без ?s= телом-строкой {action, v, initData, trip, ...}; doPost (Main.js) передаёт его в apiPost_.
 // Ответ: {ok: true, result} или {ok: false, error, busy?}. Ответ ContentService уходит редиректом 302 — браузер проходит его сам.
 
-const API_VERSION = 10; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
+const API_VERSION = 11; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
 
 // Действие: (req, user, write) → result. Всё, что пишет в таблицу, сначала зовёт write()
 const API = {
@@ -12,7 +12,7 @@ const API = {
   save: (req, user, write) => {
     const trip = reqTrip_(req, user), me = access_(trip, user, write), key = tabOf_(req.kind);
     write();
-    const o = form_(req.kind, req.data || {}, trip), old = req.id ? record_(key, req.id) : null;
+    const old = req.id ? record_(key, req.id) : null, o = form_(req.kind, req.data || {}, trip, old);
     const off = old && norm_(old.status) === 'отменена' && !req.restore;
     o.rate = old && String(old.cur).trim().toUpperCase() === o.cur && Number(old.rate) > 0 ? old.rate : rates_(trip, write)[o.cur];
     const id = old ? old.id : Math.max(0, ...readRows_(key, 'id').map(r => Number(r.id) || 0)) + 1;
@@ -37,8 +37,7 @@ const API = {
     const old = record_('expenses', req.id), cur = String(old.cur).trim().toUpperCase(), total = Number(old.amount);
     if (norm_(old.status) === 'отменена') throw new Error('Расход удалён: сумму уже не вписать');
     const list = parseShares_(old.shares) || [], mine = list.find(s => norm_(s.name) === norm_(me));
-    // и не едущий: его нет в расчётах, даже если «Не едет» поставили руками, когда имя уже было в строке
-    if (!mine || !going_(readRows_('people', 'name')).some(p => p.name === me)) throw new Error('Тебя нет в этом расходе');
+    if (!mine) throw new Error('Тебя нет в этом расходе');
     if (!mine.wait) throw new Error('Твоя часть уже указана');
     const v = Number(req.amount), parts = splitExpense_(total, list, cur).parts || {};
     if (!(v > 0) || round_(v, decimals_(cur)) !== v) bad_('Моя часть');
@@ -50,15 +49,47 @@ const API = {
     return apiLoad_(trip, user, write);
   },
   // Стартовый экран: свои поездки с теми, кто едет, компания без Telegram ID (первым — сам), можно ли создать поездку и править компанию,
-  // me — имя, с которым создатель войдёт в новую поездку. В таблицы не пишет
+  // me — имя, с которым создатель войдёт в новую поездку. bin — удалённые («Завершена») поездки, где он есть; удалённые из компании — off. В таблицы не пишет
   home: (req, user) => {
-    const { trips, all, canCreate } = companyOf_(user);
+    const { trips, past, all, canCreate } = companyOf_(user);
+    const card = t => ({ id: t.id, name: t.name, start: t.start, end: t.end, curs: t.curs, chat: !!t.chat,
+      people: going_(t.people).map(p => ({ name: p.name, nick: p.nick })) });
     return {
-      trips: trips.map(t => ({ id: t.id, name: t.name, start: t.start, end: t.end, curs: t.curs, chat: !!t.chat,
-        people: going_(t.people).map(p => ({ name: p.name, nick: p.nick })) })),
-      company: canCreate ? all.map(p => ({ key: p.key, name: p.name, nick: p.nick, sex: p.sex, bday: p.bday, ways: parseWays_(p.ways), me: p.me })) : [],
-      canCreate, me: all[0].name, photos: photos_((canCreate ? all : []).concat(...trips.map(t => t.people))),
+      trips: trips.map(card), bin: past.map(card),
+      company: canCreate ? all.map(p => ({ key: p.key, name: p.name, nick: p.nick, sex: p.sex, bday: p.bday, ways: parseWays_(p.ways), me: p.me, off: p.off })) : [],
+      canCreate, me: all[0].name, photos: photos_((canCreate ? all : []).concat(...trips.concat(past).map(t => t.people))),
     };
+  },
+  // 🗑 на экране поездки: «Завершена» — её нет ни в списках, ни у бота, а в «Корзине» её видят все её участники; restore — снова в списках. Ответ — как home
+  delTrip: (req, user, write) => {
+    const trip = tripById_(req.trip);
+    if (!req.restore) access_(trip, user, write);
+    else if (!trip || !trip.done || !allowed_(trip, user)) throw new Error(trip && !trip.done ? 'Поездка уже восстановлена: обнови страницу' : 'Нет доступа к поездке');
+    write();
+    saveTripRow_({ id: trip.id, done: req.restore ? '' : 'да' });
+    return API.home(req, user);
+  },
+  // 🗑 на странице человека компании: «Удалён» в его строках «Компании» (нет строки — новая). Из компании и выбора для новой поездки он пропадает
+  // у всех, кому виден через эти строки, в поездках остаётся. restore — снова в компании. Ответ — как home
+  delPerson: (req, user, write) => {
+    write();
+    const { all, canCreate } = companyOf_(user), x = all.find(p => p.key === String(req.key));
+    if (!canCreate) throw new Error('Компанию может править только участник одной из поездок');
+    if (!x || x.me) throw new Error('Этого человека уже нет в компании: обнови страницу');
+    savePerson_(user, all, x, { off: req.restore ? '' : 'да' });
+    return API.home(req, user);
+  },
+  // 🗑 на странице человека из «Кто едет»: «Не едет» (going_) — его нет в «Кто едет» и в выборе для новых записей и плана, а в старых записях
+  // и долгах он остаётся. Вернуть — правкой поездки (saveTrip): он снова в «Из компании». key — из компании: имя в поездке бывает другим
+  leave: (req, user, write) => {
+    const trip = reqTrip_(req, user);
+    access_(trip, user, write);
+    write();
+    const x = companyOf_(user).all.find(p => p.key === String(req.key)), a = x && x.at.find(a => a.trip.id === trip.id);
+    if (!a || a.p.away) throw new Error('Этого человека уже нет в поездке: обнови страницу');
+    at_(trip);
+    writeRow_('people', { row: a.p.row, away: 'да' });
+    return apiLoad_(trip, user, write);
   },
   // Человек компании: новый (key нет) или правка. Правка меняет его сразу во всех поездках. Ответ — как home, key — кого сохранили.
   // trip — со страницы поездки: новый (＋ в «Кто едет») — ещё и в её «Участники», в load — она после записи
@@ -94,14 +125,16 @@ const API = {
     const main = !old || o.curs[0] !== old.curs[0], need = o.curs.filter(c => main || !old.curs.includes(c));
     const cbr = need.length && cbr_(), got = cbr ? mainRates_(cbr.rub, o.curs) : {}, miss = need.find(c => !(got[c] > 0));
     if (miss) throw new Error('ЦБ не дал курс ' + miss + ': проверь код валюты или попробуй позже');
-    // Люди — только из компании: страница шлёт key, остальное (Telegram ID, ник, пол) — у сервера
+    // Люди — только из компании: страница шлёт key, остальное (Telegram ID, ник, пол) — у сервера. back — его строка в этой поездке
+    // с «Не едет» (убрали 🗑): её и возвращаем, а не вписываем второй раз
     const adds = (Array.isArray(d.people) ? d.people : bad_('Участники')).map(x => {
       const p = all.find(c => c.key === String(x && x.key));
       if (!p) throw new Error('Этого человека уже нет в компании: обнови страницу');
-      return { name: p.name, id: p.id, nick: cleanNick_(p.nick), sex: p.sex, ways: p.ways };
+      const back = old && p.at.find(a => a.trip.id === old.id);
+      return { name: p.name, id: p.id, nick: cleanNick_(p.nick), sex: p.sex, ways: p.ways, back: back && back.p.row };
     }).sort((a, b) => (a.id ? 1 : 0) - (b.id ? 1 : 0)); // с Telegram ID — после: register_ сам обойдёт занятое имя
     const names = people.slice();
-    adds.filter(x => !x.id).forEach(x => {
+    adds.filter(x => !x.id && !x.back).forEach(x => {
       x.name = freeName_(x.name, names);
       const twin = x.nick && names.find(p => cleanNick_(p.nick) === x.nick);
       if (twin) throw new Error('Ник @' + x.nick + ' уже у «' + twin.name + '»');
@@ -118,7 +151,7 @@ const API = {
     } else if (main) { // курсы и свои курсы были в прежней основной валюте: rates_ возьмёт новые у ЦБ
       readRows_('rates', 'cur').forEach(r => writeRow_('rates', { row: r.row, own: '', updated: '' }));
     }
-    adds.forEach(x => (x.id ? register_({ id: x.id, first_name: x.name, username: x.nick }, { sex: x.sex, ways: x.ways }) : writeRow_('people', { name: x.name, nick: x.nick, sex: x.sex, ways: x.ways })));
+    adds.forEach(x => (x.back ? writeRow_('people', { row: x.back, away: '' }) : x.id ? register_({ id: x.id, first_name: x.name, username: x.nick }, { sex: x.sex, ways: x.ways }) : writeRow_('people', { name: x.name, nick: x.nick, sex: x.sex, ways: x.ways })));
     // Создатель в «Участниках» и когда не едет: по строке его пускают в поездку, узнают в чате и не вписывают заново
     const self = all.find(p => p.me);
     if (!old) register_(Object.assign({}, user, { first_name: self.name }), { away: d.self === false ? 'да' : null, sex: self.sex, ways: self.ways });
@@ -180,7 +213,7 @@ const API = {
     if (!trip.chat) throw new Error('У поездки нет чата: впиши его ID в «Поездки»');
     const own = req.text == null ? null : String(req.text).trim();
     if (own != null && (!own || own.length > 4096)) bad_('Текст для чата'); // длиннее Telegram не примет
-    const text = html => (own == null ? tripDebts_(trip, rates, cur, html) : html ? debtMentions_(own, going_(readRows_('people', 'name'))) : own), msg = { chat_id: trip.chat, text: text(true) }, bot = prop_('BOT_USERNAME');
+    const text = html => (own == null ? tripDebts_(trip, rates, cur, html) : html ? debtMentions_(own, readRows_('people', 'name')) : own), msg = { chat_id: trip.chat, text: text(true) }, bot = prop_('BOT_USERNAME');
     // В группе кнопку приложения Telegram не разрешает — кнопка-ссылка открывает его сразу на балансе этой поездки
     if (bot) msg.reply_markup = { inline_keyboard: [[{ text: 'Открыть баланс', url: 'https://t.me/' + bot + '?startapp=' + trip.id + '-balance' }]] };
     if (!sendSafe_(msg, text(false))) throw new Error('Telegram не принял сообщение, попробуй ещё раз');
@@ -249,7 +282,7 @@ function photos_(list) {
 function reqTrip_(req, user) { return req.trip ? tripById_(req.trip) : myTrips_(user)[0] || null; }
 
 // Баланс страница считает сама из expenses, returns и rates тем же Logic.js — сервер отдаёт только строки.
-// people — кто едет: me не едущего в нём нет
+// people — кто едет: me не едущего в нём нет; away — остальные строки «Участников»: их старые записи и долги считаются
 function apiLoad_(trip, user, write) {
   const me = access_(trip, user, write), rates = rates_(trip, write);
   // Незнакомое имя в расходе или возврате (правка руками) — новый участник: строка сразу в долгах, а лишнего удаляют из «Участников» и правят запись
@@ -272,6 +305,7 @@ function apiLoad_(trip, user, write) {
     trip: { id: trip.id, name: trip.name, curs: trip.curs, start: trip.start, end: trip.end, tz: trip.tz,
       morning: trip.morning == null ? '' : hhmm_(trip.morning / 1440), chat: !!trip.chat },
     people: people.map(p => ({ name: p.name, nick: p.nick, ways: parseWays_(p.ways) })), // ways — куда ему переводить: «Отдать», возвраты
+    away: everyone.filter(p => p.away).map(p => ({ name: p.name, nick: p.nick, ways: parseWays_(p.ways) })),
     sex: Object.fromEntries(everyone.filter(p => sex_(p.sex)).map(p => [norm_(p.name), sex_(p.sex)])), // и не едущих: они записывают и правят
     photos: photos_(everyone),
     rates, expenses, returns,
@@ -335,10 +369,11 @@ function record_(key, id) {
   return r;
 }
 
-// Форма → поля строки. Имена — тех, кто едет (going_), валюта — из валют поездки. Доли и плательщиков пишем всегда списком имён:
-// «пусто = все» добавило бы к старым расходам тех, кто пришёл в поездку позже
-function form_(kind, d, trip) {
-  const names = going_(readRows_('people', 'name')).map(p => p.name);
+// Форма → поля строки. Имена — тех, кто едет (going_), и не едущих, уже записанных в этой записи old: правка их не теряет.
+// Валюта — из валют поездки. Доли и плательщиков пишем всегда списком имён: «пусто = все» добавило бы к старым расходам тех, кто пришёл в поездку позже
+function form_(kind, d, trip, old) {
+  const was = old ? [old.payer, old.shares, old.from, old.to].flatMap(t => (parseShares_(t) || []).map(s => norm_(s.name))) : [];
+  const names = readRows_('people', 'name').filter(p => !p.away || was.includes(norm_(p.name))).map(p => p.name);
   const person = (v, field) => (names.includes(v) ? v : bad_(field));
   const cur = trip.curs.includes(d.cur) ? d.cur : bad_('Валюта');
   // Точнее валюты (у процентов — сотых) нельзя: в таблице и в тексте долей число округлилось бы не так, как его проверили

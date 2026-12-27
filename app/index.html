@@ -140,6 +140,11 @@
   .title { display: block; font-size: 17px; line-height: 22px; }
   button.card { display: block; width: 100%; text-align: left; }
   /* стартовый экран: поездки посередине экрана — до верхнего края тянуться неудобно. 96px — отступы main */
+  .card.trip.off { display: flex; align-items: center; gap: 12px; } /* удалённая поездка в «Корзине»: бледная, справа ↩ */
+  .card.trip.off .grow { opacity: .5; }
+  .card.trip.off .title, .who.gone .nm { text-decoration: line-through; }
+  .who.gone .ava { opacity: .45; }
+  .who.gone .nm { opacity: .6; }
   .home { display: grid; align-content: center; min-height: calc(100vh - 96px - env(safe-area-inset-bottom)); }
   /* название на «Главной» — кнопка списка поездок: стрелка вниз, открыт — вверх */
   .head [data-act=choose] { text-align: left; }
@@ -295,7 +300,7 @@
 <div id="toast" hidden></div>
 <div id="swipe" hidden aria-hidden="true">‹</div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=82"></script>
-<script src="app.js?v=82"></script>
+<script src="../apps-script/Logic.js?v=83"></script>
+<script src="app.js?v=83"></script>
 </body>
 </html>
