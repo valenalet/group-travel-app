@@ -527,8 +527,11 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   assert.deepEqual(row('Расходы', 2), Object.assign({}, E1, { Статус: 'Отменена', Изменил: 'Вера' }));
   assert.equal(r.expenses[0].status, 'Отменена');
   assert.deepEqual(bal(r), { Аня: 400000, Борис: -150000, Вера: -250000, Глеб: 0 });
-  // Отменённую не исправить, вторая отмена ничего не пишет, чужой ID — ошибка
-  fail(anya, 'save', exp({}, { id: 1 }), /отменена/);
+  // Отменённая правится и остаётся отменённой, вне баланса; вторая отмена ничего не пишет, чужой ID — ошибка
+  r = ok(anya, 'save', exp({ note: 'дубль' }, { id: 1 }));
+  assert.deepEqual([row('Расходы', 2).Статус, row('Расходы', 2).Изменил, row('Расходы', 2).Комментарий], ['Отменена', 'Аня', 'дубль']);
+  assert.deepEqual(bal(r), { Аня: 400000, Борис: -150000, Вера: -250000, Глеб: 0 });
+  r = ok(anya, 'save', exp({}, { id: 1 })); // комментарий — обратно
   const cancelled = books();
   ok(anya, 'cancel', { kind: 'expense', id: 1 });
   assert.equal(books(), cancelled);
@@ -947,12 +950,22 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   r = api(fake, ANYA, 'savePlan', { trip: '2', data: Object.assign({}, ev, { tag: ['Глеб'] }) });
   assert.deepEqual([r.id, r.warning, polls().length, fake.rowsOf('trip-2', 'План').map(p => p.Что)], [1, 'Опрос не отправлен: у поездки нет чата', n, ['Музей']]);
 
-  // Отмена: статус, кто и когда; строка остаётся, в load её нет, исправить нельзя
+  // Удаление («Удалить» = cancel): статус, кто и когда; строка остаётся, в load — со статусом (страница зачёркивает), исправить нельзя
   r = api(fake, VERA, 'cancel', { trip: '1', kind: 'plan', id: 2 });
   assert.deepEqual(cells('main', 3), Object.assign({}, P2, { Время: '', Что: 'Музей истории', 'Кого тегнуть': '', Статус: 'Отменено', Изменил: 'Вера', Комментарий: '' }));
-  assert.deepEqual(r.plan.map(p => p.id), [1, 3, 4, 5]);
-  assert.deepEqual(api(fake, ANYA, 'load', { trip: '1' }).plan.map(p => p.id), [1, 3, 4, 5]);
-  assert.throws(() => api(fake, ANYA, 'savePlan', { trip: '1', id: 2, data: ev }), /Событие отменено/);
+  const st = x => x.plan.map(p => p.id + ' ' + p.status);
+  assert.deepEqual(st(r), ['1 Активно', '2 Отменено', '3 Активно', '4 Активно', '5 Активно']);
+  assert.deepEqual(st(api(fake, ANYA, 'load', { trip: '1' })), st(r));
+  // правка удалённого: остаётся удалённым; опрос (у «Пляжа» его ещё нет) не уходит
+  api(fake, VERA, 'cancel', { trip: '1', kind: 'plan', id: 5 });
+  const asked = polls().length;
+  r = api(fake, ANYA, 'savePlan', { trip: '1', id: 5, data: Object.assign({}, ev, { what: 'Пляж у отеля' }) });
+  assert.deepEqual([cells('main', 6).Что, cells('main', 6).Статус, cells('main', 6).Изменил, cells('main', 6).Опрос, polls().length, st(r)[4]],
+    ['Пляж у отеля', 'Отменено', 'Аня', '', asked, '5 Отменено']);
+  // ↩ — savePlan с restore: снова «Активно», кто восстановил; опрос у события уже был — второй не уходит
+  const sent = polls().length;
+  r = api(fake, ANYA, 'savePlan', { trip: '1', id: 2, restore: true, data: Object.assign({}, ev, { what: 'Музей истории', time: '', tag: [], note: '' }) });
+  assert.deepEqual([cells('main', 3).Статус, cells('main', 3).Изменил, polls().length, st(r)[1]], ['Активно', 'Аня', sent, '2 Активно']);
 }
 
 // ---------- комментарий, «впишет сам» («Имя: ?») и fillShare ----------
@@ -1012,7 +1025,7 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   // Отменённый — не вписать
   save(ANYA, {}, 2);
   api(fake, ANYA, 'cancel', { trip: '1', kind: 'expense', id: 2 });
-  assert.throws(() => api(fake, BORIS, 'fillShare', { trip: '1', id: 2, amount: 1 }), /^Error: Расход отменён: сумму уже не вписать$/);
+  assert.throws(() => api(fake, BORIS, 'fillShare', { trip: '1', id: 2, amount: 1 }), /^Error: Расход удалён: сумму уже не вписать$/);
 }
 
 // ---------- долги по парам в чат: кто кому за свои расходы, а не меньше переводов; возврат — когда получатель подтвердил ----------

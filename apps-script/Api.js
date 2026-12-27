@@ -2,25 +2,26 @@
 // Страница шлёт POST без ?s= телом-строкой {action, v, initData, trip, ...}; doPost (Main.js) передаёт его в apiPost_.
 // Ответ: {ok: true, result} или {ok: false, error, busy?}. Ответ ContentService уходит редиректом 302 — браузер проходит его сам.
 
-const API_VERSION = 9; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
+const API_VERSION = 10; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
 
 // Действие: (req, user, write) → result. Всё, что пишет в таблицу, сначала зовёт write()
 const API = {
   load: (req, user, write) => apiLoad_(reqTrip_(req, user), user, write),
   // Новая запись (id нет) или правка той же строки. Курс фиксируется при записи: при правке прежний, если валюта та же.
-  // Отменённую — только с restore: она снова «Активна». Без него — ошибка: пока правил, запись отменил другой
+  // Удалённая («Отменена») правится и остаётся удалённой; с restore — снова «Активна»
   save: (req, user, write) => {
     const trip = reqTrip_(req, user), me = access_(trip, user, write), key = tabOf_(req.kind);
     write();
     const o = form_(req.kind, req.data || {}, trip), old = req.id ? record_(key, req.id) : null;
-    if (old && norm_(old.status) === 'отменена' && !req.restore) throw new Error('Запись отменена: её уже не исправить');
+    const off = old && norm_(old.status) === 'отменена' && !req.restore;
     o.rate = old && String(old.cur).trim().toUpperCase() === o.cur && Number(old.rate) > 0 ? old.rate : rates_(trip, write)[o.cur];
     const id = old ? old.id : Math.max(0, ...readRows_(key, 'id').map(r => Number(r.id) || 0)) + 1;
     const now = stamp_(trip); // одно на обе колонки: у новой записи «Записано» = «Изменено» — её не меняли
-    writeRow_(key, Object.assign(old ? { row: old.row } : { id, by: me, created: now }, o, { status: 'Активна', editedBy: me, edited: now }));
+    writeRow_(key, Object.assign(old ? { row: old.row } : { id, by: me, created: now }, o, { status: off ? 'Отменена' : 'Активна', editedBy: me, edited: now }));
     return Object.assign({ id }, apiLoad_(trip, user, write));
   },
-  // Строки не удаляются: статус «Отменена» (у события — «Отменено»), чтобы номера не повторялись и было видно, кто отменил
+  // «Удалить» на странице. Строки не удаляются: статус «Отменена» (у события — «Отменено»), чтобы номера не повторялись, было видно, кто удалил,
+  // и запись можно было восстановить (save, savePlan с restore)
   cancel: (req, user, write) => {
     const trip = reqTrip_(req, user), me = access_(trip, user, write), key = req.kind === 'plan' ? 'plan' : tabOf_(req.kind);
     const status = key === 'plan' ? 'Отменено' : 'Отменена';
@@ -34,7 +35,7 @@ const API = {
     const trip = reqTrip_(req, user), me = access_(trip, user, write);
     write();
     const old = record_('expenses', req.id), cur = String(old.cur).trim().toUpperCase(), total = Number(old.amount);
-    if (norm_(old.status) === 'отменена') throw new Error('Расход отменён: сумму уже не вписать');
+    if (norm_(old.status) === 'отменена') throw new Error('Расход удалён: сумму уже не вписать');
     const list = parseShares_(old.shares) || [], mine = list.find(s => norm_(s.name) === norm_(me));
     // и не едущий: его нет в расчётах, даже если «Не едет» поставили руками, когда имя уже было в строке
     if (!mine || !going_(readRows_('people', 'name')).some(p => p.name === me)) throw new Error('Тебя нет в этом расходе');
@@ -137,11 +138,11 @@ const API = {
       tag: [].concat(d.tag || []).map(n => (names.includes(n) ? n : bad_('Участники'))).join(', '),
       note: String(d.note == null ? '' : d.note).trim().slice(0, 500) };
     const old = req.id ? record_('plan', req.id) : null;
-    if (old && norm_(old.status) === 'отменено') throw new Error('Событие отменено: его уже не исправить');
+    const off = old && norm_(old.status) === 'отменено' && !req.restore; // удалённое правится и остаётся удалённым, без опроса; с restore — снова «Активно»
     const id = old ? old.id : Math.max(0, ...readRows_('plan', 'id').map(r => Number(r.id) || 0)) + 1;
-    writeRow_('plan', Object.assign(o, old ? { row: old.row } : { id, status: 'Активно', by: me }, { editedBy: me, edited: stamp_(trip) }));
+    writeRow_('plan', Object.assign(o, old ? { row: old.row } : { id, by: me }, { status: off ? 'Отменено' : 'Активно', editedBy: me, edited: stamp_(trip) }));
     let warning;
-    if (d.poll && !(old && String(old.poll).trim())) {
+    if (d.poll && !off && !(old && String(old.poll).trim())) {
       // Под очередью, хоть это и Telegram: иначе два сохранения разом прислали бы в чат два опроса. Событие уже записано (tg_)
       const question = (dmy_(o.date) + (o.time ? ' ' + o.time : '') + ' — ' + [o.what, o.where].filter(Boolean).join(', ')).slice(0, 300);
       let res;
@@ -275,7 +276,7 @@ function apiLoad_(trip, user, write) {
     photos: photos_(everyone),
     rates, expenses, returns,
     cbrDay: R.map(r => isoOf_(r.day)).filter(Boolean).sort().pop() || '', ownRates: R.filter(r => num_(r.own) > 0).map(r => String(r.cur).trim().toUpperCase()),
-    plan: readRows_('plan', 'what').filter(p => norm_(p.status) !== 'отменено').map(p => Object.assign(p, {
+    plan: readRows_('plan', 'what').map(p => Object.assign(p, { // и удалённые («Отменено»): в «Плане» страница рисует их зачёркнутыми
       date: isoOf_(p.date), time: hhmm_(p.time), tag: list(p.tag), going: list(p.going), notGoing: list(p.notGoing),
       poll: String(p.poll).trim() !== '', status: canon_(p.status || 'Активно', ['Активно', 'Отменено']), edited: isoOf_(p.edited, true) })),
   };
