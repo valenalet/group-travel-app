@@ -187,7 +187,7 @@
       `<label>День рождения</label><input type="date" data-m="bday" min="1900-01-01" max="${utcToday()}" value="${esc(m.bday)}">` +
       '<label>Ник в Telegram</label>' + text('nick', '@ник', 'autocapitalize="off" spellcheck="false"') +
       '<div class="hint" style="margin-top:6px">По нику бот узнает человека, когда тот откроет приложение</div>' +
-      (m.key ? '<div class="hint" style="margin-top:6px">Имя и пол изменятся во всех поездках</div>' : m.trip ? '<div class="hint" style="margin-top:6px">Человек появится в этой поездке и в компании</div>' : '') + '</div>' +
+      (!m.key && m.trip ? '<div class="hint" style="margin-top:6px">Человек появится в этой поездке и в компании</div>' : '') + '</div>' +
       waysHtml() + '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="saveMan">Сохранить</button>';
   }
   // «Куда переводить»: способ — валюта, банк и ✕ строкой, ниже номер. Поля — data-way (номер способа) и data-wk (что в нём)
@@ -198,8 +198,7 @@
       `<select data-way="${i}" data-wk="cur" aria-label="Валюта">${curs.map(c => `<option${c === w.cur ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` +
       inp(i, 'bank', w.bank, 'Банк', '') + tool('wayDel', i, svg(X_D), 'Убрать способ') + '</div>' +
       inp(i, 'num', w.num, 'Номер карты, телефона или счёта', ' inputmode="text"') + '</div>').join('') +
-      `<button class="btn small ghost" data-act="wayAdd">＋ ${S.man.ways.length ? 'Ещё способ' : 'Добавить способ'}</button>` +
-      '<div class="hint" style="margin-top:6px">Увидят участники поездок с этим человеком — в «Балансе», когда отдают ему долг, и в возвратах</div></div>';
+      `<button class="btn small ghost" data-act="wayAdd">＋ ${S.man.ways.length ? 'Ещё способ' : 'Добавить способ'}</button></div>`;
   }
 
   // Экран поездки (S.tv): о ней без правки; карандаш — форма (её «Закрыть» и «Сохранить» вернут сюда), ✕ — «Поездки»
@@ -384,7 +383,7 @@
     const calc = document.getElementById('calc'), save = document.getElementById('save');
     if (!save) return;
     const fill = sub() === 'fill', c = S.man ? manCheck() : S.tf ? tripCheck() : fill ? fillCheck() : planLike() && S.ev ? evCheck() : check();
-    save.disabled = S.stale || !c.data;
+    save.disabled = S.stale || !c.data && !S.man; // у человека «Сохранить» нажимается всегда: что не так — всплывёт (saveMan)
     if (fill) {
       // у кого своей суммы нет — его доля заново, «Осталось» — тем, кто ещё не вписал. «Сохранить» — когда есть что: правка или ждём сумм
       const { was, list, parts, left } = fillOf(), l = $app.querySelector('.left input');
@@ -393,7 +392,7 @@
       save.hidden = c.error === '' && !was.some(s => s.wait);
     }
     calc.className = 'calc' + (c.error ? ' err' : ' hint');
-    calc.innerHTML = c.error ? esc(c.error) : c.parts ? owesHtml(c) : '';
+    calc.innerHTML = c.error && !S.man ? esc(c.error) : c.parts ? owesHtml(c) : '';
     const pay = sub() === 'f' && S.kind === 'return' && $app.querySelector('.pay'); // правка возврата: сумма или валюта записи — «В другой валюте» заново
     if (pay) pay.outerHTML = retPay(num_(S.f.amount) || 0, S.f.cur, S.f.to);
     // пустое поле с остатком (rest) — по мере ввода; поле, где сейчас печатают, не трогаем
@@ -1040,7 +1039,9 @@
     wayDel: i => { S.man.ways.splice(i, 1); render(); },
     // новый человек из формы поездки сразу в ней отмечен
     saveMan: () => run(async () => {
-      const m = S.man, { load, ...r } = await api('savePerson', { key: m.key || undefined, trip: m.trip || undefined, data: manCheck().data });
+      const m = S.man, c = manCheck();
+      if (!c.data) throw new Error(c.error || 'Впиши имя');
+      const { load, ...r } = await api('savePerson', { key: m.key || undefined, trip: m.trip || undefined, data: c.data });
       setHome(r);
       if (load) setData(load);
       if (S.tf && !m.key) S.tf.pick[r.key] = true;
