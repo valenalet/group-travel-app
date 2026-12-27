@@ -676,28 +676,34 @@ await got.click();
 assert.equal(await page.locator('h2').innerText(), 'Возврат');
 await page.click('[data-act=back]');
 assert.ok(yr > 0 && await scrolled() === yr, '‹ из возврата — туда же в «Историю возвратов»');
-// ошибся — «Отменить» в форме возврата, с вопросом: долг Борису снова с ✓; возврат остаётся в «Истории» — бледный, с ✕
-const undone = dialogs.length;
+// ошибся — открыть возврат: ↩ «Вернуть обратно» в шапке, слева от карандаша, — сразу, без вопроса и подсказки: долг Борису снова с ✓.
+// Остаёмся на экране — уже с «Восстановить», без ↩; в «Истории» строка бледная, с ✕
+const undone = dialogs.length, heads = () => page.locator('h2 ~ button').evaluateAll(l => l.map(b => b.dataset.act));
+const quiet = () => page.evaluate(() => { const t = document.getElementById('toast'); t.hidden = true; t.textContent = ''; });
+assert.equal(await page.locator('.ret button').count(), 0, 'в строках «Истории» кнопок нет');
 await ret('Аня', 'Борис').click();
-await page.click('[data-act=edit]');
-await btn('Отменить').click();
-await toast(/^Возврат #\d+ отменён$/);
-assert.deepEqual([dialogs.length, await page.locator('h2').innerText(), await btn('Восстановить').count()], [undone + 1, 'Возврат', 1], 'после отмены — его экран');
+assert.deepEqual(await heads(), ['undoRet', 'edit', 'close']);
+if (OUT) await shot('07b-ret-undo');
+await quiet();
+await page.click('[data-act=undoRet]');
+await btn('Восстановить').waitFor();
+assert.deepEqual([dialogs.length, await page.locator('#toast').isHidden(), await page.locator('h2').innerText(), await heads()],
+  [undone, true, 'Возврат', ['edit', 'close']], 'без вопроса и подсказки; тот же экран');
 await page.click('[data-act=close]');
 assert.deepEqual([await gives(), (await rets())[0], await ret('Аня', 'Борис').getAttribute('class')], [['Борис -860 000 VND ✓'], 'Аня → Борис 860 000 VND Отменён', 'item tap ret off']);
-// передумал — «Восстановить» прямо на экране возврата: снова в долгах. И отменяем обратно: долг Борису нужен дальше
+// передумал — «Восстановить»: снова в долгах, в шапке снова ↩; в форме возврата «Отменить» нет
 await ret('Аня', 'Борис').click();
 await btn('Восстановить').click();
 await toast(/^Возврат #\d+ восстановлен$/);
-assert.equal(await btn('Восстановить').count(), 0);
-await page.click('[data-act=close]');
-assert.deepEqual([await gives(), (await rets())[0]], [[], 'Аня → Борис 860 000 VND Учтён']);
-await ret('Аня', 'Борис').click();
+assert.deepEqual([await btn('Восстановить').count(), await heads()], [0, ['undoRet', 'edit', 'close']]);
 await page.click('[data-act=edit]');
-await btn('Отменить').click();
-await toast(/отменён$/);
+assert.equal(await page.locator('[data-act=cancel]').count(), 0, 'в форме возврата «Отменить» нет');
 await page.click('[data-act=close]');
-assert.deepEqual(await gives(), ['Борис -860 000 VND ✓']);
+// и снова ↩: долг Борису нужен дальше
+await page.click('[data-act=undoRet]');
+await btn('Восстановить').waitFor();
+await page.click('[data-act=close]');
+assert.deepEqual([await gives(), (await rets())[0]], [['Борис -860 000 VND ✓'], 'Аня → Борис 860 000 VND Отменён']);
 if (OUT) await shot('07b-history');
 // в чат — долги всех, не только мои: сначала текст, как уйдёт, его можно поправить, потом отправка. Строки одного должника — блоком,
 // блоки — через пустую строку

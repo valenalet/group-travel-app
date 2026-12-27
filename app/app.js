@@ -55,7 +55,7 @@
   const keep = d => store('trip-' + d.trip.id, JSON.stringify(d));
   // Пока данные прошлого запуска: дата и всё, что пишет в таблицу, неактивны — их «Сегодня» могло быть вчерашним
   // ＋ человека — тоже: открытая форма разошлась бы со списком, который ещё идёт с сервера. Карточка поездки — нет: её форму editTrip грузит заново
-  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=restore], [data-act=send], [data-act=paid], [data-act=man]';
+  const STALE = '[data-k=date], #save, [data-act=cancel], [data-act=cancelEv], [data-act=restore], [data-act=undoRet], [data-act=send], [data-act=paid], [data-act=man]';
 
   const pause = i => new Promise(ok => setTimeout(ok, 1000 * 2 ** i));
   // Ответ сервера {ok, result} или {ok: false, error, busy?}; тестовый режим отвечает так же
@@ -373,7 +373,7 @@
       h += '<label>Комментарий</label>' + done(`<textarea data-k="note" rows="2" maxlength="500" placeholder="Необязательно">${esc(f.note)}</textarea>`);
     }
     h += `</div><div id="calc" class="calc"></div><button id="save" class="btn" data-act="save">${off ? 'Восстановить' : 'Сохранить'}</button>`;
-    if (S.edit) h += off ? '' : '<button class="btn danger" data-act="cancel">Отменить</button>';
+    if (S.edit) h += off || ret ? '' : '<button class="btn danger" data-act="cancel">Отменить</button>'; // возврат — ↩ «Вернуть обратно» (ACT.undoRet)
     // под новым расходом — «История расходов», свёрнута, как прошедшие дни плана
     else if (!ret && S.d.expenses.length) h += more('hist', S.hist) + (S.hist ? histHtml() : '');
     return h;
@@ -564,6 +564,7 @@
   // Значки: в шапке экрана траты — кнопки, на кружке в «Кто сколько» — что с человеком по этой трате
   const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   const X_D = 'M6.5 6.5l11 11M17.5 6.5l-11 11';
+  const UNDO_D = 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11'; // ↩ «Вернуть обратно» у возврата
   const STATUS = {
     paid: 'M4 8h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 8l11-3.5V8M15.5 14h1', // кошелёк
     ask: PEN_D,
@@ -600,10 +601,11 @@
       (on ? '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="fillSave">Сохранить</button>' : '<button class="btn" data-act="restore">Восстановить</button>');
   }
 
-  // Шапка экранов без правки — траты, возврата (ниже — кто записал и изменил), поездки, человека, события: карандаш — форма (act), ✕ — обратно
+  // Шапка экранов без правки — траты, возврата (ниже — кто записал и изменил), поездки, человека, события: карандаш — форма (act), ✕ — обратно;
+  // слева от карандаша — значки экрана (more): у возврата ↩
   const pen = (act = 'edit', v = '') => `<button class="tool sq" data-act="${act}" data-v="${esc(v)}" aria-label="Изменить">${svg(PEN_D)}</button>` +
     `<button class="tool sq" data-act="close" aria-label="Закрыть">${svg(X_D)}</button>`;
-  const viewHead = (title, act) => `<div class="row head"><h2 class="grow">${esc(title)}</h2>${pen(act)}</div>`;
+  const viewHead = (title, act, more = '') => `<div class="row head"><h2 class="grow">${esc(title)}</h2>${more}${pen(act)}</div>`;
 
   /* ---------- экран возврата ---------- */
 
@@ -614,14 +616,15 @@
   // Возврат a в валюте cur — в другой валюте, как «К переводу» (payHtml), по сегодняшнему курсу. Валюта у поездки одна — блока нет
   const retPay = (a, cur, to) => { const g = retCur(cur); return g && S.d.rates[cur] ? payHtml('В другой валюте', ':ret', convert_(a * S.d.rates[cur], g, S.d.rates), g, cur, to) : ''; };
 
-  // Экран возврата (S.ret): о нём без правки, как экран траты; карандаш — форма (её «Закрыть» вернёт сюда). Отменённый — с «Восстановить»
+  // Экран возврата (S.ret): о нём без правки, как экран траты; карандаш — форма (её «Закрыть» вернёт сюда). В шапке слева от карандаша —
+  // ↩ «Вернуть обратно» (ACT.undoRet); у отменённого его нет, внизу — «Восстановить»
   function retHtml() {
-    const o = retOf(), cur = String(o.cur).trim().toUpperCase(), a = num_(o.amount);
+    const o = retOf(), cur = String(o.cur).trim().toUpperCase(), a = num_(o.amount), off = o.status === 'Отменена';
     const who = (label, n) => `<div><label>${label}</label><div class="val person">${ava(n)}<span>${esc(n)}</span></div></div>`;
-    return viewHead('Возврат') + whoHtml(o) +
+    return viewHead('Возврат', 'edit', off ? '' : `<button class="tool sq" data-act="undoRet" aria-label="Вернуть обратно">${svg(UNDO_D)}</button>`) + whoHtml(o) +
       `<div class="card"><div class="two"><div><label>Дата</label><div class="val">${esc(dayTitle(o.date))}</div></div><div><label>Сумма</label><div class="val">${esc(money(a, cur))}</div></div></div>` +
       `<div class="two">${who(did(o.from, 'Отдал'), o.from)}${who(did(o.to, 'Получил'), o.to)}</div>${retPay(a, cur, o.to)}</div>` +
-      (o.status === 'Отменена' ? '<button class="btn" data-act="restore">Восстановить</button>' : '');
+      (off ? '<button class="btn" data-act="restore">Восстановить</button>' : '');
   }
 
   /* ---------- баланс ---------- */
@@ -698,7 +701,7 @@
     h += S.preview ? '<div class="card">' + askSend(debtText_(b.moves, d.people, c, d.rates, false), '') + '</div>'
       : '<button class="btn ghost" data-act="preview">Отправить в чат долги всех</button>';
     // возвраты всех, и отменённые, по дням, свёрнуто, как прошедшие дни плана. Строка — как в «Истории расходов»: кружок и имя → кружок и имя,
-    // значок на получателе: ✓ — в долгах, ✕ — отменён (бледный). Нажатие — экран возврата (retHtml): там правка и отмена
+    // значок на получателе: ✓ — в долгах, ✕ — отменён (бледный). Нажатие — экран возврата (retHtml): там правка, «Вернуть обратно» и «Восстановить»
     const log = d.returns.slice().sort((x, y) => String(y.date).localeCompare(x.date) || y.id - x.id); // в один день — по номеру: новые сверху
     const row = r => {
       const on = r.status !== 'Отменена';
@@ -963,8 +966,8 @@
       }
       backY();
     },
-    // ✓ в строке долга: возврат на весь долг в валюте «К переводу», без формы и без вопроса, в долгах сразу, кто бы ни нажал. Ошибся или
-    // отдал часть — возврат в «Истории возвратов»: правка или «Отменить»
+    // ✓ в строке долга: возврат на весь долг в валюте «К переводу», без формы и без вопроса, в долгах сразу, кто бы ни нажал. Ошибся —
+    // открой возврат в «Истории возвратов»: ↩ «Вернуть обратно» (undoRet); отдал часть — там же правка
     paid: i => {
       const t = debts().my[i], d = S.d, g = giveCur(t.to), amount = convert_(t.amount, g, d.rates);
       run(async () => {
@@ -973,6 +976,9 @@
         return 'Записано. ' + (left ? `Теперь ${left.from} → ${left.to}: ${money(convert_(left.amount, g, S.d.rates), g)}` : 'Долга больше нет');
       });
     },
+    // ↩ «Вернуть обратно» в шапке экрана возврата: тот же cancel — сразу, без вопроса и подсказки (ошибка видна, как везде). Остаёмся на экране,
+    // уже с «Восстановить»; в «Истории» строка бледная, с ✕
+    undoRet: () => run(async () => { setData(await api('cancel', { kind: 'return', id: retOf().id })); }),
     pair: k => { S.pair = S.pair === k ? '' : k; render(); },
     peer: n => { S.peer = S.peer === n ? '' : n; render(); },
     preview: day => { S.preview = S.preview !== (day || true) && (day || true); S.text = null; render(); },
