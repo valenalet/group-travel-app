@@ -154,8 +154,6 @@
   .card .tools { margin: 6px -6px 2px 0; }
   .card .tools label { margin: 0; }
   /* обзор поездки: под названием — день поездки и полоска с процентами, сколько прошло; разделы плитками 2×2 */
-  .rates { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-  .rates .card { flex: 1 1 auto; margin: 0; padding: 8px 12px; white-space: nowrap; }
   /* конвертер одной строкой: поле растягивается, итог со значком не влез — переносится целиком. Шрифт 16: при меньшем iPhone увеличит страницу */
   .conv { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 8px; padding: 12px; }
   .conv .inp { flex: 1 1 0; min-width: 70px; } /* 70 — видно «250 000» */
@@ -165,6 +163,7 @@
   .conv .inp:not(:focus-within) .done { display: none; } /* ✓ — пока печатают: на неактивный нет места */
   .conv select { flex: none; padding: 10px 16px 10px 6px; background-size: 8px 6px; background-position: right 5px center; font-size: 16px; }
   .conv .res { display: flex; flex-basis: 100%; justify-content: flex-end; align-items: center; gap: 6px; } /* итог — всегда второй строкой, справа: место под него есть сразу */
+  .conv .rate { margin-right: auto; } /* курс пары — слева от итога */
   .conv .sep { color: var(--hint); }
   :is(.conv, .ret) .to svg { display: block; width: 28px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .conv output { font-size: 20px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -206,15 +205,26 @@
   .why tfoot td { border-top: 1px solid var(--line); padding-top: 8px; padding-bottom: 0; font-weight: 600; }
   .why tbody:last-child tr:last-child td { padding-bottom: 0; }
   /* под человеком в «По людям»: четыре столбца — на узком экране мельче, на самом узком без кружков */
-  /* «К переводу» под «За что»: сумма, валюта, ⧉; курс — ярлыком справа. Подложка шире таблицы на 8px — текст и ⧉ ровно по её краям */
+  /* «К переводу» под «За что»: курс на подложке, сумма, валюта, ⧉; ниже — куда переводить: банк мелко, номер и ⧉. Подложка шире таблицы на 8px — текст и ⧉ ровно по её краям */
   .pay { margin: 14px -8px 0; padding: 8px; border-radius: 12px; background: var(--field); }
   .pay .line { display: flex; align-items: center; gap: 6px; }
   .pay output { color: var(--text); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .pay select { min-height: 30px; padding: 4px 18px 4px 8px; font-size: 13px; line-height: 18px; background-color: var(--card); background-position: right 6px center; background-size: 8px 6px; }
   .pay .tool { flex: none; width: 30px; height: 30px; margin-right: -8px; }
   .pay .src { margin: 0 0 4px; color: var(--hint); font-size: 12px; line-height: 16px; }
-  .pay .rate { display: inline-block; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--btn) 12%, transparent); color: var(--link); font-size: 12px; line-height: 16px; white-space: nowrap; }
+  .pay .src.bank { margin-top: 10px; }
+  .pay .num { color: var(--text); font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  :is(.pay, .conv) .rate { display: inline-block; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--btn) 12%, transparent); color: var(--link); font-size: 12px; line-height: 16px; white-space: nowrap; }
   .asks .item { min-height: 60px; } /* «Запиши свою часть» — как карточки «Отдать» */
+  /* «Куда переводить»: на странице человека номер с ⧉; в форме способ — валюта, банк и ✕ строкой, ниже номер, между способами черта */
+  .val.copy { display: flex; align-items: center; gap: 6px; }
+  .val.copy .tool { width: 26px; height: 26px; }
+  .way { margin-top: 12px; }
+  .way + .way { padding-top: 12px; border-top: 1px solid var(--line); }
+  .way select { flex: none; }
+  .way > .inp { margin-top: 8px; }
+  .way .tool { width: 36px; height: 36px; color: var(--hint); }
+  [data-act=wayAdd] { margin-top: 12px; }
   /* экран траты: в шапке «Изменить» и «Закрыть» — значками на квадратах; в «Кто сколько» у кружка — статус: кошелёк (платил), карандаш (ждём сумму),
      часы (ждём перевода), ✓ (рассчитался); чьей суммы ждём — поле в синей рамке; «Осталось» — под чертой, ячейкой без правки, но не серой */
   .tool.sq { width: 36px; height: 36px; border-radius: 10px; background: var(--card); }
@@ -279,7 +289,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=78"></script>
-<script src="app.js?v=78"></script>
+<script src="../apps-script/Logic.js?v=79"></script>
+<script src="app.js?v=79"></script>
 </body>
 </html>

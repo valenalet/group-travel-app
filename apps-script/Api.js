@@ -55,7 +55,7 @@ const API = {
     return {
       trips: trips.map(t => ({ id: t.id, name: t.name, start: t.start, end: t.end, curs: t.curs, chat: !!t.chat,
         people: going_(t.people).map(p => ({ name: p.name, nick: p.nick })) })),
-      company: canCreate ? all.map(p => ({ key: p.key, name: p.name, nick: p.nick, sex: p.sex, bday: p.bday, me: p.me })) : [],
+      company: canCreate ? all.map(p => ({ key: p.key, name: p.name, nick: p.nick, sex: p.sex, bday: p.bday, ways: parseWays_(p.ways), me: p.me })) : [],
       canCreate, me: all[0].name, photos: photos_((canCreate ? all : []).concat(...trips.map(t => t.people))),
     };
   },
@@ -68,13 +68,13 @@ const API = {
     const x = req.key ? all.find(p => p.key === String(req.key)) : { name: '', id: '', nick: '', sex: '', at: [], rows: [] };
     if (!x) throw new Error('Этого человека уже нет в компании: обнови страницу');
     if (nick && !/^[a-z0-9_]{5,32}$/.test(nick) && nick !== cleanNick_(x.nick)) bad_('Ник');
-    const sex = sex_(d.sex) || bad_('Пол'), bday = d.bday ? isoDate_(d.bday, 'День рождения') : '';
+    const sex = sex_(d.sex) || bad_('Пол'), bday = d.bday ? isoDate_(d.bday, 'День рождения') : '', ways = waysIn_(d.ways);
     if (bday && (bday < '1900' || bday > new Date().toISOString().slice(0, 10))) bad_('День рождения');
     const trip = req.trip ? tripById_(req.trip) : null;
     if (trip) access_(trip, user, write);
     // имя не меняли — в поездках, где человек записан иначе, оно остаётся своим
-    const { row, name: put } = savePerson_(user, all, x, { name: name === x.name && name ? null : name, nick, sex, bday });
-    if (trip && !req.key) { at_(trip); writeRow_('people', { name: put, nick, sex }); } // имя и ник savePerson_ проверил и по людям этой поездки
+    const { row, name: put } = savePerson_(user, all, x, { name: name === x.name && name ? null : name, nick, sex, bday, ways });
+    if (trip && !req.key) { at_(trip); writeRow_('people', { name: put, nick, sex, ways }); } // имя и ник savePerson_ проверил и по людям этой поездки
     return Object.assign({ key: req.key && req.key !== 'me' ? req.key : 'c:' + row }, API.home(req, user), trip ? { load: apiLoad_(trip, user, write) } : {});
   },
   // Новая поездка (trip нет) или правка своей. Новая: таблица на Диске владельца, вкладки, строка «Поездок», «Участники» —
@@ -97,7 +97,7 @@ const API = {
     const adds = (Array.isArray(d.people) ? d.people : bad_('Участники')).map(x => {
       const p = all.find(c => c.key === String(x && x.key));
       if (!p) throw new Error('Этого человека уже нет в компании: обнови страницу');
-      return { name: p.name, id: p.id, nick: cleanNick_(p.nick), sex: p.sex };
+      return { name: p.name, id: p.id, nick: cleanNick_(p.nick), sex: p.sex, ways: p.ways };
     }).sort((a, b) => (a.id ? 1 : 0) - (b.id ? 1 : 0)); // с Telegram ID — после: register_ сам обойдёт занятое имя
     const names = people.slice();
     adds.filter(x => !x.id).forEach(x => {
@@ -117,10 +117,10 @@ const API = {
     } else if (main) { // курсы и свои курсы были в прежней основной валюте: rates_ возьмёт новые у ЦБ
       readRows_('rates', 'cur').forEach(r => writeRow_('rates', { row: r.row, own: '', updated: '' }));
     }
-    adds.forEach(x => (x.id ? register_({ id: x.id, first_name: x.name, username: x.nick }, { sex: x.sex }) : writeRow_('people', { name: x.name, nick: x.nick, sex: x.sex })));
+    adds.forEach(x => (x.id ? register_({ id: x.id, first_name: x.name, username: x.nick }, { sex: x.sex, ways: x.ways }) : writeRow_('people', { name: x.name, nick: x.nick, sex: x.sex, ways: x.ways })));
     // Создатель в «Участниках» и когда не едет: по строке его пускают в поездку, узнают в чате и не вписывают заново
     const self = all.find(p => p.me);
-    if (!old) register_(Object.assign({}, user, { first_name: self.name }), { away: d.self === false ? 'да' : null, sex: self.sex });
+    if (!old) register_(Object.assign({}, user, { first_name: self.name }), { away: d.self === false ? 'да' : null, sex: self.sex, ways: self.ways });
     flushWrites_(); // доступ к новой поездке читает «Участников» отдельным запросом
     saveTripRow_(Object.assign(o, { id, curs: o.curs.join(', ') }));
     return Object.assign({ id }, apiLoad_(tripById_(id), user, write));
@@ -270,7 +270,7 @@ function apiLoad_(trip, user, write) {
     today: today_(trip), me, bot: prop_('BOT_USERNAME') || '',
     trip: { id: trip.id, name: trip.name, curs: trip.curs, start: trip.start, end: trip.end, tz: trip.tz,
       morning: trip.morning == null ? '' : hhmm_(trip.morning / 1440), chat: !!trip.chat },
-    people: people.map(p => ({ name: p.name, nick: p.nick })),
+    people: people.map(p => ({ name: p.name, nick: p.nick, ways: parseWays_(p.ways) })), // ways — куда ему переводить: «Отдать», возвраты
     sex: Object.fromEntries(everyone.filter(p => sex_(p.sex)).map(p => [norm_(p.name), sex_(p.sex)])), // и не едущих: они записывают и правят
     photos: photos_(everyone),
     rates, expenses, returns,
@@ -285,6 +285,22 @@ function apiLoad_(trip, user, write) {
 // Таблицу пишет только этот код, поэтому всё из формы проверяем здесь, а не верим странице
 
 function bad_(field) { throw new Error('Проверь поле «' + field + '»'); }
+
+// «Куда переводить» со страницы: [{cur, bank, num}] → текст ячейки, строка на способ (parseWays_). Поля нет — не меняем (null)
+function waysIn_(list) {
+  if (list == null) return null;
+  if (!Array.isArray(list) || list.length > 10) bad_('Куда переводить');
+  return list.map(w => {
+    const [cur, bank, num] = ['cur', 'bank', 'num'].map(k => String(w && w[k] != null ? w[k] : '').trim());
+    if (!/^[A-Za-z]{3}$/.test(cur) || !bank || !num || bank.length > 40 || num.length > 40 || /[;\r\n]/.test(bank + num)) bad_('Куда переводить');
+    return cur.toUpperCase() + '; ' + bank + '; ' + num;
+  }).join('\n');
+}
+// Ячейка «Куда переводить» → [{cur, bank, num}]. Строку не из трёх частей (правка руками) пропускаем
+function parseWays_(v) {
+  return String(v == null ? '' : v).split(/\r?\n/).map(s => s.split(';').map(x => x.trim()))
+    .filter(a => a.length === 3 && /^[A-Za-z]{3}$/.test(a[0]) && a[1] && a[2]).map(([cur, bank, num]) => ({ cur: cur.toUpperCase(), bank, num }));
+}
 
 function isoDate_(v, field = 'Дата') {
   const s = String(v || ''), d = new Date(s + 'T00:00:00Z');

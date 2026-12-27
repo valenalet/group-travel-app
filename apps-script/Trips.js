@@ -74,8 +74,8 @@ function register_(user, more) {
   let name = first;
   if (!free(name) && last) name = first.slice(0, 27).trim() + ' ' + [...last][0] + '.';
   for (let i = 2; !free(name); i++) name = first.slice(0, 29 - String(i).length).trim() + ' ' + i;
-  const sex = more && more.sex != null ? more.sex : (person_(readCompany_(), user) || {}).sex;
-  writeRow_('people', Object.assign({ name, id: user.id, nick: user.username || '' }, more, { sex }));
+  const c = more && more.sex != null ? null : person_(readCompany_(), user) || {}; // пол и куда переводить — из «Компании», если их не дали
+  writeRow_('people', Object.assign({ name, id: user.id, nick: user.username || '', ways: c ? c.ways : '' }, more, { sex: c ? c.sex : more.sex }));
   return name;
 }
 
@@ -154,7 +154,7 @@ function companyOf_(user) {
     : a.nick && b.nick ? cleanNick_(a.nick) === cleanNick_(b.nick) : norm_(a.name) === norm_(b.name));
   const find = p => (person_([p], user) ? all.find(x => x.me) : all.find(x => !x.me && same(x, p)));
   const add = (p, key) => {
-    const x = { key, name: p.name, id: p.id, nick: p.nick, sex: '', bday: '', photo: '', me: !!person_([p], user), at: [], rows: [] };
+    const x = { key, name: p.name, id: p.id, nick: p.nick, sex: '', bday: '', ways: '', photo: '', me: !!person_([p], user), at: [], rows: [] };
     all.push(x);
     return x;
   };
@@ -164,6 +164,7 @@ function companyOf_(user) {
     if (!x.sex) x.sex = sex_(p.sex);
     if (!x.photo) x.photo = p.photo || ''; // у строк «Компании» фото нет
     if (!x.bday && p.bday) x.bday = isoOf_(p.bday);
+    if (!x.ways) x.ways = String(p.ways || '').trim(); // текстом, как в таблице
   };
   trips.concat(past).forEach(t => t.people.forEach(p => {
     const x = find(p) || add(p, t.id + ':' + p.row);
@@ -183,7 +184,8 @@ function companyOf_(user) {
   return { trips, all, canCreate: trips.length + past.length > 0 || !trips_().length };
 }
 
-// Человек компании x (из all; нового там нет) → имя, ник, пол из o (нет поля — не меняем) сразу во всех его поездках и в «Компании», день рождения — только в ней.
+// Человек компании x (из all; нового там нет) → имя, ник, пол, куда переводить из o (нет поля — не меняем) сразу во всех его поездках и в «Компании»,
+// день рождения — только в ней.
 // Занятое имя и ник не пройдут до первой записи. Только под очередью → номер строки «Компании» и имя, с которым он записан
 // shortcut: таблицы пишутся по очереди; обрыв посередине оставит в части поездок старое имя — сохранить ещё раз
 function savePerson_(user, all, x, o) {
@@ -192,13 +194,13 @@ function savePerson_(user, all, x, o) {
   if (twin) throw new Error('Ник @' + o.nick + ' уже у «' + twin.name + '»');
   x.at.forEach(({ trip, p }) => {
     const nick = o.nick != null && cleanNick_(p.nick) !== o.nick ? o.nick : null, sex = o.sex && sex_(p.sex) !== o.sex ? o.sex : null;
-    const other = o.name != null && p.name !== name;
-    if (!other && nick === null && sex === null) return; // таблицу, где менять нечего, не открываем
+    const other = o.name != null && p.name !== name, ways = o.ways != null && String(p.ways).trim() !== o.ways ? o.ways : null;
+    if (!other && nick === null && sex === null && ways === null) return; // таблицу, где менять нечего, не открываем
     at_(trip);
     if (other) rename_(p.name, name);
-    writeRow_('people', { row: p.row, nick, sex });
+    writeRow_('people', { row: p.row, nick, sex, ways });
   });
-  const c = { name, id: x.id, nick: o.nick != null ? o.nick : cleanNick_(x.nick), sex: o.sex || x.sex, bday: o.bday };
+  const c = { name, id: x.id, nick: o.nick != null ? o.nick : cleanNick_(x.nick), sex: o.sex || x.sex, bday: o.bday, ways: o.ways != null ? o.ways : x.ways };
   return { row: (x.rows.length ? x.rows.map(row => ({ row })) : [{ by: user.id }]).map(r => saveMainRow_(COMPANY, Object.assign(r, c)))[0], name };
 }
 
@@ -209,7 +211,11 @@ function saveMainRow_(def, o) {
   const rows = Sheets.Spreadsheets.Values.get(book, tab, RAW_).values || [];
   const head = (rows[0] || []).map(h => String(h).trim()), col = k => head.indexOf(def.cols[k]);
   const keys = Object.keys(def.cols).filter(k => o[k] != null);
-  keys.forEach(k => { if (col(k) < 0) throw new Error('Во вкладке «' + def.name + '» нет колонки «' + def.cols[k] + '»: запусти «Бот → Настроить»'); });
+  // колонки, которой не было, когда вкладку создали, — справа, как у вкладок поездки (colsOf_)
+  keys.filter(k => col(k) < 0).forEach(k => {
+    head.push(def.cols[k]);
+    Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: [{ range: tab + '!R1C' + head.length + ':R1C' + head.length, values: [[def.cols[k]]] }] }, book);
+  });
   const cell = v => (typeof v === 'string' && /^[=+\-@']/.test(v) ? "'" + v : v); // как в flushWrites_
   const r = o.row ? o.row - 1 : o.id ? rows.findIndex((x, i) => i > 0 && String(x[col('id')]).trim() === String(o.id)) : -1;
   if (r > 0) {

@@ -139,8 +139,8 @@
     const h = S.h;
     // без единой поездки ＋ можно не заметить — вместо него большая кнопка
     const big = h.canCreate && !h.trips.length;
-    // карточка — настройки поездки; переключают поездку названием на «Главной»
-    let out = '<div class="home">' + head('Поездки', h.canCreate && !big ? tool('newTrip', '', '＋', 'Создать поездку') : '') + (h.trips.length ? h.trips.map(t => `<button class="card trip" data-act="editTrip" data-v="${esc(t.id)}">` +
+    // карточка — экран поездки (aboutTrip); переключают поездку названием на «Главной»
+    let out = '<div class="home">' + head('Поездки', h.canCreate && !big ? tool('newTrip', '', '＋', 'Создать поездку') : '') + (h.trips.length ? h.trips.map(t => `<button class="card trip" data-act="aboutTrip" data-v="${esc(t.id)}">` +
       `<b class="title">${esc(t.name)}</b><div class="hint">${esc(range(t))}</div>${faces(t.people)}</button>`).join('')
       : '<div class="card hint">Поездок пока нет. ' + (h.canCreate ? 'Создай первую' : 'Попроси, чтобы тебя добавили в поездку, — она появится здесь') + '</div>');
     if (big) out += '<button class="btn" data-act="newTrip">Создать поездку</button>';
@@ -151,13 +151,15 @@
   }
 
   const one = () => S.one && S.h.company.find(p => p.key === S.one);
-  // Страница человека компании; «Изменить» — форма, её «Закрыть» и «Сохранить» вернут сюда
+  // Страница человека компании; карандаш — форма, её «Закрыть» и «Сохранить» вернут сюда. «Куда переводить» — банк, валюта, ниже номер и ⧉
   function oneHtml(p) {
     const row = (label, v) => `<label>${label}</label>` + (v ? `<div class="val">${esc(v)}</div>` : '<div class="val hint">Не указан</div>');
-    return `<div class="row head">${ava(p.name)}<h2 class="grow">${esc(p.name)}${p.me ? '<span class="hint"> · я</span>' : ''}</h2>` +
-      '<button class="btn small ghost" data-act="close">Закрыть</button></div><div class="card">' + row('Пол', { М: 'Мужской', Ж: 'Женский' }[p.sex]) +
+    const ways = (p.ways || []).map(w => `<label>${esc(w.bank)}, ${esc(w.cur)}</label><div class="val copy"><span class="grow">${esc(w.num)}</span>` +
+      tool('copyWay', w.num, COPY, 'Скопировать') + '</div>').join('');
+    return `<div class="row head">${ava(p.name)}<h2 class="grow">${esc(p.name)}${p.me ? '<span class="hint"> · я</span>' : ''}</h2>${pen('man', p.key)}</div>` +
+      '<div class="card">' + row('Пол', { М: 'Мужской', Ж: 'Женский' }[p.sex]) +
       row('День рождения', full(p.bday)) + row('Ник в Telegram', p.nick && '@' + cleanNick_(p.nick)) + '</div>' +
-      `<button class="btn ghost" data-act="man" data-v="${esc(p.key)}">Изменить</button>`;
+      (ways ? '<h3 class="day">Куда переводить</h3><div class="card">' + ways + '</div>' : '');
   }
 
   // Те же правила, что у сервера (savePerson, freeName_). Занятое имя и ник проверит он
@@ -168,8 +170,14 @@
     if (!m.sex) return { error: 'Выбери пол' };
     if (m.bday && (m.bday < '1900' || m.bday > utcToday())) return { error: 'Проверь день рождения' };
     if (nick && !/^[a-z0-9_]{5,32}$/.test(nick)) return { error: 'Ник — от 5 до 32 латинских букв, цифр и «_»' };
-    return { data: { name, nick, sex: m.sex, bday: m.bday } };
+    const ways = m.ways.map(w => ({ cur: w.cur, bank: w.bank.trim(), num: w.num.trim() })).filter(w => w.bank || w.num); // пустой способ — не способ
+    if (ways.some(w => !w.bank || !w.num)) return { error: 'Куда переводить: впиши и банк, и номер' };
+    if (ways.some(w => /;/.test(w.bank + w.num))) return { error: 'Банк и номер — без «;»' };
+    return { data: { name, nick, sex: m.sex, bday: m.bday, ways } };
   }
+  // валюты способов перевода — всех своих поездок: переводят в валюте поездки
+  // shortcut: другой валюты не выбрать, пока нет поездки с ней — тогда и способ в ней не нужен
+  const wayCurs = () => [...new Set([].concat(S.d ? S.d.trip.curs : [], ...(S.h ? S.h.trips.map(t => t.curs) : []), S.man.ways.map(w => w.cur)))];
 
   function manHtml() {
     const m = S.man, text = (k, ph, more) => done(`<input data-m="${k}" autocomplete="off" enterkeyhint="done" value="${esc(m[k])}" placeholder="${ph}" ${more}>`);
@@ -180,7 +188,27 @@
       '<label>Ник в Telegram</label>' + text('nick', '@ник', 'autocapitalize="off" spellcheck="false"') +
       '<div class="hint" style="margin-top:6px">По нику бот узнает человека, когда тот откроет приложение</div>' +
       (m.key ? '<div class="hint" style="margin-top:6px">Имя и пол изменятся во всех поездках</div>' : m.trip ? '<div class="hint" style="margin-top:6px">Человек появится в этой поездке и в компании</div>' : '') + '</div>' +
-      '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="saveMan">Сохранить</button>';
+      waysHtml() + '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="saveMan">Сохранить</button>';
+  }
+  // «Куда переводить»: способ — валюта, банк и ✕ строкой, ниже номер. Поля — data-way (номер способа) и data-wk (что в нём)
+  function waysHtml() {
+    const curs = wayCurs(), inp = (i, k, v, ph, more) => done(`<input data-way="${i}" data-wk="${k}" autocomplete="off" enterkeyhint="done" maxlength="40" value="${esc(v)}" placeholder="${ph}"${more}>`);
+    if (!curs.length) return '';
+    return '<div class="card"><h3>Куда переводить</h3>' + S.man.ways.map((w, i) => '<div class="way"><div class="row">' +
+      `<select data-way="${i}" data-wk="cur" aria-label="Валюта">${curs.map(c => `<option${c === w.cur ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` +
+      inp(i, 'bank', w.bank, 'Банк', '') + tool('wayDel', i, svg(X_D), 'Убрать способ') + '</div>' +
+      inp(i, 'num', w.num, 'Номер карты, телефона или счёта', ' inputmode="text"') + '</div>').join('') +
+      `<button class="btn small ghost" data-act="wayAdd">＋ ${S.man.ways.length ? 'Ещё способ' : 'Добавить способ'}</button>` +
+      '<div class="hint" style="margin-top:6px">Увидят участники поездок с этим человеком — в «Балансе», когда отдают ему долг, и в возвратах</div></div>';
+  }
+
+  // Экран поездки (S.tv): о ней без правки; карандаш — форма (её «Закрыть» и «Сохранить» вернут сюда), ✕ — «Поездки»
+  function tripHtml() {
+    const t = S.d.trip, row = (label, v) => `<label>${label}</label><div class="val">${esc(v)}</div>`;
+    return viewHead(t.name, 'editTrip') + `<div class="card"><div class="two"><div>${row('Начало', dayTitle(t.start))}</div><div>${row('Конец', dayTitle(t.end))}</div></div>` +
+      row('Часовой пояс', t.tz) + row('Валюты', [t.curs[0] + ' — основная'].concat(t.curs.slice(1)).join(', ')) +
+      row('План на день', t.morning ? 'Каждый день в ' + hm(t.morning) : 'Выключен') + row('Чат', t.chat ? 'Привязан' : 'Не привязан') + '</div>' +
+      '<div class="card"><h3>Участники</h3><div class="crowd">' + S.d.people.map(p => who(p.name)).join('') + '</div></div>';
   }
 
   // Новая поездка (t нет) или правка: старые валюты остаются на местах, участники только добавляются
@@ -324,7 +352,7 @@
       // валюта записи — списком в строке суммы; под ней — она же в другой валюте (retPay): сменил валюту записи — число прежнее
       h += '<label>Кто отдал</label>' + people('set', n => f.from === n, 'from') + '<label>Кому</label>' + people('set', n => f.to === n, 'to') +
         '<label>Сумма</label><div class="amt">' + numInput('data-k="amount"', f.amount, '0') +
-        `<select data-k="cur" aria-label="Валюта">${curOpts(f.cur)}</select></div>` + retPay(num_(f.amount) || 0, f.cur);
+        `<select data-k="cur" aria-label="Валюта">${curOpts(f.cur)}</select></div>` + retPay(num_(f.amount) || 0, f.cur, f.to);
     } else {
       const pay = names().filter(n => f.pay[n]);
       h += '<label>За что</label>' + done(`<input data-k="what" autocomplete="off" enterkeyhint="done" maxlength="200" value="${esc(f.what)}" placeholder="Ужин, такси, отель">`) +
@@ -367,7 +395,7 @@
     calc.className = 'calc' + (c.error ? ' err' : ' hint');
     calc.innerHTML = c.error ? esc(c.error) : c.parts ? owesHtml(c) : '';
     const pay = sub() === 'f' && S.kind === 'return' && $app.querySelector('.pay'); // правка возврата: сумма или валюта записи — «В другой валюте» заново
-    if (pay) pay.outerHTML = retPay(num_(S.f.amount) || 0, S.f.cur);
+    if (pay) pay.outerHTML = retPay(num_(S.f.amount) || 0, S.f.cur, S.f.to);
     // пустое поле с остатком (rest) — по мере ввода; поле, где сейчас печатают, не трогаем
     $app.querySelectorAll('[data-s], [data-p]').forEach(el => {
       const k = el.dataset.s != null ? 's' : 'p', n = el.dataset[k], typed = String((k === 's' ? S.f.share : S.f.paid)[n] || '').trim();
@@ -572,9 +600,10 @@
       (on ? '<div id="calc" class="calc"></div><button id="save" class="btn" data-act="fillSave">Сохранить</button>' : '<button class="btn" data-act="restore">Восстановить</button>');
   }
 
-  // шапка экрана траты и возврата: карандаш — форма, ✕ — обратно, ниже — кто записал и изменил
-  const viewHead = title => `<div class="row head"><h2 class="grow">${esc(title)}</h2><button class="tool sq" data-act="edit" aria-label="Изменить">${svg(PEN_D)}</button>` +
-    `<button class="tool sq" data-act="close" aria-label="Закрыть">${svg(X_D)}</button></div>`;
+  // Шапка экранов без правки — траты, возврата (ниже — кто записал и изменил), поездки, человека, события: карандаш — форма (act), ✕ — обратно
+  const pen = (act = 'edit', v = '') => `<button class="tool sq" data-act="${act}" data-v="${esc(v)}" aria-label="Изменить">${svg(PEN_D)}</button>` +
+    `<button class="tool sq" data-act="close" aria-label="Закрыть">${svg(X_D)}</button>`;
+  const viewHead = (title, act) => `<div class="row head"><h2 class="grow">${esc(title)}</h2>${pen(act)}</div>`;
 
   /* ---------- экран возврата ---------- */
 
@@ -583,7 +612,7 @@
   // иначе основная; возврат в основной — в первой другой
   const retCur = cur => { const curs = S.d.trip.curs, g = S.gcs[':ret']; return curs.includes(g) ? g : cur !== S.cur ? S.cur : curs.find(c => c !== cur); };
   // Возврат a в валюте cur — в другой валюте, как «К переводу» (payHtml), по сегодняшнему курсу. Валюта у поездки одна — блока нет
-  const retPay = (a, cur) => { const g = retCur(cur); return g && S.d.rates[cur] ? payHtml('В другой валюте', ':ret', convert_(a * S.d.rates[cur], g, S.d.rates), g, cur) : ''; };
+  const retPay = (a, cur, to) => { const g = retCur(cur); return g && S.d.rates[cur] ? payHtml('В другой валюте', ':ret', convert_(a * S.d.rates[cur], g, S.d.rates), g, cur, to) : ''; };
 
   // Экран возврата (S.ret): о нём без правки, как экран траты; карандаш — форма (её «Закрыть» вернёт сюда). Отменённый — с «Восстановить»
   function retHtml() {
@@ -591,7 +620,7 @@
     const who = (label, n) => `<div><label>${label}</label><div class="val person">${ava(n)}<span>${esc(n)}</span></div></div>`;
     return viewHead('Возврат') + whoHtml(o) +
       `<div class="card"><div class="two"><div><label>Дата</label><div class="val">${esc(dayTitle(o.date))}</div></div><div><label>Сумма</label><div class="val">${esc(money(a, cur))}</div></div></div>` +
-      `<div class="two">${who(did(o.from, 'Отдал'), o.from)}${who(did(o.to, 'Получил'), o.to)}</div>${retPay(a, cur)}</div>` +
+      `<div class="two">${who(did(o.from, 'Отдал'), o.from)}${who(did(o.to, 'Получил'), o.to)}</div>${retPay(a, cur, o.to)}</div>` +
       (o.status === 'Отменена' ? '<button class="btn" data-act="restore">Восстановить</button>' : '');
   }
 
@@ -617,15 +646,17 @@
   }
 
   const curOpts = v => S.d.trip.curs.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
+  // Курс пары — «1 дорогая = N дешёвой», чтобы не было «0,00004»; та же валюта — «1 VND = 1 VND». В «К переводу» и в конвертере «Главной»
+  const rateOf = (a, b) => { const r = S.d.rates[a] / S.d.rates[b]; return r >= 1 ? `1 ${a} = ${fmt_(r)} ${b}` : `1 ${b} = ${fmt_(1 / r)} ${a}`; };
   // Под «За что» — «К переводу» (и «В другой валюте» у возврата — label): сверху мелко «… по ЦБ РФ на 13.12.2026:», ниже курс к валюте base
-  // на голубой подложке, сумма v в валюте g, список валют (data-g — ключ n в S.gcs) и ⧉. Курс — «1 дорогая = N дешёвой», чтобы не было
-  // «0,00004»; та же валюта — «1 VND = 1 VND»
-  function payHtml(label, n, v, g, base) {
-    const d = S.d, r = d.rates[g] / d.rates[base];
+  // на голубой подложке, сумма v в валюте g, список валют (data-g — ключ n в S.gcs) и ⧉. Ниже — куда переводить получателю to в валюте g:
+  // «На Т-Банк:», номер и ⧉; способа в этой валюте нет — ничего
+  function payHtml(label, n, v, g, base, to) {
+    const d = S.d, ways = ((d.people.find(p => norm_(p.name) === norm_(to)) || {}).ways || []).filter(w => w.cur === g);
     const src = [g, base].some(x => (d.ownRates || []).includes(x)) ? 'по своему курсу' : 'по ЦБ РФ' + (d.cbrDay ? ' на ' + dmy_(d.cbrDay) : '');
-    return `<div class="pay"><div class="src">${label} ${src}:</div><div class="line"><span class="grow"><span class="rate">` +
-      (r >= 1 ? `1 ${g} = ${fmt_(r)} ${base}` : `1 ${base} = ${fmt_(1 / r)} ${g}`) + `</span></span><output>${fmt_(v)}</output>` +
-      `<select data-g="${esc(n)}" aria-label="В какой валюте">${curOpts(g)}</select>` + tool('copyPay', '', COPY, 'Скопировать') + '</div></div>';
+    return `<div class="pay"><div class="src">${label} ${src}:</div><div class="line"><span class="grow"><span class="rate">${rateOf(g, base)}</span></span><output>${fmt_(v)}</output>` +
+      `<select data-g="${esc(n)}" aria-label="В какой валюте">${curOpts(g)}</select>` + tool('copyPay', '', COPY, 'Скопировать') + '</div>' +
+      ways.map(w => `<div class="src bank">На ${esc(w.bank)}:</div><div class="line"><span class="grow num">${esc(w.num)}</span>${tool('copyWay', w.num, COPY, 'Скопировать')}</div>`).join('') + '</div>';
   }
 
   // Под человеком в «По людям» — с кем он в долгах. «Получить» / «Отдать» — долг пары за траты (pairDebts_ без возвратов), «Осталось» —
@@ -653,7 +684,7 @@
       return `<div class="card debt"><div class="item tap" data-act="pair" data-v="${esc(key)}">${ava(t.to)}<div class="grow">${esc(t.to)}</div>` +
         `<div class="sum minus">${esc(pm(-cv(t.amount), cash))}</div>` +
         `<button class="btn small ghost icon" data-act="paid" data-v="${i}" aria-label="${did(d.me, 'Отдал')}">✓</button></div>` +
-        (S.pair === key ? `<div class="why hint">${whyHtml(t, cv)}${payHtml('К переводу', t.to, convert_(t.amount, g, d.rates), g, S.cur)}</div>` : '') + '</div>';
+        (S.pair === key ? `<div class="why hint">${whyHtml(t, cv)}${payHtml('К переводу', t.to, convert_(t.amount, g, d.rates), g, S.cur, t.to)}</div>` : '') + '</div>';
     };
     const give = b.my.map((t, i) => (t.from === d.me ? item(t, i) : '')).join('');
     let h = '<h3 class="day">Отдать</h3>' + (give || `<div class="card hint">${b.my.length ? 'Ты никому не ' + did(d.me, 'должен', 'должна') : 'Ты в расчёте со всеми'}</div>`);
@@ -716,18 +747,18 @@
       (who.length ? faces(who.map(name => ({ name })), who.length > 5 ? 4 : 5) : '') + '</div>';
   }
 
-  // Карточка события: всё о нём без правки; «Изменить» — форма, её «Закрыть» вернёт сюда
+  // Карточка события: всё о нём без правки; карандаш — форма, её «Закрыть» вернёт сюда
   function cardHtml(p) {
     const row = (label, v) => (v ? `<label>${label}</label><div class="val">${v}</div>` : ''), map = mapUrl(p);
     const by = [p.by && did(p.by, 'записал') + ': ' + p.by, p.editedBy && p.editedBy !== p.by && did(p.editedBy, 'изменил') + ': ' + p.editedBy +
       (p.edited ? ', ' + day(p.edited.slice(0, 10)) + ' ' + p.edited.slice(11) : '')].filter(Boolean).map(esc).join('<br>');
-    return `<div class="row head"><h2 class="grow">${esc(p.what)}${p.poll ? ' <span class="poll" title="Опрос в чате">📊</span>' : ''}</h2>` +
-      '<button class="btn small ghost" data-act="close">Закрыть</button></div><div class="card">' +
+    return `<div class="row head"><h2 class="grow">${esc(p.what)}${p.poll ? ' <span class="poll" title="Опрос в чате">📊</span>' : ''}</h2>${pen('editEv')}</div>` +
+      '<div class="card">' +
       `<div class="two"><div>${row('Дата', esc(dayTitle(p.date)))}</div><div>${row('Время', esc(p.time))}</div></div>` + row('Где', esc(p.where)) + row('Ссылка на карту', map ? web(map, esc(map)) : esc(p.link)) +
       row('Участники', esc(tags(p))) + row('Идут', esc(p.going.join(', '))) +
       row('Не идут', esc(p.notGoing.join(', '))) + row('Комментарий', esc(p.note)) +
       (by ? `<div class="hint" style="margin-top:12px">${by}</div>` : '') + '</div>' +
-      (map ? web(map, 'Открыть карту', ' class="btn"') : '') + '<button class="btn ghost" data-act="editEv">Изменить</button>';
+      (map ? web(map, 'Открыть карту', ' class="btn"') : '');
   }
 
   // День плана: в заголовке — самолётик (план на день в чат; нет чата или событий, день прошёл — нет и его) и plus, в карточке — события или,
@@ -787,15 +818,13 @@
   const plural = (n, one, few, many) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
   const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5); // дней от a до b (ISO)
 
-  // Курсы, по которым считаются долги: 1 дорогой валюты в дешёвой, какая бы ни была основной, — «1 RUB = 320 VND», а не «1 VND = 0 RUB»
+  // Курсы, по которым считаются долги: заголовок — откуда они, ниже пересчёт. Курс всех пар — справочно: виден курс выбранной (rateOf)
   function ratesHtml() {
-    const curs = S.d.trip.curs, R = S.d.rates, one = (a, b, v) => `<div class="card"><div class="hint">1 ${esc(a)}</div><b>${esc(money(round_(v, v < 100 ? 2 : 0), b))}</b></div>`;
     const own = S.d.ownRates || [], title = (S.d.cbrDay ? 'Курс ЦБ РФ на ' + dmy_(S.d.cbrDay) : 'Курс') + (own.length ? ' · свой: ' + own.join(', ') : '');
-    return curs.length < 2 ? '' : `<h3 class="day">${esc(title)}</h3><div class="rates">` + curs.flatMap((a, i) => curs.slice(i + 1).map(b => (R[b] < R[a] ? one(a, b, R[a] / R[b]) : one(b, a, R[b] / R[a])))).join('') +
-      '</div>' + convHtml();
+    return S.d.trip.curs.length < 2 ? '' : `<h3 class="day">${esc(title)}</h3>` + convHtml();
   }
 
-  // Быстрый пересчёт по этим же курсам одной строкой: сумма, её валюта → в какую = итог и «Скопировать»; итог не влез — он строкой ниже.
+  // Быстрый пересчёт по этим же курсам одной строкой: сумма, её валюта → в какую; ниже курс пары на подложке, = итог и «Скопировать».
   // ✓ в поле — только пока оно активно: иначе строка не влезет. Выбор живёт, пока открыто приложение
   function convHtml() {
     const curs = S.d.trip.curs, v = S.conv;
@@ -803,7 +832,7 @@
     const pick = (k, label) => `<select data-c="${k}" aria-label="${label}">${curs.map(c => `<option${c === v[k] ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
     return `<div class="card conv">${numInput('data-c="sum" aria-label="Сколько перевести"', v.sum, '0')}` +
       `${pick('from', 'Из какой валюты')}<span class="sep to">${TO}</span>${pick('to', 'В какую валюту')}` +
-      `<span class="res"><span class="sep">=</span><output>${converted()}</output>${tool('copy', '', COPY, 'Скопировать')}</span></div>`;
+      `<span class="res"><span class="rate">${rateOf(v.from, v.to)}</span><span class="sep">=</span><output>${converted()}</output>${tool('copy', '', COPY, 'Скопировать')}</span></div>`;
   }
   const converted = () => fmt_(convert_((num_(S.conv.sum) || 0) * S.d.rates[S.conv.from], S.conv.to, S.d.rates));
   const TO = '<svg viewBox="0 0 28 12" aria-hidden="true"><path d="M1 6h25M21 1l5 5-5 5"/></svg>'; // длинная стрелка конвертера и «Истории возвратов»: в шрифтах такой нет
@@ -826,6 +855,7 @@
     if (v.from === v.to) v[k === 'from' ? 'to' : 'from'] = was; // выбрали ту же валюту — меняются местами
     $app.querySelectorAll('.conv select').forEach(s => (s.value = v[s.dataset.c]));
     $app.querySelector('.conv output').textContent = converted();
+    $app.querySelector('.conv .rate').textContent = rateOf(v.from, v.to);
   }
 
   // Главная поездки: под названием — кто едет, день поездки, курсы и план на сегодня. Событие из него открывается здесь же (planHtml)
@@ -851,10 +881,10 @@
   // экран траты или возврата, события, карточка события; иначе — раздел (ACT.back)
   // событие открывают и из «Сегодня» главной: там же его карточка и форма, «назад» — снова главная
   const planLike = () => !S.tab || S.tab === 'plan';
-  const sub = () => (S.man ? 'man' : S.tf ? 'tf' : one() ? 'one' : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : S.fill ? 'fill' : S.ret ? 'ret'
+  const sub = () => (S.man ? 'man' : S.tf ? 'tf' : S.tv ? 'tv' : one() ? 'one' : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : S.fill ? 'fill' : S.ret ? 'ret'
     : planLike() && S.ev ? 'ev' : planLike() && S.card && evOf(S.card) ? 'card' : '');
   // Экран (where) и его прокрутка, когда с него ушли (render): «назад» возвращает туда же (backY)
-  const where = () => (S.view === 'trip' ? [S.at, S.tab, sub()] : [S.view, S.man && 'man', S.tf && 'tf', S.one]).join();
+  const where = () => (S.view === 'trip' ? [S.at, S.tab, sub()] : [S.view, S.man && 'man', S.tf && 'tf', S.tv && 'tv', S.one]).join();
   const ys = {}, backY = () => scrollTo(0, ys[where()] || 0);
   let shown = '';
 
@@ -863,6 +893,7 @@
     // итог конвертера без пробелов («781,25», «2570700»): так его примет любое поле
     copy: () => copyOut(converted()),
     copyPay: () => copyOut($app.querySelector('.pay output').value), // ⧉ «К переводу» и «В другой валюте» — что на экране: блок там один
+    copyWay: v => copyOut(v.replace(/[()-]/g, '')), // номер карты, телефона, счёта — одними цифрами: так его примет поле банка
     tab: t => {
       S.choose = false;
       if (t === 'trips') return ACT.home();
@@ -917,8 +948,10 @@
     })),
     close: () => {
       const s = sub(), back = S.back;
-      if (s === 'tf') ACT.home(); // форму поездки открывают со страницы «Поездки» — на неё и возвращаемся, со свежим списком
+      // новую поездку открывают со страницы «Поездки» — на неё и возвращаемся, со свежим списком; правку — с экрана поездки, на него
+      if ((s === 'tf' && !S.tv) || s === 'tv') ACT.home();
       else {
+        if (s === 'tf') S.tf = null;
         if (s === 'man') S.man = null;
         else if (s === 'one') S.one = '';
         else if (s === 'ev') S.ev = null; // у события из карточки — обратно в карточку
@@ -997,11 +1030,14 @@
     // trip — форма открыта в поездке: сервер вернёт и её, новый человек будет и в ней
     man: key => {
       const p = (S.h && S.h.company.find(x => x.key === key)) || { name: '', nick: '', sex: '', bday: '' };
-      S.man = { key, trip: S.view === 'trip' && !S.tf ? S.d.trip.id : '', name: p.name, nick: p.nick && '@' + cleanNick_(p.nick), sex: p.sex, bday: p.bday };
+      S.man = { key, trip: S.view === 'trip' && !S.tf ? S.d.trip.id : '', name: p.name, nick: p.nick && '@' + cleanNick_(p.nick), sex: p.sex, bday: p.bday,
+        ways: (p.ways || []).map(w => Object.assign({}, w)) };
       render();
       scrollTo(0, 0);
     },
     sex: v => { S.man.sex = v; render(); },
+    wayAdd: () => { S.man.ways.push({ cur: wayCurs()[0], bank: '', num: '' }); render(); },
+    wayDel: i => { S.man.ways.splice(i, 1); render(); },
     // новый человек из формы поездки сразу в ней отмечен
     saveMan: () => run(async () => {
       const m = S.man, { load, ...r } = await api('savePerson', { key: m.key || undefined, trip: m.trip || undefined, data: manCheck().data });
@@ -1013,8 +1049,9 @@
     }),
     // поездка
     newTrip: () => tripForm(null),
-    // карточка на «Поездках»: поездка — тем же load, что при входе, и сразу её форма. Список, ещё идущий с сервера, экран уже не трогает
-    editTrip: id => run(async () => { nav++; document.body.classList.remove('stale'); S.stale = false; setData(await api('load', { trip: id })); tripForm(S.d.trip); }),
+    // карточка на «Поездках»: поездка — тем же load, что при входе, и её экран. Список, ещё идущий с сервера, экран уже не трогает
+    aboutTrip: id => run(async () => { nav++; document.body.classList.remove('stale'); S.stale = false; setData(await api('load', { trip: id })); S.tv = true; scrollTo(0, 0); }),
+    editTrip: () => tripForm(S.d.trip),
     self: () => { S.tf.self = !S.tf.self; render(); },
     pick: k => { S.tf.pick[k] = !S.tf.pick[k]; render(); },
     curAdd: () => {
@@ -1028,7 +1065,7 @@
     saveTrip: () => run(async () => {
       const t = S.tf, r = await api('saveTrip', { trip: t.id || undefined, data: tripCheck().data });
       scrollTo(0, 0);
-      if (t.id) { keep(r); goHome().catch(fail); return 'Поездка сохранена'; } // правят со страницы «Поездки» — на неё, со свежим списком
+      if (t.id) { setData(r); S.tf = null; return 'Поездка сохранена'; } // правят с экрана поездки — на него; ✕ — «Поездки» со свежим списком
       nav++; // список «Поездок», если ещё идёт, уже не нужен
       S.tab = 'plan';
       show(r);
@@ -1045,16 +1082,16 @@
     if (where() !== shown) { ys[shown] = scrollY; shown = where(); } // уходим с экрана: прокрутка ещё его
     // меню — в поездке и на странице «Поездки», если есть куда вернуться; числа — сколько ждёт меня: своя часть расхода, скольким отдать
     const menu = document.querySelector('nav'), n = S.d && String(S.d.trip.id) === String(S.at) ? { expense: mine().length, balance: debts().my.filter(x => x.from === S.d.me).length } : {};
-    menu.hidden = !S.at || !!(S.tf || S.man || one());
+    menu.hidden = !S.at || !!(S.tf || S.tv || S.man || one());
     menu.querySelectorAll('button').forEach(b => {
       b.classList.toggle('on', b.dataset.v === (S.view === 'trip' ? (sub() === 'f' && S.back) || S.tab : 'trips'));
       const c = b.querySelector('.badge');
       if (c) { c.textContent = n[b.dataset.v] || ''; c.hidden = !n[b.dataset.v]; }
     });
-    $app.innerHTML = S.man ? manHtml() : S.tf ? tripFormHtml() : one() ? oneHtml(one()) : !inTrip ? homeHtml() : headHtml() + (sub() === 'fill' ? fillHtml() : sub() === 'ret' ? retHtml()
+    $app.innerHTML = S.man ? manHtml() : S.tf ? tripFormHtml() : S.tv ? tripHtml() : one() ? oneHtml(one()) : !inTrip ? homeHtml() : headHtml() + (sub() === 'fill' ? fillHtml() : sub() === 'ret' ? retHtml()
       : (S.tab === 'expense' && !sub() ? waitHtml() : '') + { '': overHtml, plan: planHtml, expense: formHtml, balance: balanceHtml }[S.tab]());
     if (S.stale) $app.querySelectorAll(STALE).forEach(b => (b.disabled = true));
-    if (BB) BB[(S.view === 'trip' ? S.tab || sub() : S.tf || S.man || one()) ? 'show' : 'hide'](); // на главной «назад» некуда
+    if (BB) BB[(S.view === 'trip' ? S.tab || sub() : S.tf || S.tv || S.man || one()) ? 'show' : 'hide'](); // на главной «назад» некуда
     refresh();
     fit();
     // идёт запись: бледнеет только нажатая кнопка, остальные ждут с прежним видом (.hold); меню снизу работает
@@ -1087,8 +1124,9 @@
     if (!S.busy) hit = b.dataset;
     ACT[b.dataset.act](b.dataset.v, b.dataset.k);
   });
-  // Поля форм события (data-e), поездки (data-t) и человека (data-m): без перерисовки
+  // Поля форм события (data-e), поездки (data-t) и человека (data-m, способы перевода — data-way): без перерисовки
   function field(el) {
+    if (el.dataset.way != null) { S.man.ways[el.dataset.way][el.dataset.wk] = el.value; refresh(); return true; }
     const o = el.dataset.e ? S.ev : el.dataset.t ? S.tf : el.dataset.m ? S.man : null;
     if (!o) return false;
     o[el.dataset.e || el.dataset.t || el.dataset.m] = el.type === 'checkbox' ? el.checked : el.value;
@@ -1146,7 +1184,7 @@
   // Стартовый экран: сразу прошлый список (этого запуска или с телефона), свежий — с сервера
   async function goHome() {
     const my = ++nav, old = S.h || cached('home');
-    Object.assign(S, { view: 'home', tf: null, man: null, one: '', h: old, stale: !!old });
+    Object.assign(S, { view: 'home', tf: null, tv: false, man: null, one: '', h: old, stale: !!old });
     document.body.classList.add('stale');
     if (old) render();
     else { $app.innerHTML = BOOT; document.querySelector('nav').hidden = true; if (BB) BB.hide(); }
@@ -1198,7 +1236,7 @@
   function show(d) {
     setData(d);
     S.cur = d.trip.curs[0]; // валюта «Баланса» — основная
-    Object.assign(S, { view: 'trip', at: d.trip.id, choose: false, tf: null, ev: null, card: null, past: false, hist: false, log: false, preview: false, fill: null, ret: '', pair: '', peer: '', gcs: {} });
+    Object.assign(S, { view: 'trip', at: d.trip.id, choose: false, tf: null, tv: false, ev: null, card: null, past: false, hist: false, log: false, preview: false, fill: null, ret: '', pair: '', peer: '', gcs: {} });
     store('at', d.trip.id);
     blank();
     render();

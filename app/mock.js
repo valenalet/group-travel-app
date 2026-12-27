@@ -46,11 +46,13 @@
     load().setup();
     load().setupTrip_('trip-3'); // setup завершённую не открывает
     const SEX = { Аня: 'Ж', Борис: 'М', Вера: 'Ж', Глеб: 'М', Дина: 'Ж' }; // у Евы не указан: «отдал(а)»
-    const person = (sheet, name, id, nick) => fake.addRow(sheet, 'Участники', { Имя: name, 'Telegram ID': id, Ник: nick || '', Пол: SEX[name] || '' });
+    // куда переводить — номера выдуманные
+    const WAYS = { Аня: 'VND; Techcombank; 1903 0000 0000 00', Борис: 'RUB; Т-Банк; +7 900 000-12-34\nVND; Vietcombank; 9704 0000 0000 0000' };
+    const person = (sheet, name, id, nick) => fake.addRow(sheet, 'Участники', { Имя: name, 'Telegram ID': id, Ник: nick || '', Пол: SEX[name] || '', 'Куда переводить': WAYS[name] || '' });
     person('main', 'Аня', 1); person('main', 'Борис', 2, 'boris'); person('main', 'Вера', 3); person('main', 'Глеб', 4); person('main', 'Дина', '', '@dina');
     person('trip-2', 'Аня', 1); person('trip-2', 'Борис', 2, 'boris'); person('trip-2', 'Глеб', 4);
     person('trip-3', 'Аня', 1); person('trip-3', 'Борис', 2, 'boris'); person('trip-3', 'Ева', '', 'eva_trip');
-    const bday = (name, id, date) => fake.addRow('main', 'Компания', { Имя: name, 'Telegram ID': id, Пол: SEX[name], 'День рождения': new Date(date + 'T00:00'), Добавил: 1 });
+    const bday = (name, id, date) => fake.addRow('main', 'Компания', { Имя: name, 'Telegram ID': id, Пол: SEX[name], 'День рождения': new Date(date + 'T00:00'), Добавил: 1, 'Куда переводить': WAYS[name] });
     bday('Аня', 1, '1994-05-03'); bday('Борис', 2, '1991-11-28');
     if (!q.has('empty')) demo(fake, run, load, at, today);
     return { fake, run };
