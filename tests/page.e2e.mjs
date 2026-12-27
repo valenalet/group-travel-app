@@ -82,6 +82,8 @@ const flat = list => list.map(s => s.replace(/\s+/g, ' ').trim());
 const num = s => Number(s.replace(/[^\d,-]/g, '').replace(',', '.')); // «+500 000 VND» → 500000
 // ошибка формы: «Сохранить» неактивна, под формой — почему
 const wrong = async (re, why) => { assert.match(await calc(), re, why); assert.equal(await save.isDisabled(), true, why); };
+// у формы человека под ней пусто, «Сохранить» нажимается — ошибка всплывает внизу
+const nope = async (re, why) => { assert.equal(await calc(), '', why); await save.click(); await toast(re); };
 // «Доли» расхода, как в таблице
 const shares = id => page.evaluate(id => MockApi({ action: 'load', v: 9, trip: '1' }).then(r => r.result.expenses.find(e => e.id === id).shares), id);
 
@@ -868,14 +870,14 @@ await one('Ева');
 assert.deepEqual([await facts(), await page.locator('h3.day').count()], [['Ева', 'Не указан', 'Не указан', '@eva_trip'], 0]);
 await page.click('.head [data-act=man]');
 assert.deepEqual([await page.locator('h2').innerText(), await mf('name').inputValue(), await mf('nick').inputValue()], ['Изменить', 'Ева', '@eva_trip']);
-await wrong(/^Выбери пол$/, 'пол обязателен');
+await nope(/^Выбери пол$/, 'пол обязателен');
 await sex('Ж');
 await mf('bday').fill('2999-01-01');
-await wrong(/^Проверь день рождения$/, 'ещё не родилась');
+await nope(/^Проверь день рождения$/, 'ещё не родилась');
 await mf('bday').fill('1996-02-29');
 if (OUT) await shot('01b-person');
 await mf('nick').fill('@ev');
-await wrong(/^Ник — от 5 до 32/, 'короткий ник');
+await nope(/^Ник — от 5 до 32/, 'короткий ник');
 await mf('nick').fill('@eva_trip');
 await save.click();
 await toast(/^Сохранено$/);
@@ -886,7 +888,7 @@ const wf = (i, k) => page.locator(`[data-way="${i}"][data-wk="${k}"]`);
 await btn('Добавить способ').click();
 assert.equal(await wf(0, 'cur').inputValue(), 'VND', 'валюта — первая из валют поездок');
 await wf(0, 'bank').fill('Сбер');
-await wrong(/^Куда переводить: впиши и банк, и номер$/, 'без номера');
+await nope(/^Куда переводить: впиши и банк, и номер$/, 'без номера');
 await wf(0, 'num').fill('2200 0000 0000 0000');
 await wf(0, 'cur').selectOption('RUB');
 await btn('Ещё способ').click();
@@ -902,7 +904,8 @@ await btn('Закрыть').click();
 assert.equal((await facts())[0], 'Ева', '«Закрыть» в форме — тоже на его страницу');
 await page.click('[data-act=close]');
 await page.click('.home [data-act=man]');
-assert.deepEqual([await page.locator('h2').innerText(), await save.isDisabled()], ['Новый человек', true]);
+assert.equal(await page.locator('h2').innerText(), 'Новый человек');
+await nope(/^Впиши имя$/, 'без имени');
 await mf('name').fill('борис');
 await sex('М');
 await save.click();
