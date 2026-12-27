@@ -2,11 +2,11 @@
 // Страница шлёт POST без ?s= телом-строкой {action, v, initData, trip, ...}; doPost (Main.js) передаёт его в apiPost_.
 // Ответ: {ok: true, result} или {ok: false, error, busy?}. Ответ ContentService уходит редиректом 302 — браузер проходит его сам.
 
-const API_VERSION = 11; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
+const API_VERSION = 12; // страница шлёт свой номер; другой — «закрой и открой заново», чтобы старая страница не записала по-старому
 
 // Действие: (req, user, write) → result. Всё, что пишет в таблицу, сначала зовёт write()
 const API = {
-  load: (req, user, write) => apiLoad_(reqTrip_(req, user), user, write),
+  load: (req, user, write) => apiLoad_(reqTrip_(req, user), user, write, !!req.bin), // bin — и удалённую: её экран из «Корзины»
   // Новая запись (id нет) или правка той же строки. Курс фиксируется при записи: при правке прежний, если валюта та же.
   // Удалённая («Отменена») правится и остаётся удалённой; с restore — снова «Активна»
   save: (req, user, write) => {
@@ -109,11 +109,11 @@ const API = {
     if (trip && !req.key) { at_(trip); writeRow_('people', { name: put, nick, sex, ways }); } // имя и ник savePerson_ проверил и по людям этой поездки
     return Object.assign({ key: req.key && req.key !== 'me' ? req.key : 'c:' + row }, API.home(req, user), trip ? { load: apiLoad_(trip, user, write) } : {});
   },
-  // Новая поездка (trip нет) или правка своей. Новая: таблица на Диске владельца, вкладки, строка «Поездок», «Участники» —
+  // Новая поездка (trip нет) или правка своей, и удалённой: она остаётся удалённой. Новая: таблица на Диске владельца, вкладки, строка «Поездок», «Участники» —
   // выбранные и создатель (self: false — сам не едет). Всё, что может не пройти, проверяем до создания таблицы: иначе на Диске остались бы пустые таблицы
   saveTrip: (req, user, write) => {
     const d = req.data || {}, { all, canCreate } = companyOf_(user), old = req.trip ? tripById_(req.trip) : null;
-    if (old) access_(old, user, write);
+    if (old) access_(old, user, write, true);
     else if (!canCreate) throw new Error('Создать поездку может только участник одной из поездок');
     write();
     const o = tripForm_(d), people = old ? readRows_('people', 'name') : [];
@@ -157,7 +157,7 @@ const API = {
     if (!old) register_(Object.assign({}, user, { first_name: self.name }), { away: d.self === false ? 'да' : null, sex: self.sex, ways: self.ways });
     flushWrites_(); // доступ к новой поездке читает «Участников» отдельным запросом
     saveTripRow_(Object.assign(o, { id, curs: o.curs.join(', ') }));
-    return Object.assign({ id }, apiLoad_(tripById_(id), user, write));
+    return Object.assign({ id }, apiLoad_(tripById_(id), user, write, true));
   },
   // Событие «Плана»: новое или правка той же строки. poll — опрос «Пойду / Не пойду» в чат поездки, один раз на событие; участников зовёт ответ на него.
   // Не ушёл — событие всё равно сохранено, странице — warning
@@ -282,9 +282,10 @@ function photos_(list) {
 function reqTrip_(req, user) { return req.trip ? tripById_(req.trip) : myTrips_(user)[0] || null; }
 
 // Баланс страница считает сама из expenses, returns и rates тем же Logic.js — сервер отдаёт только строки.
-// people — кто едет: me не едущего в нём нет; away — остальные строки «Участников»: их старые записи и долги считаются
-function apiLoad_(trip, user, write) {
-  const me = access_(trip, user, write), rates = rates_(trip, write);
+// people — кто едет: me не едущего в нём нет; away — остальные строки «Участников»: их старые записи и долги считаются.
+// bin — пустить и в удалённую («Завершена»): trip.done
+function apiLoad_(trip, user, write, bin) {
+  const me = access_(trip, user, write, bin), rates = rates_(trip, write);
   // Незнакомое имя в расходе или возврате (правка руками) — новый участник: строка сразу в долгах, а лишнего удаляют из «Участников» и правят запись
   if (strangers_().length) { write(); strangers_().forEach(name => writeRow_('people', { name })); }
   const everyone = readRows_('people', 'name'), people = going_(everyone);
@@ -303,7 +304,7 @@ function apiLoad_(trip, user, write) {
   return {
     today: today_(trip), me, bot: prop_('BOT_USERNAME') || '',
     trip: { id: trip.id, name: trip.name, curs: trip.curs, start: trip.start, end: trip.end, tz: trip.tz,
-      morning: trip.morning == null ? '' : hhmm_(trip.morning / 1440), chat: !!trip.chat },
+      morning: trip.morning == null ? '' : hhmm_(trip.morning / 1440), chat: !!trip.chat, done: trip.done },
     people: people.map(p => ({ name: p.name, nick: p.nick, ways: parseWays_(p.ways) })), // ways — куда ему переводить: «Отдать», возвраты
     away: everyone.filter(p => p.away).map(p => ({ name: p.name, nick: p.nick, ways: parseWays_(p.ways) })),
     sex: Object.fromEntries(everyone.filter(p => sex_(p.sex)).map(p => [norm_(p.name), sex_(p.sex)])), // и не едущих: они записывают и правят

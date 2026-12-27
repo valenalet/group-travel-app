@@ -86,7 +86,7 @@ const wrong = async (re, why) => { assert.match(await calc(), re, why); assert.e
 // у формы человека под ней пусто, «Сохранить» нажимается — ошибка всплывает внизу
 const nope = async (re, why) => { assert.equal(await calc(), '', why); await save.click(); await toast(re); };
 // «Доли» расхода, как в таблице
-const shares = id => page.evaluate(id => MockApi({ action: 'load', v: 11, trip: '1' }).then(r => r.result.expenses.find(e => e.id === id).shares), id);
+const shares = id => page.evaluate(id => MockApi({ action: 'load', v: 12, trip: '1' }).then(r => r.result.expenses.find(e => e.id === id).shares), id);
 
 /* ---------- тестовый режим: сразу в поездку, «Поездки» — в меню ---------- */
 
@@ -521,7 +521,7 @@ assert.equal(await page.locator('h2').innerText(), 'Аренда байков');
 await page.fill('input[data-w="Глеб"]', '250 000');
 await save.click();
 await toast(/^Расход #6 сохранён$/);
-assert.deepEqual([await shares(6), await page.evaluate(() => MockApi({ action: 'load', v: 11, trip: '1' }).then(r => r.result.expenses.find(e => e.id === 6).payer))],
+assert.deepEqual([await shares(6), await page.evaluate(() => MockApi({ action: 'load', v: 12, trip: '1' }).then(r => r.result.expenses.find(e => e.id === 6).payer))],
   ['Борис; Вера; Глеб: 250 000; Дина', 'Борис: 600 000; Вера']);
 await page.click('[data-act=back]');
 assert.equal(await page.locator('nav .on').getAttribute('data-v'), 'expense');
@@ -891,7 +891,7 @@ await page.click('[data-act=back]');
 // пока правил, запись удалил другой: правка сохранена, запись так и осталась удалённой
 await expHist();
 await edit('Обед');
-await page.evaluate(() => MockApi({ action: 'cancel', v: 11, trip: '1', kind: 'expense', id: 8 }));
+await page.evaluate(() => MockApi({ action: 'cancel', v: 12, trip: '1', kind: 'expense', id: 8 }));
 await save.click();
 await toast(/^Расход #8 сохранён$/);
 assert.deepEqual([await page.locator('h2').innerText(), await tools()], ['Обед', ['Восстановить', 'Изменить']], 'снова экран траты — уже удалённой');
@@ -1166,7 +1166,7 @@ assert.match(await main(), /Сегодня, \d\d\.\d\d\.\d{4}\s+＋\s+На се�
 if (OUT) await shot('09c-today-empty');
 const add = page.locator('.days ~ .tools [data-act=newEv]');
 await add.click();
-assert.equal(await ev('date').inputValue(), await page.evaluate(() => MockApi({ action: 'load', v: 11, trip: '2' }).then(r => r.result.today)), 'дата — сегодня');
+assert.equal(await ev('date').inputValue(), await page.evaluate(() => MockApi({ action: 'load', v: 12, trip: '2' }).then(r => r.result.today)), 'дата — сегодня');
 await btn('Отмена').click();
 await add.click(); // «Отмена» вернула на главную
 await ev('what').fill('Прогулка');
@@ -1307,8 +1307,8 @@ assert.match(await main(), /Ты в расчёте со всеми/);
 await open('');
 await leave();
 // «Корзина» — под компанией, свёрнута; в ней завершённая поездка
-const bin = page.locator('[data-act=bin]'), live = () => page.locator('[data-act=aboutTrip] .title').allInnerTexts(), binned = () => page.locator('.trip.off .title').allInnerTexts();
-const company = () => page.locator('[data-act=one] .nm').allInnerTexts();
+const bin = page.locator('[data-act=bin]'), live = () => page.locator('.trip:not(.off) .title').allInnerTexts(), binned = () => page.locator('.trip.off .title').allInnerTexts();
+const company = () => page.locator('.crowd:not(.gone) [data-act=one] .nm').allInnerTexts();
 assert.deepEqual([await bin.innerText(), await binned()], ['Корзина', []]);
 await bin.click();
 assert.deepEqual([await bin.innerText(), await binned()], ['Скрыть корзину', ['Прошлая поездка']]);
@@ -1324,20 +1324,39 @@ await page.click('[data-act=delTrip]');
 await page.locator('.trip.off', { hasText: 'Вторая поездка' }).waitFor();
 assert.deepEqual([await live(), await binned(), await page.locator('nav .on').getAttribute('data-v')], [['Тестовая поездка'], ['Вторая поездка', 'Прошлая поездка'], 'trips']);
 if (OUT) await shot('21-bin');
-await page.click('[data-act=undelTrip][data-v="2"]');
-await page.locator('[data-act=aboutTrip][data-v="2"]').waitFor();
-assert.deepEqual([dialogs.at(-1), await live(), await binned()], ['Восстановить поездку?\nОна снова появится у всех участников.', ['Тестовая поездка', 'Вторая поездка'], ['Прошлая поездка']]);
-// человек компании: 🗑 на его странице — в компании его нет, в корзине — бледный с ↩. У себя 🗑 нет
+// из корзины — её экран: ↩ и карандаш; правка её не возвращает, ↩ — с вопросом, экран тот же, в шапке снова 🗑
+await page.click('.trip.off[data-v="2"]');
+await page.locator('[data-act=undelTrip]').waitFor();
+assert.deepEqual(await tools(), ['Восстановить', 'Изменить']);
+if (OUT) await shot('22-bin-trip');
+await page.click('[data-act=editTrip]');
+await save.click();
+await toast(/^Поездка сохранена$/);
+assert.deepEqual(await tools(), ['Восстановить', 'Изменить']);
+await page.click('[data-act=undelTrip]');
+await page.locator('[data-act=delTrip]').waitFor();
+assert.deepEqual([dialogs.at(-1), await tools()], ['Восстановить поездку?\nОна снова появится у всех участников.', ['Изменить', 'Удалить']]);
+await page.click('[data-act=back]');
+await page.locator('.trip:not(.off)[data-v="2"]').waitFor();
+assert.deepEqual([await live(), await binned()], [['Тестовая поездка', 'Вторая поездка'], ['Прошлая поездка']]);
+// человек компании: 🗑 на его странице — в компании его нет, в корзине — бледный; там его страница с ↩ и карандашом. У себя 🗑 нет
 await page.locator('[data-act=one]', { hasText: 'Аня' }).click();
 assert.deepEqual(await tools(), ['Изменить']);
 await page.click('[data-act=back]');
 await page.locator('[data-act=one]', { hasText: 'Вера' }).click();
 await page.click('[data-act=delMan]');
-await page.locator('.who.gone', { hasText: 'Вера' }).waitFor();
+await page.locator('.gone [data-act=one]', { hasText: 'Вера' }).waitFor();
 assert.deepEqual([dialogs.at(-1), await company()], ['Удалить из компании?\nВера останется в поездках, где уже есть. Восстановить можно в корзине.', ['Аня · я', 'Борис', 'Глеб', 'Дина', 'Ева']]);
-await page.click('.who.gone');
-await page.locator('[data-act=one]', { hasText: 'Вера' }).waitFor();
-assert.deepEqual([dialogs.at(-1), await page.locator('.who.gone').count()], ['Вернуть в компанию?\nВера снова будет в компании.', 0]);
+if (OUT) await shot('23-bin-man');
+await page.click('.gone [data-act=one]');
+assert.deepEqual(await tools(), ['Восстановить', 'Изменить']);
+if (OUT) await shot('24-bin-man-page');
+await page.click('[data-act=undelMan]');
+await page.locator('[data-act=delMan]').waitFor();
+assert.deepEqual([dialogs.at(-1), await tools()], ['Вернуть в компанию?\nВера снова будет в компании.', ['Изменить', 'Удалить']]);
+await page.click('[data-act=back]');
+await page.locator('.crowd [data-act=one]', { hasText: 'Вера' }).waitFor();
+assert.equal(await page.locator('.gone').count(), 0);
 
 // участник: 🗑 на странице из «Кто едет» — его нет в «Кто едет» и в выборе для нового расхода; в «Балансе» он есть, суммы — те же
 await tab('');
@@ -1380,12 +1399,12 @@ await p2.goto(API);
 await p2.locator('text=Не загрузилось: Открой приложение кнопкой в боте').waitFor({ timeout: 8000 });
 assert.ok(!seen.some(s => s.startsWith('OPTIONS')), 'браузер не слал предварительный запрос');
 assert.ok(seen.some(s => /^POST \/exec text\/plain/.test(s)), 'тело ушло как text/plain');
-assert.deepEqual(bodies().at(-1), { action: 'load', v: 11, trip: '', initData: '' }, 'без ссылки на поездку — поездку выберет сервер');
+assert.deepEqual(bodies().at(-1), { action: 'load', v: 12, trip: '', initData: '' }, 'без ссылки на поездку — поездку выберет сервер');
 
 // busy: повтор через 1 и 2 секунды, пока не дождались очереди
 await open('');
-const LOAD = (await page.evaluate(() => MockApi({ action: 'load', v: 11, trip: '1' }))).result;
-const HOME = (await page.evaluate(() => MockApi({ action: 'home', v: 11 }))).result;
+const LOAD = (await page.evaluate(() => MockApi({ action: 'load', v: 12, trip: '1' }))).result;
+const HOME = (await page.evaluate(() => MockApi({ action: 'home', v: 12 }))).result;
 const BUSY = { ok: false, error: 'Сервер занят, попробуй ещё раз', busy: true };
 seen.length = 0;
 replies = [BUSY, BUSY];

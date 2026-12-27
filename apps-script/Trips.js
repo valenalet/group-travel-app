@@ -48,9 +48,10 @@ function going_(people) { return people.filter(p => !p.away); }
 
 // Пускает в поездку → имя в «Участниках», иначе «Нет доступа к поездке». Делает её таблицу текущей.
 // Кого нет в «Участниках» — вписывает (register_), у кого нет фото — берёт из Telegram (photo_: вне очереди, как getChatMember).
-// write() — встать в очередь (queue_): знакомый человек с фото или без него, но недавно спрошенный, в неё не встаёт
-function access_(trip, user, write) {
-  if (!trip || trip.done || !allowed_(trip, user)) throw new Error('Нет доступа к поездке');
+// write() — встать в очередь (queue_): знакомый человек с фото или без него, но недавно спрошенный, в неё не встаёт.
+// В удалённую («Завершена») — только с done: её экран и правка из «Корзины»
+function access_(trip, user, write, done) {
+  if (!trip || trip.done && !done || !allowed_(trip, user)) throw new Error('Нет доступа к поездке');
   at_(trip);
   const p = person_(readRows_('people', 'name'), user), photo = p && p.photo ? '' : photo_(user);
   if (p && p.id !== '' && !photo) return p.name;

@@ -424,7 +424,7 @@ const queue = (s, during) => { const w = () => { if (w.taken++) return; if (duri
   today = L.today;
   assert.equal(fake.lock.taken, 1);
   assert.deepEqual(L, { today, me: 'Аня',
-    trip: { id: '1', name: 'Тестовая поездка', curs: ['VND', 'USD', 'RUB'], start: L.trip.start, end: L.trip.end, tz: 'Asia/Ho_Chi_Minh', morning: '8:00', chat: true },
+    trip: { id: '1', name: 'Тестовая поездка', curs: ['VND', 'USD', 'RUB'], start: L.trip.start, end: L.trip.end, tz: 'Asia/Ho_Chi_Minh', morning: '8:00', chat: true, done: false },
     bot: 'test_trip_bot',
     people: [{ name: 'Аня', nick: '', ways: [] }, { name: 'Борис', nick: 'boris', ways: [] }, { name: 'Вера', nick: '', ways: [] }], away: [], sex: {}, photos: {},
     rates: { VND: 1, USD: 25000, RUB: 320 }, expenses: [], returns: [], cbrDay: '2026-12-13', ownRates: [],
@@ -722,7 +722,7 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
     [4, 'Новая поездка', 'https://example.com/spreadsheets/d/' + sheet + '/edit', '', '2027-01-10', '2027-01-20', 'Europe/Moscow', 'RUB, USD', '8:30', '']);
   assert.deepEqual(fake.rowsOf(sheet, 'Участники').map(p => [p.Имя, p['Telegram ID'], p.Ник, p.Пол]), [['Дина', '', 'dina_trip', 'Ж'], ['Глеб', 4, '', ''], ['Аня', 1, '', '']]);
   assert.deepEqual([r.me, r.trip, r.rates, r.people.map(p => p.name)], ['Аня',
-    { id: '4', name: 'Новая поездка', curs: ['RUB', 'USD'], start: '2027-01-10', end: '2027-01-20', tz: 'Europe/Moscow', morning: '8:30', chat: false },
+    { id: '4', name: 'Новая поездка', curs: ['RUB', 'USD'], start: '2027-01-10', end: '2027-01-20', tz: 'Europe/Moscow', morning: '8:30', chat: false, done: false },
     { RUB: 1, USD: 78.125 }, ['Дина', 'Глеб', 'Аня']]);
   assert.deepEqual([r.cbrDay, r.ownRates], ['2026-12-13', []], 'странице — на какой день курс ЦБ');
   // Новая поездка открывается у приглашённого, а Дина привяжется по нику
@@ -1121,6 +1121,13 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   h = api(fake, ANYA, 'home', {});
   assert.deepEqual([h.trips.map(t => t.id), h.bin.map(t => [t.id, t.people.length])], [['2'], [['1', 3]]]);
   assert.throws(() => api(fake, ANYA, 'load', { trip: '1' }), /Нет доступа к поездке/);
+  // Её экран из «Корзины» (bin) открывается, правка её не восстанавливает; записать в неё нельзя
+  assert.deepEqual([api(fake, ANYA, 'load', { trip: '1', bin: true }).trip.done, api(fake, ANYA, 'load', { bin: true }).trip.id], [true, '2']);
+  assert.throws(() => api(fake, GLEB, 'load', { trip: '1', bin: true }), /Нет доступа к поездке/);
+  const L1 = api(fake, ANYA, 'saveTrip', { trip: '1', data: { name: 'Старая поездка', start: '2026-12-10', end: '2026-12-25', tz: 'Asia/Ho_Chi_Minh',
+    curs: ['VND', 'USD', 'RUB'], morning: '8:00', people: [] } });
+  assert.deepEqual([L1.trip.name, L1.trip.done, fake.rowsOf('main', 'Поездки')[0].Завершена], ['Старая поездка', true, 'да']);
+  assert.throws(() => api(fake, ANYA, 'savePlan', { trip: '1', data: { date: '2026-12-13', what: 'Ужин' } }), /Нет доступа к поездке/);
   // Вернуть — тоже любой её участник; чужой — нет, уже возвращённую — «обнови страницу»
   assert.throws(() => api(fake, GLEB, 'delTrip', { trip: '1', restore: true }), /Нет доступа к поездке/);
   h = api(fake, VERA, 'delTrip', { trip: '1', restore: true });
