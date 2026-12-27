@@ -15,7 +15,7 @@
   // pair — раскрытый долг в «Балансе» («от→кому»); peer — человек, раскрытый в «По людям»; man — форма человека компании {key, name, nick, sex, bday}, key пустой — новый;
   // one — key человека, чья страница открыта; at — ID поездки на «Главной»: к ней ведёт меню со страницы «Поездки»; bin — «Корзина» на «Поездках» раскрыта
   const S = { view: '', h: null, bin: false, tab: '', d: null, kind: 'expense', f: {}, edit: 0, back: '', cur: '', preview: false, text: null,
-    ev: null, card: null, past: false, hist: false, log: false, tf: null, busy: false, stale: false, fill: null, ret: '', pair: '', peer: '', man: null, one: '', at: '', choose: false, conv: { sum: '', from: '', to: '' }, gcs: {} };
+    ev: null, card: null, past: false, hist: false, log: false, tf: null, busy: false, stale: false, fill: null, ret: '', pair: '', peer: '', man: null, one: '', at: '', choose: false, bg: false, conv: { sum: '', from: '', to: '' }, gcs: {} };
   const $app = document.getElementById('app'), BOOT = $app.innerHTML, $sw = document.getElementById('swipe');
   let hit = {}; // data-* нажатой кнопки: бледнеет, пока идёт запись (render)
   let nav = 0; // номер перехода: ответ сервера, пришедший после следующего перехода, экран не трогает
@@ -130,14 +130,36 @@
   const who = (name, act, v, on, me) => (act ? `<button class="who${on ? ' on' : ''}" data-act="${act}" data-v="${esc(v)}"${on == null ? '' : ` aria-pressed="${!!on}"`}>` : '<span class="who">') +
     ava(name) + `<span class="nm">${esc(name)}${me ? '<span class="hint"> · я</span>' : ''}</span>` + (act ? '</button>' : '</span>');
   // «Кто едет» картинкой (scenes.js): у поездки во Вьетнам (в валютах VND) — сцена дня, по кругу с первого дня поездки, у всех одна; у других и больше 8 человек — кружки в ряд.
+  // Значок 🖼 у «Кто едет» и «Участников» — экран «Фон» (bgHtml): там можно оставить одну сцену
+  const scenes = () => { const d = S.d; return window.Scenes && d.people.length && d.people.length <= 8 && (d.trip.curs || []).includes('VND') ? Scenes.vn : null; };
   // act — кружки-кнопки и «· я»; inner — внутри карточки: картинка уже на её отступы
   function crowdHtml(cls, act, inner) {
-    const d = S.d, t = d.trip, set = window.Scenes && d.people.length && d.people.length <= 8 && (t.curs || []).includes('VND') && Scenes.vn, me = p => !!act && norm_(p.name) === norm_(d.me);
+    const d = S.d, t = d.trip, set = scenes(), me = p => !!act && norm_(p.name) === norm_(d.me);
     if (!set) return `<div class="${cls}">` + d.people.map(p => who(p.name, act, p.name, null, me(p))).join('') + '</div>';
-    const k = /^\d{4}-\d\d-\d\d$/.test(t.start || '') ? gap(t.start, d.today) : 0, W = $app.clientWidth - 24 - (inner ? 28 : 0);
-    const [H, html] = set[(k % set.length + set.length) % set.length](d.people.map(p => ({ ava: ava(p.name),
+    const k = /^\d{4}-\d\d-\d\d$/.test(t.start || '') ? gap(t.start, d.today) : 0, W = $app.clientWidth - 24 - (inner ? 28 : 0), own = bgOf(t.id);
+    const [H, html] = set[set[own] ? own : (k % set.length + set.length) % set.length][0](d.people.map(p => ({ ava: ava(p.name),
       nm: esc(p.name) + (me(p) ? '<span class="hint"> · я</span>' : ''), act: act ? `data-act="${act}" data-v="${esc(p.name)}"` : '' })), W);
     return `<div class="${cls} scene" style="height:${H}px">${html}</div>`;
+  }
+  // Свой фон у поездки: номер сцены или '' — каждый день новая. Только у меня и только на этом телефоне;
+  // ключ — без версии API (обновление не сбросит выбор) и пишется и в тестовом режиме. Хранилище закрыто — выбор до закрытия приложения
+  const bgs = {}, bgKey = id => 'travel-bg-' + (tg?.initDataUnsafe?.user?.id ?? '') + '-' + id;
+  const bgOf = id => {
+    if (!(id in bgs)) try { bgs[id] = localStorage.getItem(bgKey(id)) || ''; } catch (e) { bgs[id] = ''; }
+    return bgs[id];
+  };
+  const bgSet = (id, v) => { bgs[id] = v; try { v ? localStorage.setItem(bgKey(id), v) : localStorage.removeItem(bgKey(id)); } catch (e) { /* только в памяти */ } };
+  const bgTool = () => (scenes() ? tool('bg', '', svg(IMG_D), 'Сменить фон') : '');
+  // Экран «Фон» (S.bg): «Каждый день новый» или одна сцена всегда — уменьшенные, с людьми поездки без имён, одной высоты (ниже — крупнее, обрезана по бокам)
+  function bgHtml() {
+    const d = S.d, own = bgOf(d.trip.id), W = $app.clientWidth - 24, s = (W - 10) / 2 / W, bh = Math.round(118 * s);
+    const people = d.people.map(p => ({ ava: ava(p.name), nm: '', act: '' }));
+    return viewHead('Фон', '', BACK) + `<div class="card"><button class="item opt" data-act="pickBg" data-v="" aria-pressed="${!own}">Каждый день новый</button></div>` +
+      '<h3 class="day">Или всегда один</h3><div class="picks">' + Scenes.vn.map(([f, name], i) => {
+        const [H, html] = f(people, W);
+        return `<button class="pick" data-act="pickBg" data-v="${i}" aria-pressed="${own === String(i)}"><span class="th" style="height:${bh}px">` +
+          `<span class="scene" style="width:${W}px;height:${H}px;transform:translateX(-50%) scale(${Math.max(s, bh / H)})">${html}</span></span>${name}</button>`;
+      }).join('') + '</div><div class="hint" style="margin:0 4px">Фон выбираешь для себя: у остальных он не поменяется</div>';
   }
   const faces = (list, max = 7) => `<div class="faces" role="img" aria-label="${esc(list.map(p => p.name).join(', '))}">` +
     list.slice(0, max).map(p => ava(p.name)).join('') + (list.length > max ? `<span class="ava more">+${list.length - max}</span>` : '') + '</div>';
@@ -233,7 +255,7 @@
     return viewHead(t.name, t.done ? undo('undelTrip') + pen('editTrip') : pen('editTrip') + bin('delTrip'), BACK) + `<div class="card"><div class="two"><div>${row('Начало', dayTitle(t.start))}</div><div>${row('Конец', dayTitle(t.end))}</div></div>` +
       row('Часовой пояс', t.tz) + row('Валюты', [t.curs[0] + ' — основная'].concat(t.curs.slice(1)).join(', ')) +
       row('План на день', t.morning ? 'Каждый день в ' + hm(t.morning) : 'Выключен') + row('Чат', t.chat ? 'Привязан' : 'Не привязан') + '</div>' +
-      '<div class="card"><h3>Участники</h3>' + crowdHtml('crowd', '', true) + '</div>';
+      '<div class="card"><div class="row card-head"><h3 class="grow">Участники</h3>' + bgTool() + '</div>' + crowdHtml('crowd', '', true) + '</div>';
   }
 
   // Новая поездка (t нет) или правка: старые валюты остаются на местах, участники только добавляются
@@ -591,6 +613,7 @@
   // Значки: в шапке экрана траты — кнопки, на кружке в «Кто сколько» — что с человеком по этой трате
   const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   const X_D = 'M6.5 6.5l11 11M17.5 6.5l-11 11';
+  const IMG_D = 'M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5zM4 16.5l4.5-4.5 4 4 2.5-2.5 5 5M17 9a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0'; // 🖼 «Сменить фон»
   const UNDO_D = 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11'; // ↩ «Восстановить» у удалённой записи
   const BIN_D = 'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 10.5v6M14 10.5v6'; // 🗑 «Удалить»
   const STATUS = {
@@ -907,7 +930,7 @@
     if (S.ev || (S.card && evOf(S.card))) return planHtml();
     const d = S.d, t = d.trip, iso = s => /^\d{4}-\d\d-\d\d$/.test(s || '');
     // кружок — страница человека, ＋ — новый человек сразу в поездке и в компании
-    let h = head('Кто едет', tool('man', '', '＋', 'Добавить человека в поездку и в компанию')) + (d.people.length ? crowdHtml('card crowd', 'who') : '');
+    let h = head('Кто едет', bgTool() + tool('man', '', '＋', 'Добавить человека в поездку и в компанию')) + (d.people.length ? crowdHtml('card crowd', 'who') : '');
     if (iso(t.start) && iso(t.end)) {
       const all = gap(t.start, t.end) + 1, k = gap(t.start, d.today) + 1, days = n => plural(n, 'день', 'дня', 'дней');
       const pct = Math.round(100 * Math.min(k / all, 1)) + '%';
@@ -925,10 +948,10 @@
   // экран траты или возврата, события, карточка события; иначе — раздел (ACT.back)
   // событие открывают и из «Сегодня» главной: там же его карточка и форма, «назад» — снова главная
   const planLike = () => !S.tab || S.tab === 'plan';
-  const sub = () => (S.man ? 'man' : S.tf ? 'tf' : S.tv ? 'tv' : one() ? 'one' : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : S.fill ? 'fill' : S.ret ? 'ret'
+  const sub = () => (S.bg ? 'bg' : S.man ? 'man' : S.tf ? 'tf' : S.tv ? 'tv' : one() ? 'one' : S.tab === 'expense' && (S.edit || S.kind === 'return') ? 'f' : S.fill ? 'fill' : S.ret ? 'ret'
     : planLike() && S.ev ? 'ev' : planLike() && S.card && evOf(S.card) ? 'card' : '');
   // Экран (where) и его прокрутка, когда с него ушли (render): «назад» возвращает туда же (backY)
-  const where = () => (S.view === 'trip' ? [S.at, S.tab, sub()] : [S.view, S.man && 'man', S.tf && 'tf', S.tv && 'tv', S.one]).join();
+  const where = () => (S.view === 'trip' ? [S.at, S.tab, sub()] : [S.view, S.man && 'man', S.tf && 'tf', S.tv && 'tv', S.one, S.bg && 'bg']).join();
   const ys = {}, backY = () => scrollTo(0, ys[where()] || 0);
   let shown = '';
 
@@ -944,7 +967,7 @@
       S.choose = false;
       if (t === 'trips') return ACT.home();
       if (S.view !== 'trip') return ACT.trip(S.at, t);
-      Object.assign(S, { tab: t, preview: false, fill: null, ret: '', card: null, pair: '', peer: '' }, t ? {} : { ev: null });
+      Object.assign(S, { bg: false, tab: t, preview: false, fill: null, ret: '', card: null, pair: '', peer: '' }, t ? {} : { ev: null });
       render();
       scrollTo(0, 0);
     },
@@ -1000,7 +1023,8 @@
       if ((s === 'tf' && !S.tv) || s === 'tv') ACT.home();
       else {
         if (s === 'tf') S.tf = null;
-        if (s === 'man') S.man = null;
+        if (s === 'bg') S.bg = false;
+        else if (s === 'man') S.man = null;
         else if (s === 'one') S.one = '';
         else if (s === 'ev') S.ev = null; // у события из карточки — обратно в карточку
         else if (s === 'card') S.card = null;
@@ -1058,6 +1082,8 @@
     }),
     // компания
     one: key => { S.one = key; render(); scrollTo(0, 0); },
+    bg: () => { S.bg = true; render(); scrollTo(0, 0); }, // 🖼 у «Кто едет» и «Участников» — экран «Фон»
+    pickBg: v => { bgSet(S.d.trip.id, v); render(); },
     // кружок в «Кто едет»: ключа у людей поездки нет — в компании ищем по нику, иначе по имени. Список компании — прошлый, нет там — свежий
     who: n => run(async () => {
       const p = S.d.people.find(x => x.name === n) || {}, nick = cleanNick_(p.nick);
@@ -1157,7 +1183,7 @@
       const c = b.querySelector('.badge');
       if (c) { c.textContent = n[b.dataset.v] || ''; c.hidden = !n[b.dataset.v]; }
     });
-    $app.innerHTML = S.man ? manHtml() : S.tf ? tripFormHtml() : S.tv ? tripHtml() : one() ? oneHtml(one()) : !inTrip ? homeHtml() : headHtml() + (sub() === 'fill' ? fillHtml() : sub() === 'ret' ? retHtml()
+    $app.innerHTML = S.bg ? bgHtml() : S.man ? manHtml() : S.tf ? tripFormHtml() : S.tv ? tripHtml() : one() ? oneHtml(one()) : !inTrip ? homeHtml() : headHtml() + (sub() === 'fill' ? fillHtml() : sub() === 'ret' ? retHtml()
       : (S.tab === 'expense' && !sub() ? waitHtml() : '') + { '': overHtml, plan: planHtml, expense: formHtml, balance: balanceHtml }[S.tab]());
     if (S.stale) $app.querySelectorAll(STALE).forEach(b => (b.disabled = true));
     if (BB) BB[canBack() ? 'show' : 'hide']();
@@ -1271,7 +1297,7 @@
   // Стартовый экран: сразу прошлый список (этого запуска или с телефона), свежий — с сервера
   async function goHome() {
     const my = ++nav, old = S.h || cached('home');
-    Object.assign(S, { view: 'home', tf: null, tv: false, man: null, one: '', h: old, stale: !!old });
+    Object.assign(S, { view: 'home', bg: false, tf: null, tv: false, man: null, one: '', h: old, stale: !!old });
     document.body.classList.add('stale');
     if (old) render();
     else { $app.innerHTML = BOOT; document.querySelector('nav').hidden = true; if (BB) BB.hide(); }
