@@ -212,8 +212,8 @@
   .pay output { color: var(--text); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .pay select { min-height: 30px; padding: 4px 18px 4px 8px; font-size: 13px; line-height: 18px; background-color: var(--card); background-position: right 6px center; background-size: 8px 6px; }
   .pay .tool { flex: none; width: 30px; height: 30px; margin-right: -8px; }
-  .pay .tag { display: flex; justify-content: flex-end; margin: 6px 0 2px; }
-  .pay .tag span { padding: 2px 8px; border-radius: 999px; background: var(--card); font-size: 12px; line-height: 18px; }
+  .pay .src { margin: 0 0 4px; color: var(--hint); font-size: 12px; line-height: 16px; }
+  .pay .rate { display: inline-block; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--btn) 12%, transparent); color: var(--link); font-size: 12px; line-height: 16px; white-space: nowrap; }
   .asks .item { min-height: 60px; } /* «Запиши свою часть» — как карточки «Отдать» */
   /* экран траты: в шапке «Изменить» и «Закрыть» — значками на квадратах; в «Кто сколько» у кружка — статус: кошелёк (платил), карандаш (ждём сумму),
      часы (ждём перевода), ✓ (рассчитался); чьей суммы ждём — поле в синей рамке; «Осталось» — под чертой, ячейкой без правки, но не серой */
@@ -279,7 +279,7 @@
 </nav>
 <div id="toast" hidden></div>
 <!-- Logic.js — тот же файл, что на сервере: доли и долги считаются одинаково. ?v= менять при каждой выкладке, иначе Telegram возьмёт старое из кэша -->
-<script src="../apps-script/Logic.js?v=77"></script>
-<script src="app.js?v=77"></script>
+<script src="../apps-script/Logic.js?v=78"></script>
+<script src="app.js?v=78"></script>
 </body>
 </html>

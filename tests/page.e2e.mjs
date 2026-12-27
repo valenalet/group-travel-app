@@ -190,7 +190,7 @@ assert.deepEqual(flat(await page.locator('.rates > .card').allInnerTexts()), ['1
   assert.deepEqual([await page.evaluate(() => window.copied), await page.locator('#toast').innerText()], ['2500000', 'Скопировано: 2500000']);
 }
 assert.doesNotMatch(await main(), /Потрачено|Мой баланс/, 'итоги в обзоре ничего не дают сделать');
-assert.match((await page.locator('h3.day').allInnerTexts()).join('|'), /^Кто едет\|Курс ЦБ РФ на 13\.12\.2026\|Сегодня, \d\d\.\d\d$/, 'заголовки — над карточками; дата — из ответа ЦБ');
+assert.match((await page.locator('h3.day').allInnerTexts()).join('|'), /^Кто едет\|Курс ЦБ РФ на 13\.12\.2026\|Сегодня, \d\d\.\d\d\.\d{4}$/, 'заголовки — над карточками; дата — из ответа ЦБ');
 assert.deepEqual(flat(await page.locator('[data-act=ev]').allInnerTexts()).map(s => s.split(' ')[0]), ['9:00', '14:00'], 'только сегодняшнее');
 await level('Обзор', 2);
 assert.deepEqual(await page.locator('main > .tools .tool').evaluateAll(b => b.map(x => x.dataset.act)), ['man', 'preview', 'newEv'], '＋ у «Кто едет»; у «Сегодня» самолётик — слева от ＋');
@@ -209,7 +209,7 @@ assert.equal(await page.locator('.head .back').count(), 0);
 await tab('plan');
 assert.deepEqual(await page.locator('nav button').evaluateAll(b => b.map(x => x.dataset.v)), ['', 'plan', 'expense', 'balance', 'trips'], '«Главная» — первая, «Поездки» — последняя');
 assert.equal(await page.locator('nav .on').getAttribute('data-v'), 'plan');
-assert.match(await page.locator('h3.day').first().innerText(), /^Сегодня, \d\d\.\d\d$/);
+assert.match(await page.locator('h3.day').first().innerText(), /^Сегодня, \d\d\.\d\d\.\d{4}$/);
 assert.match(await page.locator('h3.day').nth(1).innerText(), /^Завтра, /);
 const evs = () => page.locator('[data-act=ev]').allInnerTexts().then(flat);
 await level('План', 5);
@@ -280,7 +280,7 @@ await banner().locator('[data-act=fill]').click();
 // экран траты: в заголовке — она сама и значки «Изменить», «Закрыть»; ниже — «Кто сколько»: поле у каждого, правится здесь же, кто не вписал — пусто
 assert.equal(await page.locator('h2').innerText(), 'Рыбный ресторан');
 assert.deepEqual(await page.locator('.head .tool').evaluateAll(l => l.map(b => b.ariaLabel)), ['Изменить', 'Закрыть']);
-assert.match(flat([await main()])[0], / Рыбный ресторан Записал: Борис, \d\d\.\d\d\.\d{4} \d\d:\d\d Дата .+, \d\d\.\d\d Сумма 2 400 000 VND Платил Борис Комментарий Каждый впишет, сколько заказал Кто сколько .+ Осталось Сохранить$/);
+assert.match(flat([await main()])[0], / Рыбный ресторан Записал: Борис, \d\d\.\d\d\.\d{4} \d\d:\d\d Дата .+, \d\d\.\d\d\.\d{4} Сумма 2 400 000 VND Платил Борис Комментарий Каждый впишет, сколько заказал Кто сколько .+ Осталось Сохранить$/);
 const fields = () => page.locator('.sums input').evaluateAll(l => l.map(x => [x.ariaLabel, x.value, x.disabled]));
 assert.deepEqual(await fields(), [['Борис', '900 000', false], ['Аня', '', false], ['Глеб', '', false], ['Дина', '500 000', false], ['Осталось', '1 000 000', true]]);
 // статусы — значком на кружке; чьей суммы ждём — поле в рамке. Кто кому сколько — на «Балансе»
@@ -421,16 +421,16 @@ await tab('expense');
 assert.equal(await page.locator('[data-act=hist] ~ *').count(), 0, 'свёрнута');
 assert.equal(await page.locator('[data-act=hist]').evaluate(b => b.getBoundingClientRect().top - b.previousElementSibling.getBoundingClientRect().bottom), 32, 'от «Сохранить» — тот же отступ');
 await expHist();
-assert.ok((await page.locator('[data-act=hist] ~ h3.day').allInnerTexts()).every(s => /^\d\d\.\d\d\.\d{4}$/.test(s)), 'даты «Истории» — с годом');
+assert.ok((await page.locator('[data-act=hist] ~ h3.day').allInnerTexts()).every(s => /^[А-Яа-я]+, \d\d\.\d\d\.\d{4}$/.test(s)), 'даты «Истории» — с днём недели и годом');
 await level('История', 5);
 if (OUT) await shot('05-history');
 const item = text => page.locator('.item', { hasText: text });
 // «История возвратов»: строка — «кто → кому сумма значок»; ret — строка возврата a → b
 const rets = () => page.locator('[data-act=ret]').evaluateAll(l => l.map(x => { const t = x.querySelectorAll('.t'); return `${t[0].textContent} → ${t[1].textContent} ${x.querySelector('.sum').textContent} ${x.querySelector('i').getAttribute('aria-label')}`; }));
 const ret = (a, b) => page.locator('[data-act=ret]', { has: page.locator(`.t:text-is("${a}") ~ .t:text-is("${b}")`) });
-// экран возврата: подпись — значение (у людей — имя без кружка); блок «В другой валюте»
+// экран возврата: подпись — значение (у людей — имя без кружка); блок «В другой валюте»: сумма, валюта, откуда курс и курс
 const retView = () => page.locator('main .card label').evaluateAll(l => l.map(x => x.textContent + ': ' + (x.nextElementSibling.querySelector(':scope > span:last-child') || x.nextElementSibling).textContent));
-const other = async () => [await page.locator('.pay output').innerText(), await page.locator('.pay select').inputValue(), await page.locator('.pay .tag').allInnerTexts()];
+const other = async () => [await page.locator('.pay output').innerText(), await page.locator('.pay select').inputValue(), await page.locator('.pay').locator('.src, .rate').allInnerTexts()];
 // строка — кружок того, кто платил, за что, сколько; номер, кто записал и комментарий — в открытом расходе
 assert.deepEqual(flat([await item('Обед').innerText()]), [await item('Обед').locator('.pays').innerText() + ' Обед 500 000 VND'].map(s => s.trim()), 'без комментария');
 assert.deepEqual([await item('Аренда байков').locator('.pays .ava').count(), await item('Обед').locator('.pays .ava').count()], [2, 1], 'платили двое — два кружка');
@@ -525,10 +525,10 @@ await page.click('[data-act=log]');
 assert.deepEqual(await rets(), ['Глеб → Аня 20 USD Учтён']);
 await ret('Глеб', 'Аня').click();
 assert.equal(await page.locator('h2').innerText(), 'Возврат');
-assert.match((await retView()).join('|'), /^Дата: \S+, \d\d\.\d\d\|Сумма: 20 USD\|Отдал: Глеб\|Получила: Аня$/);
-assert.deepEqual(await other(), ['500 000', 'VND', ['ЦБ РФ на 13.12.2026: 1 USD = 25 000 VND']]);
+assert.match((await retView()).join('|'), /^Дата: \S+, \d\d\.\d\d\.\d{4}\|Сумма: 20 USD\|Отдал: Глеб\|Получила: Аня$/);
+assert.deepEqual(await other(), ['500 000', 'VND', ['В другой валюте по ЦБ РФ на 13.12.2026:', '1 USD = 25 000 VND']]);
 await page.selectOption('.pay select', 'RUB');
-assert.deepEqual(await other(), ['1 562,5', 'RUB', ['ЦБ РФ на 13.12.2026: 1 USD = 78,13 RUB']]);
+assert.deepEqual(await other(), ['1 562,5', 'RUB', ['В другой валюте по ЦБ РФ на 13.12.2026:', '1 USD = 78,13 RUB']]);
 await page.evaluate(() => { navigator.clipboard.writeText = t => (window.copied = t, Promise.resolve()); });
 await page.click('.pay [data-act=copyPay]');
 assert.equal(await page.evaluate(() => window.copied), '1562,5');
@@ -536,11 +536,11 @@ assert.equal(await page.evaluate(() => window.copied), '1562,5');
 await page.click('[data-act=edit]');
 assert.deepEqual([await page.locator('h2').innerText(), await on(), await page.inputValue('select[data-k=cur]'), await page.locator('nav .on').getAttribute('data-v')],
   ['Возврат #1', ['Вчера', 'Глеб', 'Аня'], 'USD', 'balance']);
-assert.deepEqual(await other(), ['1 562,5', 'RUB', ['ЦБ РФ на 13.12.2026: 1 USD = 78,13 RUB']], 'выбранная валюта — та же');
+assert.deepEqual(await other(), ['1 562,5', 'RUB', ['В другой валюте по ЦБ РФ на 13.12.2026:', '1 USD = 78,13 RUB']], 'выбранная валюта — та же');
 await amount.fill('40');
-assert.deepEqual(await other(), ['3 125', 'RUB', ['ЦБ РФ на 13.12.2026: 1 USD = 78,13 RUB']]);
+assert.deepEqual(await other(), ['3 125', 'RUB', ['В другой валюте по ЦБ РФ на 13.12.2026:', '1 USD = 78,13 RUB']]);
 await page.selectOption('select[data-k=cur]', 'RUB');
-assert.deepEqual([await amount.inputValue(), await other()], ['40', ['40', 'RUB', []]], 'сменил валюту записи — число прежнее');
+assert.deepEqual([await amount.inputValue(), await other()], ['40', ['40', 'RUB', ['В другой валюте по ЦБ РФ на 13.12.2026:', '1 RUB = 1 RUB']]], 'сменил валюту записи — число прежнее');
 // «Закрыть» — обратно на экран возврата, без правки; ✕ — в «Историю возвратов»
 await btn('Закрыть').click();
 assert.deepEqual([await page.locator('h2').innerText(), (await retView())[1]], ['Возврат', 'Сумма: 20 USD']);
@@ -586,14 +586,14 @@ assert.doesNotMatch(await main(), /ждём сумму/, 'чьих сумм жд
 await pair('Аня→Глеб').locator('.grow').click();
 const table = k => under(k).locator('tr').evaluateAll(rs => rs.map(r => [...r.cells].map(c => c.textContent.replace(/\s/g, ' ') + (c.className && c.textContent ? ' ' + c.className : '')).join(' | ')));
 assert.deepEqual(await table('Аня→Глеб'), ['За что | Аня | Глеб', 'Ужин в порту |  | 320 000 plus', 'Глеб вернул | 500 000 minus | ', 'Обед |  | 120 000 plus', 'Всего | 500 000 minus | 440 000 plus']);
-// под «За что» — «К переводу»: сначала основная валюта, курса нет. Другая — пересчёт по курсу, ярлык с курсом, сумма в строке — в основной;
+// под «За что» — «К переводу»: сначала основная валюта, курс 1 к 1. Другая — пересчёт по курсу, сумма в строке — в основной;
 // ⧉ копирует число, ✓ запишет возврат в ней
-const toPay = under('Аня→Глеб').locator('.pay'), payNow = async () => [await toPay.locator('output').innerText(), await toPay.locator('select').inputValue(), await toPay.locator('.tag').allInnerTexts()];
-assert.deepEqual(await payNow(), ['60 000', 'VND', []]);
+const toPay = under('Аня→Глеб').locator('.pay'), payNow = async () => [await toPay.locator('output').innerText(), await toPay.locator('select').inputValue(), await toPay.locator('.src, .rate').allInnerTexts()];
+assert.deepEqual(await payNow(), ['60 000', 'VND', ['К переводу по ЦБ РФ на 13.12.2026:', '1 VND = 1 VND']]);
 await toPay.locator('select').selectOption('USD');
-const [sum, cur, [tag]] = await payNow();
+const [sum, cur, rate] = await payNow();
 assert.deepEqual([sum, cur, await gives()], ['2,4', 'USD', ['Борис -860 000 VND ✓', 'Глеб -60 000 VND ✓']], 'строка — в основной');
-assert.match(tag, /^ЦБ РФ на 13\.12\.2026: 1 USD = 25 000 VND$/);
+assert.deepEqual(rate, ['К переводу по ЦБ РФ на 13.12.2026:', '1 USD = 25 000 VND']);
 await page.evaluate(() => { navigator.clipboard.writeText = t => (window.copied = t, Promise.resolve()); });
 await toPay.locator('[data-act=copyPay]').click();
 assert.deepEqual([await page.evaluate(() => window.copied), await page.locator('#toast').innerText()], ['2,4', 'Скопировано: 2,4']);
@@ -729,7 +729,7 @@ assert.equal(await page.locator('[data-act=editEv]').count(), 0);
 await row('Экскурсия на острова').click();
 assert.equal(await page.locator('h2').innerText(), 'Экскурсия на острова');
 assert.equal(await page.locator('[data-e]').count(), 0, 'в карточке полей нет');
-assert.match(await main(), /Дата\s+Завтра, \d\d\.\d\d\s+Время\s+10:30\s+Где\s+Пристань\s+Ссылка на карту\s+https:\/\/maps\.google\.com\/\?q=islands\s+Участники\s+Все\s+Комментарий\s+Взять купальники и наличные/);
+assert.match(await main(), /Дата\s+Завтра, \d\d\.\d\d\.\d{4}\s+Время\s+10:30\s+Где\s+Пристань\s+Ссылка на карту\s+https:\/\/maps\.google\.com\/\?q=islands\s+Участники\s+Все\s+Комментарий\s+Взять купальники и наличные/);
 assert.equal(await page.locator('a.btn', { hasText: 'Открыть карту' }).getAttribute('href'), 'https://maps.google.com/?q=islands');
 if (OUT) await shot('08-card');
 // «Изменить» — форма; «Закрыть» формы — снова карточка, «Закрыть» карточки — список
@@ -1056,7 +1056,7 @@ await save.click();
 await toast(/^Поездка сохранена$/);
 await fresh();
 await enter(2);
-assert.match(await main(), /Сегодня, \d\d\.\d\d\s+＋\s+На сегодня планов нет/, 'пустой день: блок и ＋ на месте');
+assert.match(await main(), /Сегодня, \d\d\.\d\d\.\d{4}\s+＋\s+На сегодня планов нет/, 'пустой день: блок и ＋ на месте');
 if (OUT) await shot('09c-today-empty');
 const add = page.locator('.days ~ .tools [data-act=newEv]');
 await add.click();

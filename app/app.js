@@ -33,7 +33,7 @@
   const utcToday = () => new Date().toISOString().slice(0, 10); // как у сервера вне поездки
   const year = () => (S.d ? S.d.today : utcToday()).slice(0, 4);
   const full = iso => (/^\d{4}-\d\d-\d\d$/.test(iso || '') ? dmy_(iso) : iso || '');
-  const day = iso => (full(iso).slice(6) === year() ? full(iso).slice(0, 5) : full(iso)); // этот год не пишем; в «Истории расходов» — full
+  const day = iso => (full(iso).slice(6) === year() ? full(iso).slice(0, 5) : full(iso)); // этот год не пишем
   const range = t => [t.start, t.end].filter(Boolean).map(full).join(' – '); // поездки бывают в разные годы
   const hm = t => (minutes_(t) === null ? '' : hhmm_(t).padStart(5, '0')); // «8:00» → «08:00»: так его берёт поле времени
   const loadScript = src => new Promise((ok, fail) => {
@@ -485,7 +485,7 @@
     const rows = d.expenses.slice().sort((a, b) => String(b.date + b.edited).localeCompare(a.date + a.edited));
     let h = '', last = null;
     rows.forEach(o => {
-      if (o.date !== last) h += (last === null ? '' : '</div>') + `<h3 class="day">${esc(full(o.date))}</h3><div class="card">`;
+      if (o.date !== last) h += (last === null ? '' : '</div>') + `<h3 class="day">${esc(dayTitle(o.date))}</h3><div class="card">`;
       last = o.date;
       const on = o.status !== 'Отменена', ps = parseShares_(o.payer), pay = ps && ps.length ? ps.slice(0, 2) : [{ name: String(o.payer) }];
       const k = !on ? 'off' : waits(o).length ? 'ask' : owe.has(o.id) ? 'owe' : had.has(o.id) ? 'ok' : '';
@@ -617,15 +617,15 @@
   }
 
   const curOpts = v => S.d.trip.curs.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
-  // Под «За что» — «К переводу» (и «В другой валюте» у возврата — label): сумма v в валюте g, список валют (data-g — ключ n в S.gcs) и ⧉.
-  // Не в валюте base — ярлык с курсом: «1 дорогая = N дешёвой», чтобы не было «0,00004»
+  // Под «За что» — «К переводу» (и «В другой валюте» у возврата — label): сверху мелко «… по ЦБ РФ на 13.12.2026:», ниже курс к валюте base
+  // на голубой подложке, сумма v в валюте g, список валют (data-g — ключ n в S.gcs) и ⧉. Курс — «1 дорогая = N дешёвой», чтобы не было
+  // «0,00004»; та же валюта — «1 VND = 1 VND»
   function payHtml(label, n, v, g, base) {
     const d = S.d, r = d.rates[g] / d.rates[base];
-    const rate = g === base ? '' : ([g, base].some(x => (d.ownRates || []).includes(x)) ? 'Свой курс' : 'ЦБ РФ' + (d.cbrDay ? ' на ' + dmy_(d.cbrDay) : '')) + ': ' +
-      (r >= 1 ? `1 ${g} = ${fmt_(r)} ${base}` : `1 ${base} = ${fmt_(1 / r)} ${g}`);
-    return `<div class="pay"><div class="line"><span class="grow">${label}</span><output>${fmt_(v)}</output>` +
-      `<select data-g="${esc(n)}" aria-label="В какой валюте">${curOpts(g)}</select>` +
-      tool('copyPay', '', COPY, 'Скопировать') + '</div>' + (rate ? `<div class="tag"><span>${esc(rate)}</span></div>` : '') + '</div>';
+    const src = [g, base].some(x => (d.ownRates || []).includes(x)) ? 'по своему курсу' : 'по ЦБ РФ' + (d.cbrDay ? ' на ' + dmy_(d.cbrDay) : '');
+    return `<div class="pay"><div class="src">${label} ${src}:</div><div class="line"><span class="grow"><span class="rate">` +
+      (r >= 1 ? `1 ${g} = ${fmt_(r)} ${base}` : `1 ${base} = ${fmt_(1 / r)} ${g}`) + `</span></span><output>${fmt_(v)}</output>` +
+      `<select data-g="${esc(n)}" aria-label="В какой валюте">${curOpts(g)}</select>` + tool('copyPay', '', COPY, 'Скопировать') + '</div></div>';
   }
 
   // Под человеком в «По людям» — с кем он в долгах. «Получить» / «Отдать» — долг пары за траты (pairDebts_ без возвратов), «Осталось» —
@@ -682,9 +682,10 @@
 
   /* ---------- план ---------- */
 
+  // «сб, 26.12.2026»: так дни везде — в плане, в историях, в «Дате» траты и возврата
   const dayTitle = iso => {
     const t = S.d.today;
-    return (iso === t ? 'Сегодня' : iso === shiftIso_(t, 1) ? 'Завтра' : ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][new Date(iso + 'T00:00:00Z').getUTCDay()]) + ', ' + day(iso);
+    return (iso === t ? 'Сегодня' : iso === shiftIso_(t, 1) ? 'Завтра' : ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][new Date(iso + 'T00:00:00Z').getUTCDay()]) + ', ' + full(iso);
   };
 
   // ссылку вписывают в таблицу люди: только http(s), иначе javascript: сработал бы по нажатию
