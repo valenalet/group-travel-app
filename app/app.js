@@ -347,7 +347,7 @@
   }
 
   function formHtml() {
-    const f = S.f, ret = S.kind === 'return', o = rec(), off = !!o && o.status === 'Отменена';
+    const f = S.f, ret = S.kind === 'return', o = rec();
     let h = S.edit || ret ? `<div class="row head"><h2 class="grow">${ret ? 'Возврат' : 'Расход'}${S.edit ? ' #' + esc(S.edit) : ''}</h2>` +
       '</div>' + (o ? whoHtml(o) : '') : '<h3 class="day">Новый расход</h3>'; // свой заголовок — не сливаться с «Запиши свою часть» над ней
     h += '<div class="card">' + dateRow('Дата');
@@ -375,7 +375,7 @@
       }
       h += '<label>Комментарий</label>' + done(`<textarea data-k="note" rows="2" maxlength="500" placeholder="Необязательно">${esc(f.note)}</textarea>`);
     }
-    h += `</div><div id="calc" class="calc"></div><button id="save" class="btn" data-act="save">${off ? 'Восстановить' : 'Сохранить'}</button>`;
+    h += `</div><div id="calc" class="calc"></div><button id="save" class="btn" data-act="save">Сохранить</button>`;
     if (S.edit || ret) h += CANCEL; // удаляют 🗑 на экране записи (ACT.del)
     // под новым расходом — «История расходов», свёрнута, как прошедшие дни плана
     else if (S.d.expenses.length) h += more('hist', S.hist) + (S.hist ? histHtml() : '');
@@ -433,13 +433,13 @@
   }
 
   async function save() {
-    const was = S.edit, kind = S.kind, back = S.back, restore = !!rec() && rec().status === 'Отменена' || undefined;
-    const r = await api('save', { kind, id: was || undefined, restore, data: check().data });
+    const was = S.edit, kind = S.kind, back = S.back;
+    const r = await api('save', { kind, id: was || undefined, data: check().data });
     setData(r);
     blank();
     if (back) S.tab = back;
     scrollTo(0, 0);
-    return (kind === 'return' ? 'Возврат #' : 'Расход #') + r.id + (restore ? ' восстановлен' : was ? ' сохранён' : ' записан');
+    return (kind === 'return' ? 'Возврат #' : 'Расход #') + r.id + (was ? ' сохранён' : ' записан');
   }
 
   // Запись, открытая в форме (S.edit); пропала из таблицы — undefined
@@ -580,7 +580,7 @@
 
   // Экран траты: сверху — о ней без правки, карандаш — форма (её «Отмена» вернёт сюда), 🗑 — удалить. Ниже — «Кто сколько»: поле у каждого, правится здесь же.
   // Статус — значком на кружке: платил; ждём его сумму (поле в рамке); ждём перевода; рассчитался (долг закрыт, pairDebts_).
-  // Кто кому сколько — на «Балансе». Удалённая (статус «Отменена») — без правки и статусов, в шапке только ↩
+  // Кто кому сколько — на «Балансе». Удалённая (статус «Отменена») — без полей своей части и статусов, в шапке ↩ и карандаш
   function fillHtml() {
     const { o, cur, total, was, parts, left } = fillOf(), p = paidBy(o), i = p.indexOf(': '), on = o.status !== 'Отменена', d = S.d; // «платила: Вера» → подпись и значение
     const row = (label, v) => (v ? `<label>${label}</label><div class="val">${v}</div>` : '');
@@ -607,9 +607,9 @@
 
   // Шапка экранов без правки — траты, возврата (ниже — кто записал и изменил), поездки, человека, события: карандаш — форма (act).
   // Обратно — BackButton Telegram или свайп вправо (в браузере — ‹, BACK). У траты, возврата и события за карандашом — 🗑 (ACT.del),
-  // у удалённой записи вместо них — только ↩ (ACT.undel): marks
+  // у удалённой записи 🗑 нет, перед карандашом — ↩ (ACT.undel); правка её не восстанавливает: marks
   const pen = (act = 'edit', v = '') => `<button class="tool sq" data-act="${act}" data-v="${esc(v)}" aria-label="Изменить">${svg(PEN_D)}</button>`;
-  const marks = (off, act) => (off ? `<button class="tool sq" data-act="undel" aria-label="Восстановить">${svg(UNDO_D)}</button>`
+  const marks = (off, act) => (off ? `<button class="tool sq" data-act="undel" aria-label="Восстановить">${svg(UNDO_D)}</button>` + pen(act)
     : pen(act) + `<button class="tool sq del" data-act="del" aria-label="Удалить">${svg(BIN_D)}</button>`);
   const viewHead = (title, tools, back = '') => `<div class="row head">${back}<h2 class="grow">${esc(title)}</h2>${tools}</div>`;
   const BACK = BB ? '' : '<button class="back" data-act="back" aria-label="Назад">‹</button>'; // экраны без шапки поездки
@@ -624,7 +624,7 @@
   // Возврат a в валюте cur — в другой валюте, как «К переводу» (payHtml), по сегодняшнему курсу. Валюта у поездки одна — блока нет
   const retPay = (a, cur, to) => { const g = retCur(cur); return g && S.d.rates[cur] ? payHtml('В другой валюте', ':ret', convert_(a * S.d.rates[cur], g, S.d.rates), g, cur, to) : ''; };
 
-  // Экран возврата (S.ret): о нём без правки, как экран траты; карандаш — форма (её «Отмена» вернёт сюда), 🗑 — удалить, у удалённого — только ↩
+  // Экран возврата (S.ret): о нём без правки, как экран траты; карандаш — форма (её «Отмена» вернёт сюда), 🗑 — удалить, у удалённого — ↩ и карандаш
   function retHtml() {
     const o = retOf(), cur = String(o.cur).trim().toUpperCase(), a = num_(o.amount), off = o.status === 'Отменена';
     const who = (label, n) => `<div><label>${label}</label><div class="val person">${ava(n)}<span>${esc(n)}</span></div></div>`;
@@ -756,7 +756,7 @@
       (who.length ? faces(who.map(name => ({ name })), who.length > 5 ? 4 : 5) : '') + '</div>';
   }
 
-  // Карточка события: всё о нём без правки; карандаш — форма, её «Отмена» вернёт сюда; 🗑 — удалить, у удалённого — только ↩
+  // Карточка события: всё о нём без правки; карандаш — форма, её «Отмена» вернёт сюда; 🗑 — удалить, у удалённого — ↩ и карандаш
   function cardHtml(p) {
     const row = (label, v) => (v ? `<label>${label}</label><div class="val">${v}</div>` : ''), map = mapUrl(p);
     const by = [p.by && did(p.by, 'записал') + ': ' + p.by, p.editedBy && p.editedBy !== p.by && did(p.editedBy, 'изменил') + ': ' + p.editedBy +
@@ -812,7 +812,7 @@
 
   // Поля формы события из записи плана: карандаш (ACT.editEv) и ↩ (ACT.undel). Ушедших из поездки в «Участниках» нет
   const evForm = p => ({ id: p.id, date: p.date, time: hm(p.time), what: String(p.what), where: String(p.where), link: String(p.link),
-    tag: Object.fromEntries(p.tag.map(known).filter(Boolean).map(n => [n, true])), poll: false, polled: p.poll, note: String(p.note) });
+    tag: Object.fromEntries(p.tag.map(known).filter(Boolean).map(n => [n, true])), poll: false, polled: p.poll, off: !live(p), note: String(p.note) });
 
   function evHtml() {
     const e = S.ev, text = (k, ph, more) => done(`<input data-e="${k}" autocomplete="off" enterkeyhint="done" value="${esc(e[k])}" placeholder="${ph}"${more}>`);
@@ -822,8 +822,8 @@
       '<label>Что</label>' + text('what', 'Ужин, экскурсия, выезд', ' maxlength="200"') + '<label>Где</label>' + text('where', 'Лобби отеля, ресторан', ' maxlength="200"') +
       '<label>Ссылка на карту</label>' + text('link', 'https://', ' type="url" inputmode="url"') + '<label>Участники</label>' + people('tag', n => !!e.tag[n], '', 'tagAll') +
       '<label>Комментарий</label>' + done(`<textarea data-e="note" rows="3" maxlength="500" placeholder="Что взять, о чём договорились">${esc(e.note)}</textarea>`);
-    // опрос — один на событие: второй раз сервер его не шлёт
-    h += e.polled ? '<div class="check">📊 Опрос уже в чате</div>'
+    // опрос — один на событие: второй раз сервер его не шлёт; у удалённого — никакого
+    h += e.off ? '' : e.polled ? '<div class="check">📊 Опрос уже в чате</div>'
       : `<label class="check"><input type="checkbox" data-e="poll"${e.poll ? ' checked' : ''}${S.d.trip.chat ? '' : ' disabled'}>Создать опрос в чате</label>` +
         (S.d.trip.chat ? '' : '<div class="hint">У поездки нет чата: опрос некуда прислать</div>');
     h += '</div><div id="calc" class="calc"></div><button id="save" class="btn" data-act="saveEv">Сохранить</button>';
@@ -951,7 +951,7 @@
     edit: () => (sub() === 'ret' ? open(S.ret, 'return') : open(String(S.fill.id), 'expense')),
     ret: id => { S.ret = id; render(); scrollTo(0, 0); },
     // 🗑 на экране траты, возврата и события — с вопросом. Строка остаётся в таблице (cancel: статус «Отменена» / «Отменено»), в «Истории»
-    // и «Плане» — зачёркнутой; экран тот же, в шапке — ↩. Подсказки внизу нет: перемену видно по шапке
+    // и «Плане» — зачёркнутой; экран тот же, в шапке — ↩ и карандаш. Подсказки внизу нет: перемену видно по шапке
     del: () => {
       const s = sub(), [kind, what] = REC[s], id = { fill: S.fill && S.fill.id, ret: S.ret, card: S.card }[s];
       ask(`Удалить ${what}?`, `В ${s === 'card' ? 'плане' : 'истории'} останется зачёркнутым, его можно восстановить.`, true)
